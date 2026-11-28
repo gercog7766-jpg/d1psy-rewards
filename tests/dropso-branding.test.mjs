@@ -24,8 +24,8 @@ test('streamer application remains a Dropso partnership after async guest and pe
 test('PWA keeps installation identity and migrates legacy cached copy and push service titles',async()=>{
  assert.equal(pwaManifest.name,'Dropso');assert.equal(pwaManifest.short_name,'Dropso');assert.equal(pwaManifest.id,'/');assert.equal(pwaManifest.start_url,'/app');assert(pwaHead.includes('content="Dropso"'));assert(pwaPanel.includes('Приложение Dropso'));assert(!pwaJs.includes('D1PSY'));
  const handlers={},deleted=[],notifications=[];const self={addEventListener:(k,v)=>handlers[k]=v,clients:{claim:async()=>{}},registration:{showNotification:async(title)=>notifications.push(title)}};
- runInNewContext(pwaSw,{self,caches:{keys:async()=>['d1psy-pwa-static-brand-v2','d1psy-pwa-static-brand-v3-dropso','unrelated'],delete:async k=>deleted.push(k)}});
- await new Promise((resolve,reject)=>handlers.activate({waitUntil:p=>p.then(resolve,reject)}));assert.deepEqual(deleted,['d1psy-pwa-static-brand-v2']);
+ runInNewContext(pwaSw,{self,caches:{keys:async()=>['d1psy-pwa-static-brand-v2','d1psy-pwa-static-brand-v3-dropso','d1psy-pwa-static-brand-v4-dropso','unrelated'],delete:async k=>deleted.push(k)}});
+ await new Promise((resolve,reject)=>handlers.activate({waitUntil:p=>p.then(resolve,reject)}));assert.deepEqual(deleted,['d1psy-pwa-static-brand-v2','d1psy-pwa-static-brand-v3-dropso']);
  for(const title of ['D1PSY · Уведомления работают','Drop','D1PSY_OFF'])await new Promise((resolve,reject)=>handlers.push({data:{json:()=>({title})},waitUntil:p=>p.then(resolve,reject)}));assert.deepEqual(notifications,['Dropso · Уведомления работают','Drop','D1PSY_OFF']);
 });
 

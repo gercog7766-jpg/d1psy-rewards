@@ -4,7 +4,7 @@ test('full prediction result UI: winner/loser, player comparison, claim/retry/re
  const db=new PGlite(),users=[randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID()],match='test-result-ui-match';
  await db.exec('create role anon;create role authenticated;create role service_role bypassrls;create table rewards_users(id uuid primary key,banned boolean default false);create table rewards_coin_transactions(id uuid primary key default gen_random_uuid(),user_id uuid,amount integer,transaction_type text,note text);');for(const u of users)await db.query('insert into rewards_users(id) values($1)',[u]);
  for(const file of ['20261105213416_predict_matches.sql','20261106102846_predict_claim_rewards.sql','20261112155241_predict_match_visibility.sql'])await db.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
- await db.query("update rewards_predict_matches set id=$1,tournament='BLAST Rivals 2026 Season 2' where id='2026-11-06-parivision-navi'",[match]);
+ await db.query("update rewards_predict_matches set id=$1,tournament='Test CS2 Cup' where id='2026-11-06-parivision-navi'",[match]);
  await db.query("update rewards_predict_matches set starts_at=clock_timestamp()+interval '1 hour' where id=$1",[match]);
  const picks=[['b','2:1','w0nderful'],['a','2:0','Jame'],['a','2:1','w0nderful'],['b','2:0','Jame']];for(let i=0;i<picks.length;i++)await db.query('select rewards_save_prediction($1,$2,$3,$4,$5)',[users[i],match,...picks[i]]);await db.query("update rewards_predict_matches set starts_at=clock_timestamp()-interval '1 hour' where id=$1",[match]);await db.query("select rewards_settle_predictions($1,'b','2:1',array['w0nderful'])",[match]);let claimedUser;
  const mock=http.createServer(async(req,res)=>{res.setHeader('Content-Type','application/json');const url=new URL(req.url,'http://mock');
@@ -34,11 +34,12 @@ test('full prediction result UI: winner/loser, player comparison, claim/retry/re
   w=await mount(2);assert.equal(card().querySelector('[data-kind="claim"]').textContent,'Забрать 4 монеты');assert(card().querySelector('[data-kind="score"][data-value="2:1"]').classList.contains('result-loss'));const direct=await fetch(base+'/api/me/predict/'+match+'/claim',{method:'POST',headers:{Cookie:cookie(2),'Content-Type':'application/json'},body:JSON.stringify({userId:users[0],amount:99999})});assert.equal((await direct.json()).coins,4);assert.equal(claimedUser,users[2]);assert.equal((await db.query('select sum(amount) n from rewards_coin_transactions')).rows[0].n,14);
   w=await mount(3);assert.equal(card().querySelector('[data-kind="claim"]').textContent,'Забрать 3 монеты');assert.equal(card().querySelector('.reward-breakdown'),null);assert.equal(card().querySelector('.player-answer small'),null);assert(card().querySelector('.match-footer [data-kind="claim"]'));
   w=await mount(4);assert(card().textContent.includes('Вы не участвовали'));assert.equal(card().querySelector('.closed-label').textContent,'Матч окончен');assert.equal(card().querySelector('[data-kind="claim"]'),null);
-  await db.query('update rewards_predict_matches set hidden_at=clock_timestamp() where id=$1',[match]);
+  await db.query("update rewards_predict_matches set tournament='BLAST Rivals 2026 Season 2' where id=$1",[match]);
   w=await mount(3,'#pendingRewardsList .claim');assert.equal(q('#matches [data-match="'+match+'"]'),null);assert.equal(card().querySelector('.claim').textContent,'Забрать 3 монеты');
   card().querySelector('.claim').click();await until(()=>card().querySelector('.settled-reward.claimed'));assert.equal(claimedUser,users[3]);
   w=await mount(3,'#matches .empty');assert.equal(q('#pendingRewards').hidden,true);
   w=await mount(4,'#matches .empty');assert.equal(q('#pendingRewards').hidden,true);
+  await db.query('update rewards_predict_matches set hidden_at=clock_timestamp() where id=$1',[match]);w=await mount(4,'#matches .empty');assert.equal(q('#pendingRewards').hidden,true);
   assert.deepEqual(errors,[]);
 
  }finally{dom?.window.close();await stopTestServer(server);await new Promise(r=>mock.close(r));await db.close()}

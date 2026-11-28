@@ -1,5 +1,5 @@
 import express from 'express';
-import {visiblePredictionTournament} from './predict-schedule.js';
+import {visiblePlayerPredictionTournament} from './predict-schedule.js';
 import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { predictHtml, predictJs } from './predict-ui.js';
@@ -38,9 +38,9 @@ export function installPredictHotfix() {
       app.get('/api/me/predict',userAuth,async(_req:any,res:any)=>{
         res.set('Cache-Control','no-store');
         const id=await user(res);if(!id)return;
-        const {data:matches,error}=await db.from('rewards_predict_matches').select('*').is('hidden_at',null).neq('tournament','IEM Beijing').order('starts_at',{ascending:false}).limit(60);
+        const {data:matches,error}=await db.from('rewards_predict_matches').select('*').is('hidden_at',null).neq('tournament','IEM Beijing').neq('tournament','BLAST Rivals 2026 Season 2').order('starts_at',{ascending:false}).limit(60);
         if(error)return res.status(503).json({error:'predict_unavailable'});
-        const visibleMatches=(matches||[]).filter(m=>!m.hidden_at&&visiblePredictionTournament(m.tournament)&&!['2026-11-06-parivision-navi','2026-11-06-betboom-furia'].includes(m.id));
+        const visibleMatches=(matches||[]).filter(m=>!m.hidden_at&&visiblePlayerPredictionTournament(m.tournament)&&!['2026-11-06-parivision-navi','2026-11-06-betboom-furia'].includes(m.id));
         const ids=visibleMatches.map(m=>m.id);
         const {data:predictions,error:pe}=ids.length?await db.from('rewards_predictions')
           .select('match_id,winner,score,top_player,updated_at,winner_coins,score_coins,player_coins,settled_at,claimed_at')
