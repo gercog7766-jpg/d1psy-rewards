@@ -46,7 +46,7 @@ export function withReleaseAssets(html:string,release:string|null=deploymentRele
 }
 function freshHtml(res:any){
  if(res.headersSent)return;
- res.setHeader('Cache-Control',htmlCacheControl);
+ if(!/\bno-store\b/i.test(String(res.getHeader('Cache-Control')||'')))res.setHeader('Cache-Control',htmlCacheControl);
  res.setHeader('Pragma','no-cache');
  res.setHeader('Expires','0');
  if(deploymentRelease)res.setHeader('X-Dropso-Release',deploymentRelease);
