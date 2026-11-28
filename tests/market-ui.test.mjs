@@ -113,5 +113,5 @@ test('full shop UI: variant favorites, goal, budget/quality filters, sort, persi
   q('#search').value='Page 01';q('#search').dispatchEvent(new w.Event('input'));assert.equal(cards().length,1);assert(q('#pager .shop-page-info').textContent.includes('1–1 из 1'));assert(q('#pager [aria-label="Следующая страница"]').disabled);
   q('#search').value='';q('#search').dispatchEvent(new w.Event('input'));q('#pager [aria-label="Следующая страница"]').click();w.document.querySelector('#grid').style.gridTemplateColumns='repeat(4,minmax(0,1fr))';w.dispatchEvent(new w.Event('resize'));await pause(180);assert.equal(cards().length,16);assert.equal(q('#pager [aria-current="page"]').dataset.p,'2');
   assert.deepEqual(errors,[]);
- }finally{dom?.window.close();await stopTestServer(server);mock.closeAllConnections();await new Promise(r=>mock.close(r));}
+ }catch(error){console.error('MARKET REGRESSION DETAIL',error.stack);throw error;}finally{dom?.window.close();await stopTestServer(server);mock.closeAllConnections();await new Promise(r=>mock.close(r));}
 });
