@@ -16,7 +16,7 @@ import {streamersHtml,streamersJs} from '../src/streamers-directory-ui.ts';
 import {blackBoxPage,blackBoxScript} from '../src/black-box-ui.ts';
 import {redButtonPage,redButtonScript} from '../src/red-button-ui.ts';
 import {chatCss,chatScript} from '../src/live-chat.ts';
-import {vaultHtml} from '../src/vault-ui.ts';
+import {vaultHtml,vaultJs} from '../src/vault-ui.ts';
 import {clansHtml} from '../src/clans-ui.ts';
 import {customizationHtml} from '../src/profile-customization-ui.ts';
 import {shopDesignCss} from '../src/shop-design.ts';
@@ -58,6 +58,7 @@ function render(html,path){
  if(path==='/account')html=html.replace('</body>',desktopAccountSidebar+'</body>');
  if(path==='/bonuses')html=html.replace('</body>','<script src="/bonuses.js" defer></script></body>');
  if(path==='/streamers')html=html.replace('</body>','<script src="/streamers.js" defer></script></body>');
+ if(path==='/vault')html=html.replace('</body>','<script src="/vault.js" defer></script></body>');
  if(path==='/games/red-button')html=html.replace('</head>','<style>#image{mix-blend-mode:lighten}</style></head>').replace('</body>','<script src="/games/red-button.js" defer></script><script src="/live-chat.js" defer></script></body>');
  if(path==='/black-box')html=html.replace('</head>','<style>#previous .black-prize-image{mix-blend-mode:lighten}</style></head>').replace('</body>','<script src="/black-box.js" defer></script></body>');
  if(path==='/bosses')html=html.replace('<main class="boss-main">','<main class="boss-main">'+bossRaidStripHtml).replace('</body>','<script src="/live-boss.js" defer></script></body>');
@@ -69,7 +70,7 @@ try{
   const context=await browser.newContext({viewport:{width,height}});
   for(const [path,html] of Object.entries(pages)){
    if(width===1717&&path!=='/shop')continue;
-   if(width===1920&&!['/bonuses','/bosses','/streamers','/black-box','/games/red-button'].includes(path))continue;
+   if(width===1920&&!['/bonuses','/bosses','/streamers','/black-box','/games/red-button','/vault'].includes(path))continue;
    if(width===1441&&!['/account','/bonuses'].includes(path))continue;
    if(path==='/account'&&width!==1441)continue;
    const page=await context.newPage();const issues=[];
@@ -78,6 +79,8 @@ try{
     if(new URL(route.request().url()).hostname!=='preview.test'){await route.abort();return}
     const p=new URL(route.request().url()).pathname;
     if(p===path){await route.fulfill({contentType:'text/html; charset=utf-8',body:render(html,path)});return}
+    if(p==='/vault.js'){await route.fulfill({contentType:'application/javascript; charset=utf-8',body:vaultJs});return}
+    if(p==='/api/me/vault'){await route.fulfill({json:{serverNow:new Date().toISOString(),week:'2026-11-23',startsAt:new Date(Date.now()-2*86400000).toISOString(),endsAt:new Date(Date.now()+104686000).toISOString(),closed:false,funded:true,pool:1000,balance:22,contributed:0,total:433,threshold:1000,locks:[115,154,192,231,308],earned:22,keyCap:60,remainingCap:38,codeEntry:false,hasCode:true,codeSolved:false,leaders:[['kela_001',53],['ZloRadka',50],['hrundel007',45],['leshjyw',40],['amych',35],['DemoA',30],['DemoB',24]].map(([login,contributed])=>({login,contributed})),history:['game_day','mission','mission','mission','game_day','promo','mission'].map((kind,i)=>({kind,amount:1,created_at:new Date(Date.now()-i*3600000).toISOString()}))}});return}
     if(p==='/games/red-button.js'){await route.fulfill({contentType:'application/javascript; charset=utf-8',body:redButtonScript});return}
     if(p==='/live-chat.css'){await route.fulfill({contentType:'text/css; charset=utf-8',body:chatCss});return}
     if(p==='/live-chat.js'){await route.fulfill({contentType:'application/javascript; charset=utf-8',body:chatScript});return}
@@ -114,6 +117,7 @@ try{
    },path);
    assert.equal(await page.locator('body').getAttribute('data-dropso-redesign'),path==='/membership'?'premium':await page.locator('body').getAttribute('data-dropso-page'));
    assert.equal(await page.locator('#dropsoRedesign').count(),1);
+   if(path==='/vault'){await page.locator('#vaultBalance').waitFor();await page.waitForFunction(()=>document.getElementById('vaultBalance').textContent==='22');assert.equal(await page.locator('#vaultPool').textContent(),'1 000 монет');assert.equal(await page.locator('#vaultLocks .lock.open').count(),2);assert.equal(await page.locator('#vaultLocks .lock.active').count(),1);assert.equal(await page.locator('[data-door-led].open').count(),2);assert.equal(await page.locator('#vaultLeaders tr').count(),7);assert.equal(await page.locator('#vaultHistory .history-row').count(),7);assert(await page.locator('#vaultContribute').isEnabled());assert(await page.locator('#vaultCodeSubmit').isDisabled());await page.locator('#vaultAll').click();assert.equal(await page.locator('#vaultAmount').inputValue(),'22');await page.locator('#vaultAmount').fill('1');if(width===1920)await page.locator('main.vault-player').screenshot({path:'redesign-screenshots/vault-designer.png'})}
    if(path==='/games/red-button'){await page.locator('#jackpotBank').waitFor({state:'visible'});assert.equal(await page.locator('#winnerPrize').textContent(),'46');assert.equal(await page.locator('#pressRemaining').textContent(),'Осталось нажатий: 6/6');assert.equal(await page.locator('#pressLabel').textContent(),'Войти за 10 монет и нажать');assert(await page.locator('#press').isEnabled());assert.equal(await page.locator('#history tr').count(),12);await page.locator('.dropso-live-chat').waitFor({state:'visible'});assert(await page.locator('.dropso-live-chat form').isVisible());await page.waitForFunction(()=>document.querySelector('#press img').naturalWidth>0);if(width===1920)await page.locator('main.red-button-main').screenshot({path:'redesign-screenshots/red-button-designer.png'})}
    if(path==='/black-box'){await page.locator('#bid').waitFor({state:'visible'});assert.equal(await page.locator('#price .black-coin-value').textContent(),'120 мон.');assert.equal(await page.locator('#participants li').count(),5);assert.equal(await page.locator('#amount').inputValue(),'140');assert.equal(await page.locator('#auctionQuorum').getAttribute('data-ready'),'true');await page.locator('#chatEmpty').waitFor({state:'visible'});assert(await page.locator('#chatForm').isVisible());assert(await page.locator('#chatSubmit').isDisabled());if(width===1920)await page.locator('main.black-box-player').screenshot({path:'redesign-screenshots/black-box-designer.png'})}
    if(path==='/streamers'){await page.locator('.streamer-card').first().waitFor();assert.equal(await page.locator('.streamer-card').count(),7);assert.equal(await page.locator('.streamer-card .streamer-avatar img').count(),7);assert.equal(await page.locator('.streamer-card .streamer-backdrop').count(),7);await page.waitForFunction(()=>Array.from(document.querySelectorAll('.streamer-avatar img')).every(img=>img.naturalWidth>0));assert.equal(await page.locator('.streamer-status[data-state=offline]').count(),7);await page.locator('#directoryRefresh').click();await page.waitForTimeout(120);assert.equal(await page.locator('.streamer-card').count(),7);assert.equal(await page.locator('.streamer-card').first().getAttribute('href'),'https://www.twitch.tv/d1psy_off');if(width===1920)await page.locator('main.streamers-page').screenshot({path:'redesign-screenshots/streamers-designer.png'})}
