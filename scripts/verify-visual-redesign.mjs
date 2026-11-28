@@ -147,7 +147,7 @@ try{
     assert(Math.abs(geometry.main.left+geometry.mainPadding[0]-expectedLeft)<3,path+' left '+width+' '+JSON.stringify(geometry));
     assert(Math.abs(geometry.main.right-geometry.mainPadding[1]-expectedRight)<3,path+' right '+width+' '+JSON.stringify(geometry));
     if(geometry.footer){assert(Math.abs(geometry.footer.left-(geometry.header.left+geometry.pad))<3,path+' footer left '+width);assert(Math.abs(geometry.footer.right-expectedRight)<3,path+' footer right '+width)}
-    if(geometry.scroll>geometry.viewport+2)console.log('OVERFLOW',path,width,geometry.scroll,geometry.viewport);
+    assert(geometry.scroll<=geometry.viewport+2,path+' horizontal overflow '+width+' '+geometry.scroll+'/'+geometry.viewport);
    };
    if(width===390&&path==='/bonuses'){const toggle=page.locator('#dropsoSiteMenuToggle');await toggle.click();await page.locator('#dropsoSiteSidebar').waitFor({state:'visible'});assert.equal(await page.locator('#dropsoSiteSidebar .dropso-menu-row').count(),30);await toggle.click();await page.locator('#dropsoSiteSidebar').waitFor({state:'hidden'})}
    if(path==='/shop'&&width===1717){const extra=page.locator('.dropso-shop-filter-extra summary');await extra.click();assert(await page.locator('.dropso-shop-filter-options').isVisible());await extra.click();await page.screenshot({path:'redesign-screenshots/shop-designer.png',fullPage:false})}
