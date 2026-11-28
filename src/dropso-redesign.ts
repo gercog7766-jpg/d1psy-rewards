@@ -328,6 +328,28 @@ body[data-dropso-redesign=shop][data-market-design=cards] #grid .item>img{height
 body[data-dropso-redesign=shop][data-market-design=cards] #grid .item .name{flex:1 1 auto;min-height:0!important}
 body[data-dropso-redesign=shop][data-market-design=cards] #grid .item .coins{flex:0 0 auto;padding-block:4px 8px!important}
 }
+
+/* One geometry for the complete player shell, including wide pages and mobile. */
+body[data-dropso-redesign]{--ds-page-max:1720px;--ds-page-pad:24px;--ds-sidebar-width:270px;--ds-shell-gap:22px;box-sizing:border-box;min-width:0}
+body[data-dropso-redesign] :is(.dropso-site-header,.dropso-site-layout,.desktop-account-layout){box-sizing:border-box;width:min(100%,var(--ds-page-max))!important;max-width:var(--ds-page-max)!important;margin-inline:auto!important;padding-inline:var(--ds-page-pad)!important}
+body[data-dropso-redesign] :is(.dropso-site-layout,.desktop-account-layout)>main{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:none!important;margin:0!important;padding-inline:0!important}
+body[data-dropso-redesign] #d1psyFooter{box-sizing:border-box;width:min(calc(var(--ds-page-max) - 2 * var(--ds-page-pad)),calc(100% - 2 * var(--ds-page-pad)))!important;max-width:none!important;margin-inline:auto!important}
+body[data-dropso-redesign]>.dropso-site-header{min-width:0;padding-inline:var(--ds-page-pad)!important}
+body[data-dropso-redesign]:is([data-dropso-redesign=shop],[data-dropso-redesign=upgrader])>main{box-sizing:border-box;width:min(100%,var(--ds-page-max))!important;max-width:var(--ds-page-max)!important;margin-inline:auto!important;padding-inline:var(--ds-page-pad)!important}
+@media(min-width:1100px){
+ body[data-dropso-redesign] :is(.dropso-site-layout,.desktop-account-layout){display:grid!important;grid-template-columns:var(--ds-sidebar-width) minmax(0,1fr)!important;gap:var(--ds-shell-gap)!important;padding-top:0!important;align-items:start}
+ body[data-dropso-redesign] :is(.dropso-site-layout,.desktop-account-layout)>main{padding-top:0!important;border:0!important}
+ body[data-dropso-redesign].dropso-redesign-collapsed :is(.dropso-site-layout,.desktop-account-layout){grid-template-columns:64px minmax(0,1fr)!important}
+}
+@media(max-width:1099px){
+ body[data-dropso-redesign]{--ds-page-pad:14px}
+ body[data-dropso-redesign] .dropso-site-layout{display:block!important;padding-top:0!important}
+ body[data-dropso-redesign] .dropso-site-layout>.dropso-site-sidebar{position:relative!important;top:auto!important;margin-bottom:10px!important}
+ body[data-dropso-redesign=account]>main{box-sizing:border-box;width:min(100%,var(--ds-page-max))!important;max-width:none!important;margin-inline:auto!important;padding-inline:var(--ds-page-pad)!important}
+}
+@media(max-width:620px){body[data-dropso-redesign]{--ds-page-pad:12px}}
+/* No frame of the obsolete navigation while existing controls are reparented. */
+html[data-dropso-boot=pending] body[data-dropso-redesign]{visibility:hidden}
 `;
 const artwork:Record<string,string>={
 auction:String.raw`
@@ -710,10 +732,12 @@ const script=String.raw`
   extra.append(summary,options);row.append(extra);side.append(row);side.classList.add('dropso-shop-filters');section.insertBefore(side,grid);
  }
  function boot(){decorate();shop();if(location.pathname==='/streamers'){const live=document.querySelector('.streamers-live-link'),shortcuts=document.querySelector('.dropso-site-shortcuts');if(live&&shortcuts)shortcuts.append(live)}if(location.pathname==='/account'&&location.hash==='#application'){requestAnimationFrame(()=>{const app=document.getElementById('d1PwaOpen');if(app)app.click()})}requestAnimationFrame(()=>{decorate();shop()});window.addEventListener('resize',()=>requestAnimationFrame(decorate));if(location.pathname==='/bosses'){const main=document.querySelector('main.boss-main');if(main){let link=main.querySelector('a[href="/bosses/partners"]');if(!link){link=document.createElement('a');link.href='/bosses/partners';link.textContent='Рейды стримеров';main.prepend(link)}link.classList.add('dropso-raid-link')}}}
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+ function reveal(){delete document.documentElement.dataset.dropsoBoot;}
+ function ready(){try{boot()}finally{requestAnimationFrame(()=>{requestAnimationFrame(()=>{try{decorate();shop()}finally{reveal()}})})}}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
 })();`;
 export function withDropsoRedesign(html:string,path:string){
  const page=path==='/membership'?'premium':dropsoPageKind(path);
  if(!page||['admin','landing','legal'].includes(page)||!html.includes('data-dropso-shell')||html.includes('id="dropsoRedesign"')||!/<body\b/i.test(html))return html;
- return html.replace(/<body\b([^>]*)>/i,(_m,attrs)=>'<body'+attrs+' data-dropso-redesign="'+page+'">').replace('</head>',()=>'<style id="dropsoRedesign">'+css+(artwork[page]||'')+'</style></head>').replace('</body>',()=>'<script id="dropsoRedesignScript">'+script+'</script></body>');
+ return html.replace(/<body\b([^>]*)>/i,(_m,attrs)=>'<body'+attrs+' data-dropso-redesign="'+page+'">').replace('</head>',()=>'<style id="dropsoRedesign">'+css+(artwork[page]||'')+'</style><script id="dropsoFirstPaint">document.documentElement.dataset.dropsoBoot="pending";setTimeout(()=>{delete document.documentElement.dataset.dropsoBoot},1800)</script></head>').replace('</body>',()=>'<script id="dropsoRedesignScript">'+script+'</script></body>');
 }

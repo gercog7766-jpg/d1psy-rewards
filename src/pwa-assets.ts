@@ -1,7 +1,7 @@
 export const pwaManifest={id:'/',name:'Dropso',short_name:'Dropso',description:'Твой инвентарь, игры и дропы Dropso',lang:'ru',start_url:'/app',scope:'/',display:'standalone',background_color:'#100b18',theme_color:'#21112f',icons:[{src:'/pwa/icon/brand-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'/pwa/icon/brand-512.png',sizes:'512x512',type:'image/png',purpose:'any'},{src:'/pwa/icon/brand-maskable.png',sizes:'512x512',type:'image/png',purpose:'maskable'}],shortcuts:[{name:'Мой инвентарь',url:'/app'},{name:'Игры',url:'/games'},{name:'Магазин',url:'/shop'}]};
 export const offlineHtml=`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#21112f"><title>Dropso · Нет подключения</title><style>body{margin:0;background:#100b18;color:#f4eaff;font:16px/1.6 system-ui,sans-serif;min-height:100vh;display:grid;place-items:center}main{max-width:420px;padding:30px}b{color:#bf8aff;font-size:14px;letter-spacing:2px}h1{font-size:30px}p{color:#b9a7cc}a{display:inline-block;background:#843ce3;color:white;padding:12px 20px;border-radius:12px;text-decoration:none}</style><main><b>Dropso</b><h1>Сейчас нет подключения</h1><p>Подключись к интернету, чтобы открыть инвентарь, игры и актуальный баланс. Твои данные сохранены в аккаунте.</p><a href="/app">Попробовать снова</a></main></html>`;
 export const pwaSw=String.raw`
-const CACHE='d1psy-pwa-static-brand-v3-dropso';
+const CACHE='d1psy-pwa-static-brand-v4-dropso';
 const PUBLIC_ASSETS=['/pwa/offline','/pwa/icon/brand-logo.png','/pwa/icon/brand-favicon.png','/pwa/icon/brand-192.png','/pwa/icon/brand-512.png','/pwa/icon/brand-maskable.png','/pwa/icon/brand-apple.png','/pwa/icon/brand-badge.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(PUBLIC_ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('d1psy-pwa-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
@@ -10,7 +10,7 @@ self.addEventListener('fetch',event=>{
  if(url.pathname.startsWith('/auth/')||url.pathname==='/logout')return;
  if(PUBLIC_ASSETS.includes(url.pathname)){event.respondWith(caches.match(url.pathname).then(c=>c||fetch(event.request)));return}
  // Account HTML, auth redirects, APIs and game actions are never cached.
- if(event.request.mode==='navigate')event.respondWith(fetch(event.request).catch(()=>caches.match('/pwa/offline')));
+ if(event.request.mode==='navigate')event.respondWith(fetch(event.request,{cache:'no-store'}).catch(()=>caches.match('/pwa/offline')));
 });
 self.addEventListener('push',event=>{
  let p={};try{p=event.data?.json()||{}}catch{}

@@ -2,7 +2,7 @@ import { brandLogoUrl } from './site-branding.js';
 
 export const desktopAccountSidebar = String.raw`<style id="desktopAccountSidebarStyle">
 .desktop-account-sidebar{display:none}
-@media(min-width:900px){
+@media(min-width:1100px){
   body[data-account-design="neon"] .account-art-rails{display:none}
   .desktop-account-layout{width:min(100%,1440px);margin-inline:auto;padding:20px clamp(14px,2vw,30px) 0;display:grid;grid-template-columns:clamp(190px,17vw,230px) minmax(0,1fr);gap:clamp(14px,2vw,26px);align-items:start}
   body[data-account-design="neon"] .desktop-account-layout>main{width:100%;min-width:0;max-width:none;margin:0;border:1px solid #6d3b914d;border-radius:18px;padding:16px clamp(16px,2vw,30px) 36px}
@@ -41,7 +41,7 @@ function boot(){
     ['a[href="/users"]','#messagesTopLink','a[href="/community"]','#notificationsLink'],
     ['a[href="/shop"],a[href="#shop"]','a[href="/upgrader"],a[href="/upgrade"]','#skinBattlesLink','#threeDoorsLink','#pickLink','#gamesLink','#predictLink','a[href="/bosses"]','a[href="/challenges"]','#streamersLink','#suggestionsLink']
   ];
-  const media=matchMedia('(min-width:900px)');
+  const media=matchMedia('(min-width:1100px)');
   const moved=[];
   function sync(){
     if(!media.matches){

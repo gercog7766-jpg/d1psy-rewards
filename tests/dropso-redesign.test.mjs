@@ -30,3 +30,18 @@ test('designer sidebar uses the same ordered groups and SVG icons, preserving li
  const routes=[['/level','Dropso LEVEL'],['/account#application','Приложение'],['/games/red-button','Красная кнопка'],['/vault','THE VAULT']];
  for(const path of ['/account','/bonuses']){const dom=new JSDOM(withDropsoRedesign(path==='/account'?fixture:withSiteNavigation(html,path),path),{url:'https://dropso.site'+path,runScripts:'outside-only',pretendToBeVisual:true});const w=dom.window,d=w.document,app=d.getElementById('d1PwaOpen'),dot=d.getElementById('messagesUnreadDot');w.fetch=async()=>({ok:true,json:async()=>({balance:10})});try{w.eval(d.getElementById('dropsoRedesignScript').textContent);d.dispatchEvent(new w.Event('DOMContentLoaded'));await new Promise(r=>setTimeout(r,35));const side=d.querySelector('[data-ref-menu]');assert.equal(side.querySelectorAll('.dropso-menu-section-title').length,4);assert.equal(side.querySelectorAll('.dropso-menu-row').length,30);assert.equal(side.querySelectorAll('.dropso-menu-row .dashboard-icon svg').length,30);assert.equal(side.querySelectorAll('.dropso-menu-event').length,4);for(const [href,label]of routes)assert.equal(side.querySelector('[data-menu-key="'+href+'"]').getAttribute('aria-label'),label);if(app){assert.equal(d.getElementById('d1PwaOpen'),app);assert.equal(d.getElementById('messagesUnreadDot'),dot);assert.equal(side.querySelector('[data-menu-key="/account#application"]'),app)}assert.equal(side.querySelectorAll('.dropso-redesign-premium').length,1);side.querySelector('.dropso-redesign-collapse').click();assert(d.body.classList.contains('dropso-redesign-collapsed'));assert.equal(side.querySelectorAll('.dropso-menu-row').length,30)}finally{w.close()}}
 });
+
+import {withReleaseAssets,htmlCacheControl,installSiteScrollbars} from '../src/site-scrollbars.ts';
+import express from 'express';
+test('versioned HTML points at one release and does not retain obsolete HTML',async()=>{
+ const release='a'.repeat(40),old='b'.repeat(40);
+ const page='<!doctype html><html><head><script src="/vault.js?v=1"></script><link rel="stylesheet" href="/live-chat.css"><script src="https://cdn.example.test/a.js"></script><script>const sample=\'<script src="/fake.js">\';</script></head><body><main>Current</main></body></html>';
+ const fresh=withReleaseAssets(page,release);assert(fresh.includes('/vault.js?v=1&amp;release='+release));assert(fresh.includes('/live-chat.css?release='+release));assert(fresh.includes('https://cdn.example.test/a.js'));assert(!fresh.includes('/fake.js?release'));assert.equal(withReleaseAssets(fresh,release),fresh);assert(!withReleaseAssets(fresh,old).includes(release));assert.equal(withReleaseAssets(page,'bad'),page);
+ installSiteScrollbars();const app=express();app.get('/bonuses',(_q,r)=>r.send(page));const server=app.listen(0);try{const res=await fetch('http://127.0.0.1:'+server.address().port+'/bonuses');assert.equal(res.headers.get('cache-control'),htmlCacheControl);assert.equal(res.headers.get('pragma'),'no-cache');assert((await res.text()).includes('dropsoFirstPaint'));}finally{await new Promise(r=>server.close(r))}
+});
+
+import {destinationGroups} from '../src/site-navigation.ts';
+test('every player route receives the shared width and initial-paint guard; wide market routes stay wide',()=>{
+ const page='<!doctype html><html><head></head><body><main>Page</main></body></html>';
+ for(const [href] of destinationGroups.flatMap(g=>g.links)){const path=href.split('#')[0],html=withDropsoRedesign(withSiteNavigation(page,path),path);assert(html.includes('id="dropsoFirstPaint"'),path);assert(html.includes('--ds-page-max:1720px'),path);assert.equal(html.includes('id="dropsoSiteSidebar"'),!['/account','/shop','/upgrader'].includes(path),path)}
+});

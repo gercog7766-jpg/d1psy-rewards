@@ -138,13 +138,13 @@ test('monetization draft is private and its test purchase never contacts a payme
 });
 
 test('PWA worker: only public assets cached, API bypass, offline fallback and safe notification click',async()=>{
- const handlers={},notifications=[],opened=[],cached=[];const self={location:{origin:'https://d1psy.test'},skipWaiting:async()=>{},addEventListener:(e,h)=>handlers[e]=h,registration:{showNotification:async(t,o)=>notifications.push([t,o])},clients:{claim:async()=>{},matchAll:async()=>[],openWindow:async u=>opened.push(u)}};
- runInNewContext(pwaSw,{self,URL,caches:{open:async()=>({addAll:async a=>cached.push(...a)}),keys:async()=>[],match:async()=>({offline:true})},fetch:async()=>{throw Error('offline')}});
+ const handlers={},notifications=[],opened=[],cached=[],network=[];const self={location:{origin:'https://d1psy.test'},skipWaiting:async()=>{},addEventListener:(e,h)=>handlers[e]=h,registration:{showNotification:async(t,o)=>notifications.push([t,o])},clients:{claim:async()=>{},matchAll:async()=>[],openWindow:async u=>opened.push(u)}};
+ runInNewContext(pwaSw,{self,URL,caches:{open:async()=>({addAll:async a=>cached.push(...a)}),keys:async()=>[],match:async()=>({offline:true})},fetch:async(_request,options)=>{network.push(options);throw Error('offline')}});
  const event=(name,data={})=>new Promise((resolve,reject)=>handlers[name]({...data,waitUntil:p=>p.then(resolve,reject)}));
  await event('install');assert(cached.every(p=>p.startsWith('/pwa/')));assert(!cached.includes('/account'));
  let responded=false;handlers.fetch({request:{url:'https://d1psy.test/api/me/wins',method:'GET'},respondWith:()=>responded=true});assert.equal(responded,false);
  handlers.fetch({request:{url:'https://d1psy.test/auth/twitch',method:'GET',mode:'navigate'},respondWith:()=>responded=true});assert.equal(responded,false);
- let response;handlers.fetch({request:{url:'https://d1psy.test/account',method:'GET',mode:'navigate'},respondWith:p=>response=p});assert.deepEqual(await response,{offline:true});
+ let response;handlers.fetch({request:{url:'https://d1psy.test/account',method:'GET',mode:'navigate'},respondWith:p=>response=p});assert.deepEqual(await response,{offline:true});assert.equal(network[0].cache,'no-store');
  await event('push',{data:{json:()=>({title:'Drop',body:'Skin',url:'https://evil.test'})}});assert.equal(notifications[0][1].data.url,'/app');
  await event('notificationclick',{notification:{close:()=>{},data:{url:'https://evil.test'}}});assert.deepEqual(opened,['/app']);assert.equal(pwaManifest.start_url,'/app');assert.equal(pwaManifest.display,'standalone');
 });

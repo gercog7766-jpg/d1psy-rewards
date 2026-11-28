@@ -76,13 +76,11 @@ function render(html,path){
 }
 const browser=await chromium.launch({headless:true});await mkdir('redesign-screenshots',{recursive:true});
 try{
- for(const [width,height] of [[1920,1180],[1441,1450],[1717,916],[1440,1000],[390,844]]){
+ for(const [width,height] of [[1920,1180],[1441,1450],[1717,916],[1440,1000],[1100,900],[1024,768],[768,1024],[390,844],[320,720]]){
   const context=await browser.newContext({viewport:{width,height}});
   for(const [path,html] of Object.entries(pages)){
    if(width===1717&&path!=='/shop')continue;
-   if(width===1920&&!['/bonuses','/bosses','/streamers','/black-box','/games/red-button','/vault','/profile/customize','/clans'].includes(path))continue;
    if(width===1441&&!['/account','/bonuses'].includes(path))continue;
-   if(path==='/account'&&width!==1441)continue;
    const page=await context.newPage();const issues=[];
    page.on('pageerror',e=>issues.push(e.message));
    await page.route('**/*',async route=>{
@@ -126,7 +124,7 @@ try{
     }
     await route.fulfill({status:404,body:''});
    });
-   await page.goto('http://preview.test'+path);await page.waitForTimeout(100);
+   await page.goto('http://preview.test'+path);await page.waitForFunction(()=>!document.documentElement.dataset.dropsoBoot);await page.waitForTimeout(100);
    assert.equal(await page.locator('body').getAttribute('data-dropso-redesign'),path==='/membership'?'premium':await page.locator('body').getAttribute('data-dropso-page'));
    assert.equal(await page.locator('#dropsoRedesign').count(),1);
    if(path==='/clans'){await page.locator('.clan-list-row').first().waitFor({state:'visible'});assert.equal(await page.locator('.clan-list-row').count(),2);assert.equal(await page.locator('.clan-podium-place').count(),3);assert.equal(await page.getByRole('button',{name:'Войти для проверки',exact:true}).count(),width===1920?2:0);assert(await page.locator('.clan-create-form button').isEnabled());assert.equal(await page.locator('.clan-podium-copy b').first().textContent(),'1 500 монет');await page.waitForFunction(()=>Array.from(document.querySelectorAll('.clan-list-row .avatar')).every(img=>img.naturalWidth>0));if(width===1920)await page.locator('main.syndicate-main').screenshot({path:'redesign-screenshots/clans-designer.png'});if(width===1440)await page.locator('main.syndicate-main').screenshot({path:'redesign-screenshots/clans-player.png'});await page.getByRole('button',{name:'Открыть',exact:true}).first().click();await page.locator('.clan-detail-hero').waitFor({state:'visible'});assert(await page.locator('main.syndicate-main>.hero').isHidden());assert.equal(await page.getByRole('button',{name:'Войти для проверки',exact:true}).count(),width===1920?1:0);assert(await page.getByRole('button',{name:'Подать заявку',exact:true}).isVisible());if(width===1440)await page.locator('main.syndicate-main').screenshot({path:'redesign-screenshots/clans-detail.png'});await page.getByRole('button',{name:'← Все кланы',exact:true}).click();await page.locator('.clan-list-row').first().waitFor({state:'visible'})}
@@ -141,7 +139,17 @@ try{
    if(path==='/bosses'){await page.locator('#arena').waitFor({state:'visible'});await page.locator('.boss-raid-row').first().waitFor();assert.equal(await page.locator('.dropso-raid-link').count(),1);assert.equal(await page.locator('.boss-raid-row').count(),1);assert.equal(await page.locator('#health').getAttribute('aria-valuenow'),'16188');assert.equal(await page.locator('#fund').textContent(),'3000 монет · 15000 XP');assert(await page.locator('#attack').isDisabled());assert.equal(await page.locator('#code').count(),0);if(width===1920)await page.locator('main.boss-main').screenshot({path:'redesign-screenshots/bosses-designer.png'})}
    if(width===1440&&path!=='/shop'){const toggle=page.locator('.dropso-redesign-collapse');assert.equal(await toggle.count(),1);await toggle.click();assert(await page.locator('body').evaluate(el=>el.classList.contains('dropso-redesign-collapsed')));await toggle.click()}
    if(width===1441){const side=page.locator('[data-ref-menu]');assert.equal(await side.locator('.dropso-menu-row').count(),30);assert.equal(await side.locator('.dropso-menu-row svg').count(),30);assert.equal(await side.locator('.dropso-menu-event').count(),4);await side.screenshot({path:'redesign-screenshots/sidebar-'+(path==='/account'?'account':'other-page')+'.png'});const toggle=side.locator('.dropso-redesign-collapse');await toggle.click();assert(await side.locator('.dropso-menu-row').first().isVisible());await side.screenshot({path:'redesign-screenshots/sidebar-'+(path==='/account'?'account':'other-page')+'-collapsed.png'});await toggle.click();}
-   const main=page.locator('main').first();if(await main.count()){const b=await main.boundingBox();assert(b&&b.width<=width+2,path+' main exceeds viewport')};
+   const main=page.locator('main').first();if(await main.count()){
+    const geometry=await page.evaluate(()=>{const m=document.querySelector('main'),layout=m.parentElement,header=document.querySelector('.dropso-site-header'),footer=document.getElementById('d1psyFooter'),side=document.querySelector('[data-ref-menu]'),r=n=>{const b=n?.getBoundingClientRect();return b?{left:b.left,right:b.right,width:b.width}:null};return {main:r(m),mainPadding:[parseFloat(getComputedStyle(m).paddingLeft),parseFloat(getComputedStyle(m).paddingRight)],layout:r(layout),header:r(header),footer:r(footer),sidebar:r(side),viewport:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,pad:parseFloat(getComputedStyle(document.body).getPropertyValue('--ds-page-pad')),gap:22};});
+    assert(geometry.main.width<=width+2,path+' main exceeds viewport '+width);
+    const sidebar=width>=1100&&path!=='/shop';
+    const expectedLeft=geometry.header.left+geometry.pad+(sidebar?270+geometry.gap:0),expectedRight=geometry.header.right-geometry.pad;
+    assert(Math.abs(geometry.main.left+geometry.mainPadding[0]-expectedLeft)<3,path+' left '+width+' '+JSON.stringify(geometry));
+    assert(Math.abs(geometry.main.right-geometry.mainPadding[1]-expectedRight)<3,path+' right '+width+' '+JSON.stringify(geometry));
+    if(geometry.footer){assert(Math.abs(geometry.footer.left-(geometry.header.left+geometry.pad))<3,path+' footer left '+width);assert(Math.abs(geometry.footer.right-expectedRight)<3,path+' footer right '+width)}
+    if(geometry.scroll>geometry.viewport+2)console.log('OVERFLOW',path,width,geometry.scroll,geometry.viewport);
+   };
+   if(width===390&&path==='/bonuses'){const toggle=page.locator('#dropsoSiteMenuToggle');await toggle.click();await page.locator('#dropsoSiteSidebar').waitFor({state:'visible'});assert.equal(await page.locator('#dropsoSiteSidebar .dropso-menu-row').count(),30);await toggle.click();await page.locator('#dropsoSiteSidebar').waitFor({state:'hidden'})}
    if(path==='/shop'&&width===1717){const extra=page.locator('.dropso-shop-filter-extra summary');await extra.click();assert(await page.locator('.dropso-shop-filter-options').isVisible());await extra.click();await page.screenshot({path:'redesign-screenshots/shop-designer.png',fullPage:false})}
    await page.screenshot({path:'redesign-screenshots/'+path.slice(1).replaceAll('/','-')+'-'+width+'.png',fullPage:true});await page.close();
   }

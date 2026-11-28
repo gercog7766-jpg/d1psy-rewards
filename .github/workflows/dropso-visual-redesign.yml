@@ -27,3 +27,16 @@ jobs:
           name: dropso-redesign-screenshots
           path: redesign-screenshots/
           if-no-files-found: ignore
+  release-gate:
+    if: github.head_ref == 'codex/dropso-visual-redesign-20261128'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/deploy/checks.mjs
