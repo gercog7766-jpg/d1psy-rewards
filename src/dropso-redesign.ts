@@ -348,6 +348,11 @@ body[data-dropso-redesign]:is([data-dropso-redesign=shop],[data-dropso-redesign=
  body[data-dropso-redesign=account]>main{box-sizing:border-box;width:min(100%,var(--ds-page-max))!important;max-width:none!important;margin-inline:auto!important;padding-inline:var(--ds-page-pad)!important}
 }
 @media(max-width:620px){body[data-dropso-redesign]{--ds-page-pad:12px}}
+@media(max-width:760px){
+ body[data-dropso-redesign=premium] .membership-table table{table-layout:fixed!important;width:100%!important}
+ body[data-dropso-redesign=premium] .membership-table :is(th,td){white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;hyphens:auto!important}
+ body[data-dropso-redesign=premium] .membership-table :is(th,td):first-child{width:34%!important}
+}
 /* No frame of the obsolete navigation while existing controls are reparented. */
 html[data-dropso-boot=pending] body[data-dropso-redesign]{visibility:hidden}
 `;
@@ -739,5 +744,8 @@ const script=String.raw`
 export function withDropsoRedesign(html:string,path:string){
  const page=path==='/membership'?'premium':dropsoPageKind(path);
  if(!page||['admin','landing','legal'].includes(page)||!html.includes('data-dropso-shell')||html.includes('id="dropsoRedesign"')||!/<body\b/i.test(html))return html;
- return html.replace(/<body\b([^>]*)>/i,(_m,attrs)=>'<body'+attrs+' data-dropso-redesign="'+page+'">').replace('</head>',()=>'<style id="dropsoRedesign">'+css+(artwork[page]||'')+'</style><script id="dropsoFirstPaint">document.documentElement.dataset.dropsoBoot="pending";setTimeout(()=>{delete document.documentElement.dataset.dropsoBoot},1800)</script></head>').replace('</body>',()=>'<script id="dropsoRedesignScript">'+script+'</script></body>');
+ const head='<style id="dropsoRedesign">'+css+(artwork[page]||'')+'</style><script id="dropsoFirstPaint">document.documentElement.dataset.dropsoBoot="pending";setTimeout(()=>{delete document.documentElement.dataset.dropsoBoot},1800)</script>';
+ html=html.replace(/<body\b([^>]*)>/i,(_m,attrs)=>'<body'+attrs+' data-dropso-redesign="'+page+'">');
+ html=/<\/head>/i.test(html)?html.replace(/<\/head>/i,()=>head+'</head>'):html.replace(/<body\b/i,()=>head+'<body');
+ return html.replace('</body>',()=>'<script id="dropsoRedesignScript">'+script+'</script></body>');
 }

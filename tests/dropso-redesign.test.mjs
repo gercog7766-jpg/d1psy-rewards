@@ -45,3 +45,5 @@ test('every player route receives the shared width and initial-paint guard; wide
  const page='<!doctype html><html><head></head><body><main>Page</main></body></html>';
  for(const [href] of destinationGroups.flatMap(g=>g.links)){const path=href.split('#')[0],html=withDropsoRedesign(withSiteNavigation(page,path),path);assert(html.includes('id="dropsoFirstPaint"'),path);assert(html.includes('--ds-page-max:1720px'),path);assert.equal(html.includes('id="dropsoSiteSidebar"'),!['/account','/shop','/upgrader'].includes(path),path)}
 });
+
+test('implicit head receives the same first-paint guard',()=>{const html=withDropsoRedesign(withSiteNavigation('<!doctype html><html><meta charset="utf-8"><body><main>Page</main></body></html>','/bonuses'),'/bonuses');assert(html.includes('id="dropsoFirstPaint"'));assert(html.includes('data-dropso-redesign="bonuses"'))});
