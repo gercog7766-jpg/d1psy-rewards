@@ -92,7 +92,7 @@ body[data-dropso-redesign=profile] .profile-customize-main{container-type:inline
 .profile-customize-main #catalog .product{position:relative;align-items:center;text-align:center;gap:5px;padding:8px;border-radius:10px;border:1px solid #55455f;background:radial-gradient(ellipse at 50% 0,#61337b22,transparent 66%),#1b1826;min-height:143px}
 .profile-customize-main #catalog .product[data-selected=true]{border-color:#c478e7;box-shadow:inset 0 0 13px #b74fe436,0 0 8px #a84cee44}
 .profile-customize-main #catalog .product[data-selected=true]:after{content:'✓';position:absolute;top:7px;right:7px;border-radius:50%;background:#f3e5fe;color:#6b308d;width:19px;height:19px;line-height:19px;font-size:13px;font-weight:900}
-.profile-customize-main #catalog .product-preview{height:54px;min-height:0;background:transparent;border:none;border-radius:8px;margin:0}
+.profile-customize-main #catalog .product-preview{height:54px;min-height:0;background-color:transparent;border:none;border-radius:8px;margin:0}
 .profile-customize-main #catalog .product-preview .avatar{width:45px;height:45px;border-radius:12px;font-size:17px}
 .profile-customize-main #catalog .product h3{font-size:12px;line-height:1.25;font-weight:750}
 .profile-customize-main #catalog .product small{font-size:10px;line-height:1.25}
