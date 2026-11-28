@@ -29,7 +29,7 @@ function render(){
 
 
  const focus=document.activeElement,focusId=focus?.closest('[data-match]')?.dataset.match,focusKind=focus?.dataset.kind,focusValue=focus?.dataset.value;
- const visibleMatches=matches.filter(m=>m.tournament!=='BLAST Rivals 2026 Season 2');
+ const visibleMatches=matches;
  box.innerHTML=visibleMatches.length?visibleMatches.map(m=>{
  const bestOf=m.best_of??3,scores=bestOf===5?['3:0','3:1','3:2']:['2:0','2:1'];
  const d=drafts.get(m.id)||{},p=m.prediction,active=open(m),busy=saving.has(m.id),disabled=!active||busy,final=m.status==='settled',cancel=m.status==='cancelled';
