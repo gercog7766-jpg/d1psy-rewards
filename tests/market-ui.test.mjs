@@ -58,7 +58,7 @@ test('full shop UI: variant favorites, goal, budget/quality filters, sort, persi
    assert.equal(typeof w.dropsoConfirm,'function');
    assert.equal(typeof w.dropsoNotice,'function');
    w.eval(client);
-   await until(()=>w.document.querySelectorAll('#grid .marketCardActions').length>0&&w.document.querySelector('#grid .marketIcon:not(:disabled)'));
+   await until(()=>w.document.querySelectorAll('#grid .marketCardActions').length>0&&w.document.querySelector('#grid .marketCardActions [data-market-action]:not(:disabled)'));
    return w;
   }
   let w=await mount();const q=s=>w.document.querySelector(s),all=s=>[...w.document.querySelectorAll(s)],cards=()=>all('#grid .item');
@@ -76,8 +76,8 @@ test('full shop UI: variant favorites, goal, budget/quality filters, sort, persi
   q('[data-market-budget="affordable"]').click();assert.equal(cards().length,2);assert(cards().some(c=>c.textContent.includes('Sticker')));const affordableSkin=cards().find(c=>c.textContent.includes('AK-47'));assert(affordableSkin.textContent.includes('Обычный · BS'));await until(()=>cards().find(c=>c.textContent.includes('AK-47'))?.querySelector('.dropso-card-shop'));cards().find(c=>c.textContent.includes('AK-47')).querySelector('.dropso-card-shop').click();await until(()=>q('#wears .on'));assert.equal(q('#wears .on').dataset.w,'BS');assert(q('#mp').textContent.includes('60'));q('#close').click();
   q('#reset').click();q('[data-kind="normal"]').checked=true;q('[data-kind="normal"]').dispatchEvent(new w.Event('change',{bubbles:true}));q('[data-market-budget="affordable"]').click();assert(cards().some(c=>c.textContent.includes('Sticker')));q('#reset').click();q('[data-wear="FN"]').checked=true;q('[data-wear="FN"]').dispatchEvent(new w.Event('change',{bubbles:true}));q('[data-kind="stattrak"]').checked=true;q('[data-kind="stattrak"]').dispatchEvent(new w.Event('change',{bubbles:true}));
   assert.equal(cards().length,1);assert(cards()[0].textContent.includes('StatTrak™ · FN'));assert(cards()[0].querySelector('.coins').textContent.includes('200'));
-  cards()[0].querySelector('[data-market-action="favorite"]').click();await until(()=>favorites.length===1&&q('#grid .marketIcon:not(:disabled)'));assert.equal(favorites[0].variantId,st);assert.equal(buyRequests.length,0);
-  q('#reset').click();cards().find(c=>c.textContent.includes('AK-47')).querySelector('[data-market-action="favorite"]').click();await until(()=>favorites.length===2&&q('#grid .marketIcon:not(:disabled)'));
+  await until(()=>cards()[0].querySelector('[data-market-action="favorite"]:not(:disabled)'));cards()[0].querySelector('[data-market-action="favorite"]').click();await until(()=>favorites.length===1&&q('#grid .marketCardActions [data-market-action]:not(:disabled)'));assert.equal(favorites[0].variantId,st);assert.equal(buyRequests.length,0);
+  q('#reset').click();cards().find(c=>c.textContent.includes('AK-47')).querySelector('[data-market-action="favorite"]').click();await until(()=>favorites.length===2&&q('#grid .marketCardActions [data-market-action]:not(:disabled)'));
   q('[data-market-view="favorites"]').click();assert.equal(cards().length,2);assert(cards().some(c=>c.textContent.includes('StatTrak™ · FN')));assert(cards().some(c=>c.textContent.includes('Обычный · FT')));
   cards().find(c=>c.textContent.includes('StatTrak™ · FN')).querySelector('[data-market-action="goal"]').click();await until(()=>goal&&q('#marketGoal .marketProgress'));assert.equal(q('#marketGoal .marketProgress').getAttribute('aria-valuenow'),'40');assert(q('#marketGoal').textContent.includes('StatTrak™ · FN'));assert.equal(buyRequests.length,0);
   w=await mount('?view=favorites');assert.equal(cards().length,2);assert(q('#marketGoal').textContent.includes('StatTrak™ · FN'));
