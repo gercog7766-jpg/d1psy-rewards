@@ -401,3 +401,16 @@ test('Stage 2 seed order matches HLTV higher-seed simulator and completes every 
   for(let initial=1;initial<=256;initial++){let random=initial;const selected={},seen=new Set();for(let round=0;round<5;round++){const matches=build(pairs,seeds,selected).rounds[round];assert.equal(matches.length,[8,8,8,6,3][round]);for(const m of matches){const pair=[m.a,m.b].sort().join('/');assert(!seen.has(pair));seen.add(pair);random=(Math.imul(1664525,random)+1013904223)>>>0;selected[m.id]=random<2**31?m.a:m.b}}assert.equal(Object.keys(build(pairs,seeds,selected).terminal).length,16)}
  }finally{await db.close()}
 });
+
+ test('Stage 2 confirmed rounds match the saved seed order and generate all eight next pairs',async()=>{
+ const {majorMatchResults}=await import('../src/major-pickem-results.ts');
+ const {swissBracketScript}=await import('../src/major-pickem-swiss.ts');
+ const build=new Function(swissBracketScript+'\nreturn buildSwiss')();
+ const pairs=[['fut','flyquest'],['nemiga','nip'],['g2','liquid'],['1win','eternal-fire'],['navi','parivision'],['astralis','imperial'],['mongolz','lynn-vision'],['mibr','100t']].map(([a,b])=>({a,b}));
+ const seeds=[...pairs.map(p=>p.a),...pairs.map(p=>p.b)],results=majorMatchResults[2];
+ assert.equal(Object.keys(results).length,16);
+ const sim=build(pairs,seeds,Object.fromEntries(Object.entries(results).map(([id,r])=>[id,r.winner])));
+ assert.equal(sim.rounds[0].filter(m=>m.winner).length,8);assert.equal(sim.rounds[1].filter(m=>m.winner).length,8);
+ for(const m of sim.rounds.slice(0,2).flat()){assert(results[m.id]);assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);}
+ assert.deepEqual(sim.rounds[2].map(m=>[m.score,m.a,m.b]),[['2:0','fut','astralis'],['2:0','g2','1win'],['1:1','nip','mibr'],['1:1','100t','nemiga'],['1:1','navi','liquid'],['1:1','mongolz','flyquest'],['0:2','eternal-fire','lynn-vision'],['0:2','imperial','parivision']]);assert.deepEqual(sim.terminal,{});
+ });

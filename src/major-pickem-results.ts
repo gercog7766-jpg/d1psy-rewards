@@ -36,4 +36,23 @@ export const majorMatchResults: Record<number, Record<string, {winner:string; sc
     '4/imperial/wildcard': {winner:'imperial',scores:{imperial:2,wildcard:1}},
     '4/heroic/lynn-vision': {winner:'lynn-vision',scores:{'lynn-vision':2,heroic:0}},
   },
+  // Stage 2, confirmed first and second round results supplied on 29 November.
+  2: {
+    '0/lynn-vision/mongolz': {winner:'mongolz',scores:{'mongolz':13,'lynn-vision':9}},
+    '0/flyquest/fut': {winner:'fut',scores:{'fut':13,'flyquest':10}},
+    '0/nemiga/nip': {winner:'nip',scores:{'nip':13,'nemiga':7}},
+    '0/astralis/imperial': {winner:'astralis',scores:{'astralis':13,'imperial':9}},
+    '0/g2/liquid': {winner:'g2',scores:{'g2':13,'liquid':8}},
+    '0/1win/eternal-fire': {winner:'1win',scores:{'1win':13,'eternal-fire':10}},
+    '0/navi/parivision': {winner:'navi',scores:{'navi':13,'parivision':10}},
+    '0/100t/mibr': {winner:'100t',scores:{'100t':13,'mibr':11}},
+    '1/lynn-vision/nemiga': {winner:'nemiga',scores:{'nemiga':13,'lynn-vision':1}},
+    '1/g2/nip': {winner:'g2',scores:{'g2':13,'nip':10}},
+    '1/1win/mongolz': {winner:'1win',scores:{'1win':13,'mongolz':10}},
+    '1/eternal-fire/liquid': {winner:'liquid',scores:{'liquid':19,'eternal-fire':17}},
+    '1/100t/fut': {winner:'fut',scores:{'fut':13,'100t':8}},
+    '1/imperial/mibr': {winner:'mibr',scores:{'mibr':16,'imperial':14}},
+    '1/astralis/navi': {winner:'astralis',scores:{'astralis':13,'navi':11}},
+    '1/flyquest/parivision': {winner:'flyquest',scores:{'flyquest':16,'parivision':14}},
+  },
 };
