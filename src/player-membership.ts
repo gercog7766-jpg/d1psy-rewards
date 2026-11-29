@@ -23,9 +23,7 @@ export function installPlayerMembershipPreview(app:Express,admin:RequestHandler)
  });
 }
 
-export function installPlayerMembership(app:Express,user:RequestHandler,db:any){
- const noStore:RequestHandler=(_req,res,next)=>{res.set('Cache-Control','private,no-store');next()};
- const page=membershipPageHtml
+export const playerMembershipHtml=membershipPageHtml
   .replace(/<nav class="membership-nav">[\s\S]*?<\/nav>/,'<nav class="membership-nav"><a href="/account">Мой профиль</a><a href="/shop">Магазин</a></nav>')
   .replace(/<div class="membership-header-actions">[\s\S]*?<\/div>/,'')
   .replace(/<p class="member-closed">[\s\S]*?<\/p>/,'')
@@ -38,8 +36,11 @@ export function installPlayerMembership(app:Express,user:RequestHandler,db:any){
   .replace("fetch('/api/admin/monetization/stars',{cache:'no-store'})","playerData().then(d=>({ok:true,json:async()=>d.stars}))")
   .replace("b.disabled=t==='lite'&&tier==='plus'","b.disabled=config[t].visibility!=='players'||(t==='lite'&&tier==='plus');if(config[t].visibility!=='players')b.textContent='Продажи закрыты'");
  const loader="let pending=null;function playerData(){if(!pending)pending=fetch('/membership/state',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Подписки недоступны');return r.json()}).finally(()=>{pending=null});return pending}";
- app.get('/membership',noStore,user,(_req,res)=>res.type('html').send(page));
- app.get('/membership/script',noStore,user,(_req,res)=>res.type('application/javascript').send('(()=>{'+loader+';'+script+'})();'));
+export const playerMembershipScript='(()=>{'+loader+';'+script+'})();';
+export function installPlayerMembership(app:Express,user:RequestHandler,db:any){
+ const noStore:RequestHandler=(_req,res,next)=>{res.set('Cache-Control','private,no-store');next()};
+ app.get('/membership',noStore,user,(_req,res)=>res.type('html').send(playerMembershipHtml));
+ app.get('/membership/script',noStore,user,(_req,res)=>res.type('application/javascript').send(playerMembershipScript));
  app.get('/membership/state',noStore,user,async(_req,res)=>{
   try{
    const actor=String(res.locals.session.twitchUserId);
