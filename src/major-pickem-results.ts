@@ -54,5 +54,14 @@ export const majorMatchResults: Record<number, Record<string, {winner:string; sc
     '1/imperial/mibr': {winner:'mibr',scores:{'mibr':16,'imperial':14}},
     '1/astralis/navi': {winner:'astralis',scores:{'astralis':13,'navi':11}},
     '1/flyquest/parivision': {winner:'flyquest',scores:{'flyquest':16,'parivision':14}},
+    // Stage 2, round 3 results supplied on 29 November.
+    '2/imperial/parivision': {winner:'parivision',scores:{'imperial':1,'parivision':2}},
+    '2/astralis/fut': {winner:'fut',scores:{'fut':2,'astralis':0}},
+    '2/1win/g2': {winner:'g2',scores:{'g2':2,'1win':0}},
+    '2/eternal-fire/lynn-vision': {winner:'eternal-fire',scores:{'eternal-fire':2,'lynn-vision':0}},
+    '2/flyquest/mongolz': {winner:'mongolz',scores:{'mongolz':13,'flyquest':8}},
+    '2/liquid/navi': {winner:'navi',scores:{'navi':13,'liquid':2}},
+    '2/100t/nemiga': {winner:'nemiga',scores:{'100t':11,'nemiga':13}},
+    '2/mibr/nip': {winner:'nip',scores:{'nip':13,'mibr':10}},
   },
 };
