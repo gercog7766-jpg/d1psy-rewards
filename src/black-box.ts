@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import type { Express, RequestHandler } from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { blackBoxPage, blackBoxScript } from './black-box-ui.js';
+import {twitchAvatarFields} from './twitch-avatars.js';
 
 const uuid = (value: unknown): value is string =>
   typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
@@ -12,6 +13,16 @@ export function validAuctionSchedule(duration:unknown,schedule:unknown):boolean{
   let previous=duration,step=0;
   for(const row of schedule){if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).length!==2||!Number.isInteger(row.untilMinutes)||row.untilMinutes<0||row.untilMinutes>=previous||!coins(row.step)||row.step<step)return false;previous=row.untilMinutes;step=row.step}
   return previous===0;
+}
+
+/** Read the avatar through the settled auction's actual winner ID, never a display name. */
+export async function blackBoxWinnerAvatar(db:SupabaseClient,boxId:unknown):Promise<string|null>{
+  if(!uuid(boxId))return null;
+  try{const {data,error}=await db.from('rewards_black_boxes').select('winner:rewards_users!winner_id(twitch_avatar_url)').eq('id',boxId).maybeSingle();
+    if(error||!data)return null;
+    const winner=(data as unknown as {winner?:{twitch_avatar_url?:unknown}}).winner;
+    return twitchAvatarFields(winner?.twitch_avatar_url).twitch_avatar_url||null;
+  }catch{return null;}
 }
 
 export function installBlackBox(app: Express, db: SupabaseClient, user: RequestHandler, admin: RequestHandler, origin: string) {
@@ -41,9 +52,16 @@ export function installBlackBox(app: Express, db: SupabaseClient, user: RequestH
   });
   app.get('/black-box.js', noStore, (_req, res) => res.type('application/javascript').send(blackBoxScript));
 
+  let avatarCache:{id:string,until:number,pending:Promise<string|null>}|undefined;
   app.get('/api/black-box', noStore, async (_req, res) => {
     const { data, error } = await db.rpc('rewards_black_box_state');
     if (error) return res.status(503).json({ error: failure(error) });
+    if(uuid(data?.previous?.id)){
+      const id:string=data.previous.id,now=Date.now();
+      let cached=avatarCache;
+      if(!cached||cached.id!==id||cached.until<=now){cached={id,until:now+30_000,pending:blackBoxWinnerAvatar(db,id)};avatarCache=cached;}
+      data.previous.avatar=await cached.pending;
+    }
     return res.json(data);
   });
   app.get('/api/black-box/chat/:id', noStore, async (req, res) => {
