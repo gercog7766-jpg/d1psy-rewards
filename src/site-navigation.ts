@@ -17,6 +17,8 @@ body[data-dropso-shell] .dropso-home{display:inline-flex;align-items:center;flex
 body[data-dropso-shell] .dropso-home img{display:block;width:32px!important;height:32px!important;object-fit:contain;flex:none;filter:drop-shadow(0 0 8px #9e2df533)}
 body[data-dropso-shell] .dropso-site-shortcuts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 body[data-dropso-shell] .dropso-site-shortcuts a{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 13px;border:1px solid #70428f;border-radius:10px;background:#241431;color:#f2e6fc;font-size:13px;font-weight:650;line-height:1.3}
+body[data-dropso-shell] .dropso-mobile-premium{display:none!important}
+@media(max-width:1099px){body[data-dropso-shell] .dropso-site-shortcuts .dropso-mobile-premium{display:inline-flex!important;color:#ffe092;border-color:#9862d9;background:#251735;white-space:nowrap}}
 body[data-dropso-shell] .dropso-nav-toggle{display:none;flex:none;width:44px;height:44px;align-items:center;justify-content:center;color:#f1dfff;border:1px solid #684481;border-radius:10px;background:#241431;cursor:pointer}
 body[data-dropso-shell] .dropso-nav-toggle svg,#accountLogoMenuToggle svg{width:23px;height:23px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 body[data-dropso-shell] .dropso-site-header a:focus-visible,body[data-dropso-shell] .dropso-site-sidebar :focus-visible{outline:2px solid #d7a4ff;outline-offset:3px}
@@ -82,7 +84,7 @@ export function withSiteNavigation(html:string,path:string){
  const menu=sidebar?`<aside id="dropsoSiteSidebar" class="dropso-site-sidebar"><details><summary>Меню Dropso</summary></details><nav aria-label="Меню Dropso">${links}</nav></aside>`:'';
  const brand=`<a class="dropso-home" href="/account" aria-label="Dropso — на главную"><img src="${brandLogoUrl}" alt="" width="32" height="32"><span>Dropso</span></a>`;
  const shortcut=path==='/shop'?'<a href="/upgrader">Апгрейдер</a>':path==='/upgrader'?'<a href="/shop">Магазин</a>':path.startsWith('/admin/bosses')?'<a href="/admin">Админка</a>':'';
- const header=`<header class="dropso-site-header">${brand}<nav class="dropso-site-shortcuts" aria-label="Переходы">${shortcut}</nav>${sidebar?'<button type="button" id="dropsoSiteMenuToggle" class="dropso-nav-toggle" aria-label="Открыть меню" aria-controls="dropsoSiteSidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>':''}</header>${menu}`;
+ const header=`<header class="dropso-site-header">${brand}<nav class="dropso-site-shortcuts" aria-label="Переходы">${shortcut}${path==='/account'?'<a class="dropso-mobile-premium" href="/membership">♕ Premium</a>':''}</nav>${sidebar?'<button type="button" id="dropsoSiteMenuToggle" class="dropso-nav-toggle" aria-label="Открыть меню" aria-controls="dropsoSiteSidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>':''}</header>${menu}`;
  // Process static markup without touching script templates, selectors or strings.
  html=html.split(/(<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>)/gi).map((part,index)=>index%2?part:part
    .replace(/<(?:button|a)\b[^>]*\bid=["']promoOpen["'][^>]*>[\s\S]*?<\/(?:button|a)>/gi,'<a id="bonusesLink" class="shoplink" href="/bonuses">Бонусы</a>')
