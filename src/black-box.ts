@@ -44,6 +44,20 @@ export function installBlackBox(app: Express, db: SupabaseClient, user: RequestH
   app.get('/api/black-box', noStore, async (_req, res) => {
     const { data, error } = await db.rpc('rewards_black_box_state');
     if (error) return res.status(503).json({ error: failure(error) });
+    // Resolve the previous winner by auction ID, never by display name or prize image.
+    if (uuid(data?.previous?.id)) {
+      try {
+        const { data: box } = await db.from('rewards_black_boxes').select('winner_id').eq('id', data.previous.id).maybeSingle();
+        if (box?.winner_id) {
+          const { data: winner } = await db.from('rewards_users').select('twitch_avatar_url').eq('id', box.winner_id).maybeSingle();
+          const avatar = winner?.twitch_avatar_url;
+          if (typeof avatar === 'string') {
+            const url = new URL(avatar);
+            if (url.protocol === 'https:' && url.hostname === 'static-cdn.jtvnw.net' && !url.port && !url.username && !url.password) data.previous.avatar = avatar;
+          }
+        }
+      } catch { /* Missing avatar must not prevent auction state from loading. */ }
+    }
     return res.json(data);
   });
   app.get('/api/black-box/chat/:id', noStore, async (req, res) => {
