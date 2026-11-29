@@ -44,6 +44,20 @@ body[data-account-design=neon] #inventory .item-date{position:static!important;g
 body[data-account-design=neon] #inventory>.item>.badge{position:static!important;grid-column:2;grid-row:3;align-self:center;justify-self:end;width:auto;max-width:100%;margin:5px 10px 7px 4px!important;padding:4px 7px!important;border-radius:7px!important;font-size:9px!important;line-height:1.25!important;white-space:normal!important;text-align:center;overflow-wrap:anywhere;transform:none!important}
 @media(max-width:899px){body[data-account-design=neon] #inventory.inventory{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(145px,calc((100% - 24px)/3))),1fr))!important;gap:9px!important}body[data-account-design=neon] #inventory>.item{grid-template-rows:120px 1fr auto auto;grid-template-columns:minmax(0,1fr)}body[data-account-design=neon] #inventory .item-img{height:120px!important}body[data-account-design=neon] #inventory .item-body{padding:9px!important}body[data-account-design=neon] #inventory .item-date{grid-column:1;grid-row:4;padding:4px 9px 9px}body[data-account-design=neon] #inventory>.item>.badge{grid-column:1;grid-row:3;justify-self:start;margin:3px 9px!important}}
 @media(max-width:620px){body[data-account-design=neon] #inventory.inventory{grid-template-columns:repeat(2,minmax(0,1fr))!important}body[data-account-design=neon] #inventory .actions{grid-template-columns:1fr}body[data-account-design=neon] #inventory .item-name{font-size:12px!important}}
+
+/* Account polish: preserve all wallet hooks and inventory records. */
+body[data-account-design=neon] .dashboard-events>:is(.seasonAccountHero,#bossAccountHero){border:1px solid #8056aa!important;border-radius:13px!important;box-shadow:0 0 12px #9853d51a!important}
+body[data-account-design=neon] :is(#majorPickemBanner,.levelWidget,main .card){border-color:#684a88!important;box-shadow:none!important}
+body[data-account-design=neon] .inventory-pager{align-items:center;gap:8px;padding:8px 0}
+body[data-account-design=neon] .inventory-page-links{gap:6px;flex-wrap:wrap;justify-content:center}
+body[data-account-design=neon] .inventory-page-btn{border:1px solid #514064;border-radius:8px;background:#20182e;color:#e5d8f6;min-width:36px;min-height:36px}
+body[data-account-design=neon] .inventory-page-btn.active{background:#7135b5;border-color:#a66aeb;color:white}
+@media(min-width:1100px){
+body[data-account-design=neon] .dashboard-header-balance,body[data-account-design=neon] .inventory-totals .coinbox{display:none!important}
+body[data-account-design=neon] .dashboard-header-tools{margin-left:auto}
+body[data-account-design=neon] .desktop-account-layout>main{padding-top:0!important}
+body[data-account-design=neon] #inventory.inventory{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+}
 </style>`;
 
 const script = String.raw`<script id="dropsoDashboardScript">(()=>{
