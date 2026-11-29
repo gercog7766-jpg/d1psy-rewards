@@ -798,7 +798,7 @@ const script=String.raw`
 export function withDropsoRedesign(html:string,path:string){
  const page=path==='/membership'?'premium':dropsoPageKind(path);
  if(!page||['admin','landing','legal'].includes(page)||!html.includes('data-dropso-shell')||html.includes('id="dropsoRedesign"')||!/<body\b/i.test(html))return html;
- const head='<style id="dropsoRedesign">'+css+(artwork[page]||'')+'</style><script id="dropsoFirstPaint">document.documentElement.dataset.dropsoBoot="pending";setTimeout(()=>{delete document.documentElement.dataset.dropsoBoot},1800)</script>';
+ const head='<style id="dropsoRedesign">'+css+(artwork[page]||'')+`@media(min-width:1100px){body[data-dropso-redesign] [data-ref-menu] .dropso-menu-top :is(.dropso-redesign-brand,.desktop-account-brand){display:none!important}body[data-dropso-redesign] [data-ref-menu] .dropso-menu-top{justify-content:flex-end;padding-bottom:8px}body[data-dropso-redesign=account] .desktop-account-layout{gap:16px!important;padding-inline:24px!important}body[data-dropso-redesign=account] .desktop-account-layout>main{padding-top:0!important}}`+'</style><script id="dropsoFirstPaint">document.documentElement.dataset.dropsoBoot="pending";setTimeout(()=>{delete document.documentElement.dataset.dropsoBoot},1800)</script>';
  html=html.replace(/<body\b([^>]*)>/i,(_m,attrs)=>'<body'+attrs+' data-dropso-redesign="'+page+'">');
  html=/<\/head>/i.test(html)?html.replace(/<\/head>/i,()=>head+'</head>'):html.replace(/<body\b/i,()=>head+'<body');
  return html.replace('</body>',()=>'<script id="dropsoRedesignScript">'+script+'</script></body>');
