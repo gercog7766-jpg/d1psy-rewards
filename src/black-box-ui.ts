@@ -315,11 +315,19 @@ export const blackBoxScript = String.raw`
     el('submit').disabled = submitting || !seconds || minimum(current) > 1000000000;
   }
   function makeNode(tag,cls,text) {const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
+  function playerAvatar(name,url) {
+    const initials=Array.from(String(name||'?').trim()).slice(0,2).join('').toUpperCase()||'?';
+    const crest=makeNode('span','black-crest',initials);crest.setAttribute('aria-hidden','true');
+    try{const src=new URL(url);if(src.protocol==='https:'&&src.hostname==='static-cdn.jtvnw.net'&&!src.username&&!src.password&&!src.port){
+      const photo=makeNode('img','black-avatar-photo');photo.alt='';photo.referrerPolicy='no-referrer';photo.onerror=()=>crest.replaceChildren(document.createTextNode(initials));photo.src=src.href;crest.replaceChildren(photo);
+    }}catch{}
+    return crest;
+  }
   function previous(result) {
     const panel=el('previous');panel.replaceChildren();
     if(!result){panel.textContent='Пока нет победителей';return;}
     const winner=makeNode('div','black-winner');
-    const crest=makeNode('span','black-crest');crest.setAttribute('aria-hidden','true');
+    const crest=playerAvatar(result.winner,result.avatar);
     const info=makeNode('div','black-winner-info');info.append(makeNode('strong','black-winner-name',result.winner),makeNode('span','black-coin-value',result.amount+' мон.'));
     winner.append(crest,info);panel.append(winner);
     if(typeof result.image==='string'&&/^https:\/\//i.test(result.image)){const img=makeNode('img','black-prize-image');img.src=result.image;img.alt='';panel.append(img);}
@@ -341,7 +349,7 @@ export const blackBoxScript = String.raw`
       const list = document.createDocumentFragment();
       for (const entry of state.participants) {
         const item = document.createElement('li');
-        const crest=makeNode('span','black-crest');crest.setAttribute('aria-hidden','true');item.append(crest,makeNode('span','black-participant-name',entry.name),makeNode('strong','black-coin-value',entry.amount+' мон.'));
+        const crest=playerAvatar(entry.name,entry.avatar);item.append(crest,makeNode('span','black-participant-name',entry.name),makeNode('strong','black-coin-value',entry.amount+' мон.'));
         list.append(item);
       }
       el('participants').replaceChildren(list);

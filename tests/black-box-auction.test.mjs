@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {JSDOM} from 'jsdom';
-import {validAuctionSchedule} from '../src/black-box.ts';
+import {validAuctionSchedule,blackBoxWinnerAvatar} from '../src/black-box.ts';
 import {blackBoxPage,blackBoxScript} from '../src/black-box-ui.ts';
 
 const schedule=[{untilMinutes:720,step:5},{untilMinutes:360,step:10},{untilMinutes:60,step:20},{untilMinutes:5,step:30},{untilMinutes:0,step:50}];
@@ -63,4 +63,22 @@ test('admin form submits editable schedule, duration and selected prize',async()
 test('public auction displays live quorum and changing minimum step, and reports cancellation without revealing prize',async()=>{
  const dom=new JSDOM(blackBoxPage(false),{runScripts:'outside-only',pretendToBeVisual:true,url:'https://dropso.test/black-box'}),w=dom.window,d=w.document;let current={id:'a',endsAt:new Date(Date.now()+3600000).toISOString(),scheduledEndsAt:new Date(Date.now()+3600000).toISOString(),startPrice:10,highBid:50,step:30,schedule,minimumParticipants:5},closed=null,participants=[{name:'A',amount:50},{name:'B',amount:40}];const callbacks=[];
  try{w.setInterval=(fn,ms)=>{callbacks.push([fn,ms]);return callbacks.length};w.matchMedia=()=>({matches:true});w.fetch=async(path)=>({ok:true,json:async()=>path==='/api/black-box'?{current,closed,previous:null,participants,serverNow:new Date().toISOString()}:{messages:[]}});w.eval(blackBoxScript);await new Promise(r=>setTimeout(r,10));assert.match(d.getElementById('quorumText').textContent,/2\/5/);assert.match(d.getElementById('currentStep').textContent,/30/);assert.equal(d.getElementById('amount').min,'80');current={...current,step:50};participants=[...participants,{name:'C',amount:30},{name:'D',amount:20},{name:'E',amount:10}];await callbacks[1][0]();assert.equal(d.getElementById('auctionQuorum').dataset.ready,'true');assert.equal(d.getElementById('amount').min,'100');current=null;closed={id:'a',cancelled:true,participantCount:4,minimumParticipants:5};participants=[];await callbacks[1][0]();assert.match(d.getElementById('reveal').textContent,/Все ставки возвращены/);assert(!d.getElementById('case').classList.contains('open'));}finally{w.close()}
+});
+
+test('winner avatar uses the settled box relationship and only exposes Twitch photos',async()=>{
+ const box='00000000-0000-4000-8000-000000000001',avatar='https://static-cdn.jtvnw.net/jtv_user_pictures/example.png';
+ let calls=[],photo=avatar;
+ const db={from(table){calls.push(table);return {select(fields){calls.push(fields);return this},eq(col,value){calls.push([col,value]);return this},async maybeSingle(){return {data:{winner:{twitch_avatar_url:photo}},error:null}}}}};
+ assert.equal(await blackBoxWinnerAvatar(db,box),avatar);
+ assert.deepEqual(calls,['rewards_black_boxes','winner:rewards_users!winner_id(twitch_avatar_url)',['id',box]]);
+ photo='https://example.test/unrelated.png';assert.equal(await blackBoxWinnerAvatar(db,box),null);
+ photo=null;assert.equal(await blackBoxWinnerAvatar(db,box),null);
+ calls=[];assert.equal(await blackBoxWinnerAvatar(db,'unknown'),null);assert.deepEqual(calls,[]);
+});
+test('auction winner uses real avatar or initials, never the designer placeholder',async()=>{
+ const dom=new JSDOM(blackBoxPage(false),{runScripts:'outside-only',pretendToBeVisual:true,url:'https://dropso.test/black-box'}),w=dom.window,d=w.document;
+ const avatar='https://static-cdn.jtvnw.net/jtv_user_pictures/example.png';
+ try{w.matchMedia=()=>({matches:true});w.fetch=async path=>({ok:true,json:async()=>path==='/api/black-box'?{current:null,closed:null,participants:[{name:'Viewer',amount:10}],previous:{winner:'Leshi',avatar,amount:650,prize:'Coins'},serverNow:new Date().toISOString()}:{messages:[]}});w.eval(blackBoxScript);await new Promise(r=>setTimeout(r,20));
+ const photo=d.querySelector('#previous .black-avatar-photo');assert.equal(photo.src,avatar);assert.equal(d.querySelector('#participants .black-crest').textContent,'VI');photo.dispatchEvent(new w.Event('error'));assert.equal(d.querySelector('#previous .black-crest').textContent,'LE');assert.equal(d.querySelector('#previous .black-avatar-photo'),null);
+ }finally{w.close()}
 });
