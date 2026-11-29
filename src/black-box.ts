@@ -57,9 +57,10 @@ export function installBlackBox(app: Express, db: SupabaseClient, user: RequestH
     const { data, error } = await db.rpc('rewards_black_box_state');
     if (error) return res.status(503).json({ error: failure(error) });
     if(uuid(data?.previous?.id)){
-      const id=data.previous.id,now=Date.now();
-      if(avatarCache?.id!==id||avatarCache.until<=now)avatarCache={id,until:now+30_000,pending:blackBoxWinnerAvatar(db,id)};
-      data.previous.avatar=await avatarCache.pending;
+      const id:string=data.previous.id,now=Date.now();
+      let cached=avatarCache;
+      if(!cached||cached.id!==id||cached.until<=now){cached={id,until:now+30_000,pending:blackBoxWinnerAvatar(db,id)};avatarCache=cached;}
+      data.previous.avatar=await cached.pending;
     }
     return res.json(data);
   });
