@@ -16,9 +16,8 @@ export function twitchBossEvent(type:string,event:any,eventId:string,at:string){
 function parseDonationAlert(row:any){
  const flagged=(value:unknown)=>value===true||value===1||value==='1'||value==='true';
  if(!row||typeof row!=='object'||Array.isArray(row)||!/^\d{1,30}$/.test(String(row.id)))return {reason:'ID' as const};
- // Both callers read the authenticated donations endpoint. Some responses omit
- // the redundant resource name; still reject explicitly different event types.
- if(row.name!=null&&row.name!=='donation')return {reason:'тип' as const};
+ // The authenticated donations endpoint supplies donation records; name is not an event discriminator.
+ // Retain ID, test/manual, currency, amount and timestamp validation.
  if(flagged(row.is_test)||flagged(row.is_manual))return {reason:'тест/ручной' as const};
  if(typeof row.currency!=='string'||row.currency.toUpperCase()!=='RUB')return {reason:'валюта' as const};
  const amount=Number(row.amount);if(!Number.isFinite(amount)||amount<0.5||amount>10000000)return {reason:'сумма' as const};
