@@ -402,15 +402,18 @@ test('Stage 2 seed order matches HLTV higher-seed simulator and completes every 
  }finally{await db.close()}
 });
 
- test('Stage 2 confirmed rounds match the saved seed order and generate all eight next pairs',async()=>{
+ test('Stage 2 confirmed rounds match the saved seed order and generate round four',async()=>{
  const {majorMatchResults}=await import('../src/major-pickem-results.ts');
  const {swissBracketScript}=await import('../src/major-pickem-swiss.ts');
  const build=new Function(swissBracketScript+'\nreturn buildSwiss')();
  const pairs=[['fut','flyquest'],['nemiga','nip'],['g2','liquid'],['1win','eternal-fire'],['navi','parivision'],['astralis','imperial'],['mongolz','lynn-vision'],['mibr','100t']].map(([a,b])=>({a,b}));
  const seeds=[...pairs.map(p=>p.a),...pairs.map(p=>p.b)],results=majorMatchResults[2];
- assert.equal(Object.keys(results).length,16);
+ assert.equal(Object.keys(results).length,24);
  const sim=build(pairs,seeds,Object.fromEntries(Object.entries(results).map(([id,r])=>[id,r.winner])));
  assert.equal(sim.rounds[0].filter(m=>m.winner).length,8);assert.equal(sim.rounds[1].filter(m=>m.winner).length,8);
- for(const m of sim.rounds.slice(0,2).flat()){assert(results[m.id]);assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);}
- assert.deepEqual(sim.rounds[2].map(m=>[m.score,m.a,m.b]),[['2:0','fut','astralis'],['2:0','g2','1win'],['1:1','nip','mibr'],['1:1','100t','nemiga'],['1:1','navi','liquid'],['1:1','mongolz','flyquest'],['0:2','eternal-fire','lynn-vision'],['0:2','imperial','parivision']]);assert.deepEqual(sim.terminal,{});
+ for(const m of sim.rounds.slice(0,3).flat()){assert(results[m.id]);assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);}
+ assert.deepEqual(sim.rounds[2].map(m=>[m.score,m.a,m.b]),[['2:0','fut','astralis'],['2:0','g2','1win'],['1:1','nip','mibr'],['1:1','100t','nemiga'],['1:1','navi','liquid'],['1:1','mongolz','flyquest'],['0:2','eternal-fire','lynn-vision'],['0:2','imperial','parivision']]);assert.equal(sim.rounds[2].filter(m=>m.winner).length,8);
+ assert.deepEqual(sim.terminal,{"fut":"3:0","g2":"3:0","lynn-vision":"0:3","imperial":"0:3"});
+ assert.deepEqual(sim.rounds[3].map(m=>[m.score,m.a,m.b]),[["2:1","1win","nemiga"],["2:1","nip","navi"],["2:1","astralis","mongolz"],["1:2","flyquest","eternal-fire"],["1:2","liquid","mibr"],["1:2","100t","parivision"]]);
+ assert.equal(sim.rounds[3].filter(m=>m.winner).length,0);
  });
