@@ -46,8 +46,8 @@ body[data-account-design=neon] #inventory>.item>.badge{position:static!important
 @media(max-width:620px){body[data-account-design=neon] #inventory.inventory{grid-template-columns:repeat(2,minmax(0,1fr))!important}body[data-account-design=neon] #inventory .actions{grid-template-columns:1fr}body[data-account-design=neon] #inventory .item-name{font-size:12px!important}}
 
 /* Account polish: preserve all wallet hooks and inventory records. */
-body[data-account-design=neon] .dashboard-events>:is(.seasonAccountHero,#bossAccountHero){border:1px solid #8056aa!important;border-radius:13px!important;box-shadow:0 0 12px #9853d51a!important}
-body[data-account-design=neon] :is(#majorPickemBanner,.levelWidget,main .card){border-color:#684a88!important;box-shadow:none!important}
+body[data-account-design=neon] .dashboard-events>:is(.seasonAccountHero,#bossAccountHero){border-width:1px!important;border-style:solid!important;border-radius:13px!important}
+
 body[data-account-design=neon] .inventory-pager{align-items:center;gap:8px;padding:8px 0}
 body[data-account-design=neon] .inventory-page-links{gap:6px;flex-wrap:wrap;justify-content:center}
 body[data-account-design=neon] .inventory-page-btn{border:1px solid #514064;border-radius:8px;background:#20182e;color:#e5d8f6;min-width:36px;min-height:36px}
