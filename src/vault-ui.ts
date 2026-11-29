@@ -22,7 +22,7 @@ body[data-dropso-redesign=vault] .vault-player .hall,body[data-dropso-redesign=v
 .vault-player .pool{z-index:2;width:min(100% - 30px,365px);padding:5px 16px;margin:11px auto 0;box-shadow:0 0 15px #e2a75444,inset 0 1px 2px #ffd76e50;border-color:#cfa85d!important;border-radius:11px;background:linear-gradient(115deg,#2c1f20,#211525,#2c1f20)}
 .vault-player .pool small{font-size:10px;letter-spacing:.24em;color:#f7cf77}
 .vault-player .pool strong{font-size:clamp(25px,3.3cqi,34px);line-height:1.18;color:#ffdf85}
-.vault-player .pool .crown{top:11px;width:30px;height:25px}
+.vault-player .pool{position:relative;left:3.65497%;width:min(365px,calc(92.69% - 24px));padding-inline:44px;box-sizing:border-box}.vault-player .pool .crown{top:50%;transform:translateY(-50%);width:30px;height:25px;left:10px;display:grid;place-items:center}.vault-player .pool small,.vault-player .pool strong{text-align:center;overflow-wrap:anywhere}
 body[data-dropso-redesign=vault] .vault-player .scene{max-width:none!important;width:100%;margin:-1px auto 0!important;border-radius:0!important;background:transparent!important;overflow:hidden}
 .vault-player .scene:before,.vault-player .scene:after{display:none}
 .vault-player .vault-door-svg{width:100%;max-height:none;display:block;object-fit:contain;overflow:hidden}
