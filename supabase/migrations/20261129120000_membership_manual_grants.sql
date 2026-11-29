@@ -30,7 +30,7 @@ begin
   elsif o.product='plus' then plus_until:=greatest(o.paid_at,plus_until)+make_interval(secs=>o.days*86400);
   elsif o.product='battlePass' and o.season_ends_at>stamp then passes:=passes||jsonb_build_array(jsonb_build_object('season',o.season,'until',o.season_ends_at));end if;
  end loop;
- select greatest(lite_until,max(expires_at) filter(where tier='lite')),greatest(plus_until,max(expires_at) filter(where tier='plus')) into lite_until,plus_until from public.rewards_membership_manual_grants where actor=p_actor;
+ select greatest(lite_until,max(g.expires_at) filter(where g.tier='lite')),greatest(plus_until,max(g.expires_at) filter(where g.tier='plus')) into lite_until,plus_until from public.rewards_membership_manual_grants g where g.actor=p_actor;
  if plus_until>stamp then tier:='plus';elsif lite_until>stamp then tier:='lite';end if;
  return jsonb_build_object('tier',tier,'expiresAt',case tier when 'plus' then plus_until when 'lite' then lite_until else null end,
   'liteUntil',lite_until,'plusUntil',plus_until,'battlePasses',passes,'limits',jsonb_build_object('coins',case tier when 'plus' then 200 when 'lite' then 100 else 20 end,'skins',case tier when 'plus' then 300 when 'lite' then 150 else 30 end),
