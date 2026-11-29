@@ -55,6 +55,51 @@ export const clanDetailStyle=String.raw`
 .clan-view .level{min-height:126px;position:relative;padding:12px;border-radius:12px}.clan-view .level b{color:#edc3ff;font-size:15px}.clan-view .level small{margin-top:auto;font-size:12px;color:#bda7d7}.clan-view .level.locked{opacity:.76}.clan-view .level.current{border-color:#d88bff;box-shadow:inset 0 0 15px #b248ef35}.clan-level-status{font-size:11px;color:#dab4f7;font-weight:750}
 @media(max-width:650px){.clan-section-switch{gap:6px}.clan-section-switch button{min-width:0;flex:1 1 27%;font-size:12px;padding:8px 6px}.clan-view .level{min-height:112px}.clan-level-summary{padding:12px}}
 @media(max-width:650px){.syndicate-main .clan-detail-hero{padding:18px 15px}.clan-detail-hero .avatar{width:65px;height:65px;border-radius:14px}.clan-detail-hero .clan-heading{gap:12px}.clan-tab-nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.clan-tab-nav button{min-height:43px;font-size:12px}.clan-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.clan-stat{padding:12px}.clan-overview-links{gap:8px}.clan-overview-links button{font-size:13px;min-height:55px}.clan-task-card{padding:12px}.clan-deposit-form{gap:7px}.clan-deposit-form button{min-width:95px}.clan-settings-grid{grid-template-columns:1fr}.clan-view .levels{grid-template-columns:repeat(2,minmax(0,1fr))}.clan-chat-history{max-height:50vh}.clan-detail-toolbar button{font-size:12px}}
+
+/* Shared neon Syndicate skin: visual only, including every detail tab. */
+body[data-clan-admin="false"] .syndicate-main{--clan-edge:#a64be0;--clan-glow:#b12cff;--clan-gold:#ffcf65;--clan-surface:linear-gradient(155deg,#28103e 0%,#130b22 55%,#1e1032 100%);--clan-ribbon:linear-gradient(150deg,transparent 58%,#a72cff26 59%,#6618a94d 69%,#dc63ff70 69.3%,transparent 70%);color:#faf4ff}
+body[data-clan-admin="false"] .syndicate-main .panel:not(.clan-detail-hero){background:var(--clan-ribbon),radial-gradient(ellipse at 90% 0,#6611a338,transparent 55%),#10091c!important;border:1px solid var(--clan-edge)!important;border-radius:16px!important;box-shadow:inset 0 1px 0 #e1a1ff30,0 0 16px #a326e51c;padding:clamp(16px,2.4vw,32px)!important}
+body[data-clan-admin="false"] .syndicate-main .panel h2{font-style:italic;font-weight:900;color:#fff;letter-spacing:-.025em;font-size:clamp(21px,2.4vw,32px)}
+body[data-clan-admin="false"] .syndicate-main .clan-detail-hero{padding:clamp(16px,2.5vw,30px)!important;border-radius:16px!important;border-color:#ac4de6;box-shadow:inset 0 0 14px #b329e933,0 0 18px #9227d040}
+body[data-clan-admin="false"] .syndicate-main .clan-detail-hero:not([data-plus-theme]){background:var(--clan-ribbon),linear-gradient(145deg,transparent 78%,#ffc64c55 79%,transparent 80%),radial-gradient(ellipse at 90% 10%,#6811ad77,transparent 58%),#12091f}
+body[data-clan-admin="false"] .syndicate-main .clan-detail-hero:after{width:26%;height:100%;right:3%;top:0;opacity:.55;background:linear-gradient(145deg,#6412b4,#e02bff);filter:drop-shadow(0 0 14px #a92bff)}
+body[data-clan-admin="false"] .syndicate-main .clan-detail-hero .avatar{width:clamp(70px,10vw,128px);height:clamp(70px,10vw,128px);object-fit:contain;border-radius:17px;box-shadow:0 0 12px #a52be966}
+body[data-clan-admin="false"] .syndicate-main .clan-detail-hero h2{font-size:clamp(25px,4vw,48px);font-style:italic;line-height:1.12}
+body[data-clan-admin="false"] .syndicate-main .clan-level-pill{border-color:var(--clan-gold);border-radius:10px;color:#e48aff;background:#24102f;font-style:italic;font-size:15px}
+body[data-clan-admin="false"] .syndicate-main .clan-tab-nav{gap:9px}
+body[data-clan-admin="false"] .syndicate-main :is(.clan-tab-nav,.clan-section-switch) button{background:linear-gradient(180deg,#29143e,#160d26);border:1px solid #704294;border-radius:10px;color:#f1e4ff;box-shadow:inset 0 1px 2px #c28aff26;min-height:44px}
+body[data-clan-admin="false"] .syndicate-main :is(.clan-tab-nav button[aria-selected=true],.clan-section-switch button[aria-pressed=true]){background:linear-gradient(180deg,#c52aff,#6605b8);border-color:#ed9dff;box-shadow:0 0 12px #b82aff99,inset 0 1px 5px #f7c0ff99;color:white}
+body[data-clan-admin="false"] .syndicate-main :is(.clan-stat,.clan-task-card,.clan-overview-links button,.clan-shop-card,.shop-vote,.clan-chat-line,.clan-level-summary,.level,.clan-member-row,.clan-ledger-line,.clan-list-row){background:var(--clan-ribbon),var(--clan-surface)!important;border:1px solid #9a46c6!important;border-radius:12px!important;box-shadow:inset 0 1px 0 #e9b1ff35,0 0 10px #9f28df18}
+body[data-clan-admin="false"] .syndicate-main .clan-stat{display:grid;grid-template-columns:42px minmax(0,1fr);column-gap:12px;align-content:center;min-height:104px;padding:14px;box-shadow:inset 0 -3px 12px #a529e65c,0 0 9px #a529e630}
+body[data-clan-admin="false"] .syndicate-main .clan-stat:before{content:'♟';grid-row:1/3;align-self:center;text-align:center;font-size:35px;color:#e482ff;text-shadow:0 0 10px #c32aff}
+body[data-clan-admin="false"] .syndicate-main .clan-stat:nth-child(2):before{content:'▱'}
+body[data-clan-admin="false"] .syndicate-main .clan-stat:nth-child(3):before{content:'☆'}
+body[data-clan-admin="false"] .syndicate-main .clan-stat:nth-child(4):before{content:'◉';color:#ffdc76;text-shadow:0 0 10px #ffa91c}
+body[data-clan-admin="false"] .syndicate-main .clan-stat span{font-size:14px;color:#eee0f8}
+body[data-clan-admin="false"] .syndicate-main .clan-stat b{font-style:italic;font-weight:900;color:#e36cff;font-size:clamp(19px,2.5vw,32px)}
+body[data-clan-admin="false"] .syndicate-main .clan-stat:nth-child(4){background:linear-gradient(145deg,#5b371d,#211225 65%,#4a2d17)!important;border-color:#ffcb60!important;box-shadow:inset 0 -2px 12px #ffb52855,0 0 12px #ffb52833}
+body[data-clan-admin="false"] .syndicate-main .clan-stat:nth-child(4) b{color:#ffcf65}
+body[data-clan-admin="false"] .syndicate-main .bar{height:12px;background:#302047;border:1px solid #8254a5;box-shadow:inset 0 1px 4px #0008;overflow:hidden}
+body[data-clan-admin="false"] .syndicate-main .bar i{background:linear-gradient(90deg,#7800c8,#e73cff 85%,#ffe4ff);border-radius:10px;box-shadow:0 0 12px #d63bff,inset 0 1px 2px #fff9}
+body[data-clan-admin="false"] .syndicate-main .clan-overview-links button{display:flex;align-items:center;gap:12px;padding:12px 18px;min-height:58px;font-size:15px}
+body[data-clan-admin="false"] .syndicate-main .clan-overview-links button:before{content:'✓';font-size:26px;color:#e18bff;text-shadow:0 0 9px #b52aff}
+body[data-clan-admin="false"] .syndicate-main .clan-overview-links button:nth-child(2):before{content:'♟'}
+body[data-clan-admin="false"] .syndicate-main .clan-overview-links button:nth-child(3):before{content:'◉'}
+body[data-clan-admin="false"] .syndicate-main .clan-overview-links button:nth-child(4):before{content:'◇'}
+body[data-clan-admin="false"] .syndicate-main .clan-overview-links button:nth-child(5):before{content:'▤'}
+body[data-clan-admin="false"] .syndicate-main .clan-overview-links button:nth-child(6):before{content:'⇈'}
+body[data-clan-admin="false"] .syndicate-main :is(.clan-member-row,.clan-ledger-line){padding:12px;margin:8px 0}
+body[data-clan-admin="false"] .syndicate-main .clan-task-card.done{border-color:#59c9a7!important}
+body[data-clan-admin="false"] .syndicate-main .level.current{border-color:#f0a2ff!important;box-shadow:0 0 14px #bb39ef66}
+body[data-clan-admin="false"] .syndicate-main .level.locked{opacity:.72}
+body[data-clan-admin="false"] .syndicate-main :is(input,select,textarea){background:#160d25;border:1px solid #8250aa;border-radius:9px;color:#f9edff;padding:10px;max-width:100%}
+body[data-clan-admin="false"] .syndicate-main button:not([role=tab]):not([aria-pressed]){border-color:#a45ad0;background:linear-gradient(160deg,#61268d,#301547);color:#fff;font-weight:750}
+body[data-clan-admin="false"] .syndicate-main button:not(:disabled):hover{filter:brightness(1.17)}
+body[data-clan-admin="false"] .syndicate-main :is(button,input,select):focus-visible{outline:2px solid #f0b4ff;outline-offset:3px}
+body[data-clan-admin="false"] .syndicate-main .clan-shop-price{color:#ffcf65;background:#39261d;border:1px solid #946b32}
+body[data-clan-admin="false"] .syndicate-main .clan-chat-history{background:#0e0819;border:1px solid #563477;border-radius:12px;scrollbar-color:#69418c transparent;scrollbar-width:thin}
+@media(max-width:850px){body[data-clan-admin="false"] .syndicate-main .clan-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){body[data-clan-admin="false"] .syndicate-main .clan-stat{grid-template-columns:24px minmax(0,1fr);gap:5px;padding:9px;min-height:80px}body[data-clan-admin="false"] .syndicate-main .clan-stat:before{font-size:23px}body[data-clan-admin="false"] .syndicate-main .clan-stat span{font-size:12px}body[data-clan-admin="false"] .syndicate-main .clan-overview-links{grid-template-columns:1fr}body[data-clan-admin="false"] .syndicate-main .clan-detail-hero:after{opacity:.2}}
 `;
 
 export const clanDetailJs=String.raw`
