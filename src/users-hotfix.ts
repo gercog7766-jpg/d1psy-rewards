@@ -32,7 +32,25 @@ export function installUsers(){
   const syncAvatars=createTwitchAvatarSync(db);void syncAvatars();const avatarTimer=setInterval(()=>{void syncAvatars()},5*60*1000);avatarTimer.unref();
   function origin(req:any,res:any,next:any){const expected=new URL(process.env.APP_URL||'http://localhost:'+String(process.env.PORT||10000)).origin;if(req.get('sec-fetch-site')==='cross-site'||(req.get('origin')&&req.get('origin')!==expected))return res.sendStatus(403);if(!req.is('application/json'))return res.sendStatus(415);next()}
   async function user(res:any){const{data,error}=await db.from('rewards_users').select('id').eq('twitch_user_id',res.locals.session.twitchUserId).single();if(error||!data){res.status(503).json({error:'users_unavailable'});return null}return data.id}
-  async function rpc(res:any,name:string,params:any){if(name==='rewards_users_directory'||name==='rewards_user_profile')void syncAvatars();const{data,error}=await db.rpc(name,params);res.set('Cache-Control','no-store');if(error){const reason=['profile_not_found','user_unavailable','device_required','invalid_request','self_action','contact_blocked','gift_daily_limit','insufficient_coins','request_conflict','message_rate_limit','contact_unavailable','requests_limit','request_not_found','invalid_action','friend_request_limit'].find(x=>error.message.includes(x));if(!reason)console.error('users_rpc_failed',name,error.code);return res.status(reason==='profile_not_found'?404:reason?409:503).json({error:reason||'users_unavailable'})}if(name==='rewards_users_directory'||name==='rewards_user_profile'){try{await attachStreamerPartners(db,name==='rewards_users_directory'?data.users:[data]);await attachProfileStyles(db,name==='rewards_users_directory'?data.users:[data],res.locals.session.twitchUserId)}catch{ return res.status(503).json({error:'users_unavailable'})}}if(name==='rewards_user_profile'){
+  async function rpc(res:any,name:string,params:any){if(name==='rewards_users_directory'||name==='rewards_user_profile')void syncAvatars();let {data,error}=await db.rpc(name,name==='rewards_users_directory'?{...params,p_page:Math.floor((params.p_page-1)*25/24)+1}:params);
+   if(name==='rewards_users_directory'&&!error&&data){
+    // The existing database RPC returns 24 users per page. Repage to 25
+    // before enriching profiles so the five-column directory has complete rows.
+    const total=Number(data.total)||0,pages=Math.max(1,Math.ceil(total/25)),requested=Math.min(params.p_page,pages);
+    const offset=(requested-1)*25,first=Math.floor(offset/24)+1,skip=offset%24;
+    if(first!==Math.floor((params.p_page-1)*25/24)+1){const result=await db.rpc(name,{...params,p_page:first});data=result.data;error=result.error;}
+    if(!error&&data){
+     const rows=[...data.users];const needed=Math.min(25,Math.max(0,total-offset));
+     for(let next=first+1;rows.length<skip+needed;next++){
+      const result=await db.rpc(name,{...params,p_page:next});
+      if(result.error){error=result.error;break;}
+      if(!result.data?.users?.length||Number(result.data.page)!==next)break;
+      rows.push(...result.data.users);
+     }
+     data={...data,users:rows.slice(skip,skip+needed),page:requested,pages};
+    }
+   }
+   res.set('Cache-Control','no-store');if(error){const reason=['profile_not_found','user_unavailable','device_required','invalid_request','self_action','contact_blocked','gift_daily_limit','insufficient_coins','request_conflict','message_rate_limit','contact_unavailable','requests_limit','request_not_found','invalid_action','friend_request_limit'].find(x=>error.message.includes(x));if(!reason)console.error('users_rpc_failed',name,error.code);return res.status(reason==='profile_not_found'?404:reason?409:503).json({error:reason||'users_unavailable'})}if(name==='rewards_users_directory'||name==='rewards_user_profile'){try{await attachStreamerPartners(db,name==='rewards_users_directory'?data.users:[data]);await attachProfileStyles(db,name==='rewards_users_directory'?data.users:[data],res.locals.session.twitchUserId)}catch{ return res.status(503).json({error:'users_unavailable'})}}if(name==='rewards_user_profile'){
    const {data:target,error:levelError}=await db.from('rewards_users').select('id,xp_total').eq('twitch_login',data.login).single();
    if(levelError||!target)return res.status(503).json({error:'users_unavailable'});
    const progress=dropsoProgress(target.xp_total);
