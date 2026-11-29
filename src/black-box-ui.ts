@@ -320,6 +320,19 @@ export const blackBoxScript = String.raw`
     if(!result){panel.textContent='Пока нет победителей';return;}
     const winner=makeNode('div','black-winner');
     const crest=makeNode('span','black-crest');crest.setAttribute('aria-hidden','true');
+    crest.style.background='none';
+    crest.style.display='grid';crest.style.placeItems='center';crest.style.overflow='hidden';crest.style.borderRadius='50%';
+    crest.textContent=String(result.winner||'?').trim().slice(0,2).toUpperCase();
+    if(typeof result.avatar==='string'){
+      try{
+        const url=new URL(result.avatar);
+        if(url.protocol==='https:'&&url.hostname==='static-cdn.jtvnw.net'&&!url.port&&!url.username&&!url.password){
+          const img=makeNode('img','black-winner-avatar');img.alt='';img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:50%';
+          img.addEventListener('error',()=>{crest.replaceChildren();crest.textContent=String(result.winner||'?').trim().slice(0,2).toUpperCase();},{once:true});
+          crest.replaceChildren(img);img.src=url.href;
+        }
+      }catch{}
+    }
     const info=makeNode('div','black-winner-info');info.append(makeNode('strong','black-winner-name',result.winner),makeNode('span','black-coin-value',result.amount+' мон.'));
     winner.append(crest,info);panel.append(winner);
     if(typeof result.image==='string'&&/^https:\/\//i.test(result.image)){const img=makeNode('img','black-prize-image');img.src=result.image;img.alt='';panel.append(img);}
