@@ -30,7 +30,8 @@ export const playerMembershipHtml=membershipPageHtml
   .replace('/api/admin/monetization/membership-page-script','/membership/script');
  const script=membershipPageJs
   .replace("p.visibility==='admin_test'","p.visibility==='players'")
-  .replace("Покупка пока недоступна в этом предпросмотре.","Продажи этого тарифа пока закрыты.")
+  .replace("'Покупка пока недоступна в этом предпросмотре.'","(p.visibility!=='players'?'Продажи этого тарифа пока закрыты.':!stars.linked?'Для покупки привяжи Telegram в разделе «Бонусы».':!stars.control?.enabled?'Оплата Stars временно отключена.':'Оплата временно недоступна. Попробуй позже.')")
+  .replace("a.hidden=!ready;a.removeAttribute('href');if(ready)a.href=", "a.hidden=!ready&&!(p.visibility==='players'&&!stars.linked);a.textContent=ready?'Перейти в Telegram':'Привязать Telegram';a.removeAttribute('href');if(!ready&&p.visibility==='players'&&!stars.linked)a.href='/bonuses';if(ready)a.href=")
   .replace("Для тестовой оплаты","Для оплаты")
   .replace("fetch('/api/admin/monetization/draft',{cache:'no-store'})","playerData().then(d=>({ok:true,json:async()=>({config:d.config})}))")
   .replace("fetch('/api/admin/monetization/stars',{cache:'no-store'})","playerData().then(d=>({ok:true,json:async()=>d.stars}))")
@@ -52,14 +53,14 @@ export function installPlayerMembership(app:Express,user:RequestHandler,db:any){
    ]);
    if([draft,rights,account,control].some(row=>row.error))throw Error();
    if(!account.data||account.data.banned)return void res.sendStatus(403);
-   const link=await db.from('rewards_bonus_telegram_links').select('user_id').eq('user_id',account.data.id).maybeSingle();
+   const link=await db.from('rewards_bonus_telegram_links').select('telegram_id').eq('user_id',account.data.id).maybeSingle();
    if(link.error)throw Error();
    const config=Object.fromEntries(['lite','plus'].map(k=>{
     const p=draft.data.config[k];if(!Number.isSafeInteger(p.stars)||p.stars<1)throw Error();
     return [k,{stars:p.stars,visibility:p.visibility==='players'?'players':'hidden'}];
    }));
    const botUsername=(process.env.BONUS_TELEGRAM_BOT_USERNAME||'').replace(/^@/,'');
-   res.json({config,stars:{linked:!!link.data,entitlements:{tier:rights.data.tier,expiresAt:rights.data.expiresAt},control:control.data,botUsername,relayConfigured:!!process.env.BONUS_TELEGRAM_RELAY_SECRET&&!!botUsername}});
+   res.json({config,stars:{linked:!!link.data?.telegram_id,entitlements:{tier:rights.data.tier,expiresAt:rights.data.expiresAt},control:control.data,botUsername,relayConfigured:!!process.env.BONUS_TELEGRAM_RELAY_SECRET&&!!botUsername}});
   }catch{res.status(503).json({error:'membership_unavailable'})}
  });
 }
