@@ -274,8 +274,11 @@ test('S2 design preview reads saved catalog, displays actual rewards and uses on
  const {s2DesignHtml,s2DesignJs,installS2Design}=await import('../src/s2-design-preview.ts');
  const {JSDOM}=await import('jsdom');
  const routes=[];installS2Design({get:(path,...handlers)=>routes.push({path,handlers})},{},()=>{});
- assert.deepEqual(routes.map(x=>x.path),['/admin/monetization/s2-design','/api/admin/monetization/s2-design-script','/api/admin/monetization/s2-design']);
- assert(routes.every(x=>x.handlers.length===3));
+ assert.deepEqual(routes.map(x=>x.path),['/s2-night-shift.webp','/admin/monetization/s2-design','/api/admin/monetization/s2-design-script','/api/admin/monetization/s2-design']);
+ assert.equal(routes[0].handlers.length,1);
+ let assetPath; routes[0].handlers[0]({}, {sendFile:path=>{assetPath=path}});
+ assert.equal(assetPath,'/var/lib/dropso-assets/s2-night-shift.webp');
+ assert(routes.slice(1).every(x=>x.handlers.length===3));
  const rows=Array.from({length:50},(_,i)=>['free','premium'].map(track=>({level:i+1,track,kind:'skin',label:'Saved '+track+' '+(i+1),value:i===49?(track==='free'?550:2527):10,image:'https://example.test/skin.png'}))).flat();
  const catalog={testOnly:true,rows,thresholds:Array.from({length:50},(_,i)=>(i+1)*1000),startsAt:'2026-12-14T21:00:00Z',endsAt:'2027-03-14T21:00:00Z',tier:'plus',prices:{free:499,lite:489,plus:474}};
  const task={label:'Mission',sp:100,target:3,unit:'count'},group={tasks:[task],mask:0,replaced:false};
