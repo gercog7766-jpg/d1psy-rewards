@@ -1,3 +1,4 @@
+import {membershipEditorHtml} from './stars-profile-cosmetics.js';
 import {installPlayerMembership} from './player-membership.js';
 import type {Express,RequestHandler} from 'express';
 import {createClient} from '@supabase/supabase-js';
@@ -25,7 +26,7 @@ export function installProfileCustomization(app:Express,userAuth:RequestHandler,
  });
  installStarsProfileCosmetics(app,db,adminAuth,origin,userAuth);
  installS2ProfileCosmetics(app,db,adminAuth,origin);
- app.get('/profile/customize',privateGet,userAuth,async(_q,r)=>{let html=customizationHtml;try{const result=await db.rpc('rewards_stars_profile_style',{p_actor:r.locals.session.twitchUserId,p_action:'state',p_body:{}});if(!result.error&&['lite','plus'].includes(result.data?.tier)&&result.data?.equipment)html=html.replace('<h1>','<p><a href="/membership/cosmetics">Подписочная косметика ↗</a></p><h1>')}catch{/* Old profile editor remains available. */}try{const s2=await db.rpc('rewards_s2_profile_style',{p_actor:r.locals.session.twitchUserId,p_action:'state',p_body:{}});if(!s2.error&&s2.data)html=html.replace('<h1>','<p><a href="/admin/monetization/s2-cosmetics">Коллекция S2 ↗</a></p><h1>')}catch{/* Closed S2 editor remains optional. */}r.send(html)});
+ app.get('/profile/customize',privateGet,userAuth,(_q,r)=>r.send(customizationHtml.replace('<div id="editor" hidden>',()=>membershipEditorHtml+'<div id="editor" hidden>'))));
  app.get('/admin/profile-titles',privateGet,adminAuth,(_q,r)=>r.send(titlesHtml));
  app.get('/profile-customization.js',(_q,r)=>r.type('application/javascript').set('Cache-Control','no-cache').send(customizationJs));
  app.get('/api/me/profile-customization',privateGet,userAuth,async(_q,r)=>{await rpc(r,'state')});
