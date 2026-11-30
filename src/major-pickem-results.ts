@@ -63,5 +63,10 @@ export const majorMatchResults: Record<number, Record<string, {winner:string; sc
     '2/liquid/navi': {winner:'navi',scores:{'navi':13,'liquid':2}},
     '2/100t/nemiga': {winner:'nemiga',scores:{'100t':11,'nemiga':13}},
     '2/mibr/nip': {winner:'nip',scores:{'nip':13,'mibr':10}},
+    // Stage 2, partial round 4 results supplied on 30 November.
+    '3/astralis/mongolz': {winner:'astralis',scores:{astralis:2,mongolz:1}},
+    '3/eternal-fire/flyquest': {winner:'flyquest',scores:{'eternal-fire':1,flyquest:2}},
+    '3/1win/nemiga': {winner:'1win',scores:{'1win':2,nemiga:1}},
+    '3/liquid/mibr': {winner:'mibr',scores:{liquid:0,mibr:2}},
   },
 };
