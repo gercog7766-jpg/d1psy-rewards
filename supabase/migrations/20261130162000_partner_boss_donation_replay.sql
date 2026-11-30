@@ -5,7 +5,7 @@ begin
  perform 1 from public.rewards_streamer_live_profiles where broadcaster_id=p_channel and status='approved' for update;
  if not found then return;end if;
  select * into b from public.rewards_partner_boss_runs where broadcaster_id=p_channel and status='active' for update;
- if not found or p_at<case when p_source='donationalerts' then b.created_at else b.active_since end then return;end if;
+ if not found or p_at < (case when p_source='donationalerts' then b.created_at else b.active_since end) then return;end if;
  insert into public.rewards_partner_boss_events values(p_channel,p_source,p_event) on conflict do nothing;
  if not found then return;end if;
  if p_source in ('subscription','gift') then
