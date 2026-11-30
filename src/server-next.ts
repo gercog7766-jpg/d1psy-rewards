@@ -1,3 +1,4 @@
+import {installS2PlayerPreview} from './s2-design-preview.js';
 import {installBonuses} from './bonuses.js';
 import {installAdvent} from './advent.js';
 import {installClans} from './clans.js';
@@ -81,6 +82,7 @@ installPartnerLive(app,db,requireUser,new URL(APP_URL).origin);
 installPartnerBossProviders(app,db,requireUser,{origin:new URL(APP_URL).origin,twitchRedirect:TWITCH_REDIRECT_URI,twitchClient:TWITCH_CLIENT_ID,twitchSecret:TWITCH_CLIENT_SECRET,eventSecret:process.env.TWITCH_EVENTSUB_SECRET||'',daClient:process.env.BOSS_DA_CLIENT_ID||'',daSecret:process.env.BOSS_DA_CLIENT_SECRET||'',encryptionKey:process.env.BOSS_DA_ENCRYPTION_KEY||''});
 installLiveEconomy(app,db,requireUser,requireAdmin);
 installBonuses(app,db,requireUser,new URL(APP_URL).origin);
+installS2PlayerPreview(app,db,requireUser);
 installAdvent(app,db,requireUser,new URL(APP_URL).origin);
 installAdventAdmin(app,db,requireAdmin);
 installClans(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
