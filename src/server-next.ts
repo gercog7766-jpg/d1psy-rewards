@@ -111,7 +111,7 @@ app.get('/api/admin/order-queue',requireAdmin,async(req,res)=>{
 });
 app.post('/api/admin/order-queue/:id/purchased',requireAdmin,async(req,res)=>{
  if(req.get('origin')!==new URL(APP_URL).origin||!req.is('application/json'))return void res.sendStatus(403);
- if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)||typeof req.body?.purchased!=='boolean')return void res.sendStatus(400);
+ if(typeof req.params.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)||typeof req.body?.purchased!=='boolean')return void res.sendStatus(400);
  const {data:order,error:lookup}=await db.from('rewards_orders').select('id,status').eq('id',req.params.id).maybeSingle();
  if(lookup)return void res.sendStatus(503);
  if(!order||order.status!=='pending')return void res.sendStatus(409);
