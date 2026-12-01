@@ -95,6 +95,31 @@ installBossDonationAlertsOAuth(app,db,requireAdmin,{clientId:process.env.BOSS_DA
 startBossIhaq(db);
 installAdminStatistics(app,db,requireAdmin);
 installMonetizationDraft(app,db,requireAdmin,new URL(APP_URL).origin);
+
+app.get('/api/admin/order-queue',requireAdmin,async(req,res)=>{
+ res.set('Cache-Control','private, no-store');
+ const page=Number(req.query.page??1),filter=String(req.query.filter??'pending');
+ if(!Number.isSafeInteger(page)||page<1||page>100000||!['all','pending','unbought','purchased','sent','cancelled'].includes(filter))return void res.sendStatus(400);
+ let query=db.from('rewards_admin_order_queue').select('*',{count:'exact'});
+ if(filter==='pending')query=query.eq('status','pending');
+ if(filter==='unbought')query=query.eq('queue_rank',0);
+ if(filter==='purchased')query=query.eq('queue_rank',1);
+ if(filter==='sent'||filter==='cancelled')query=query.eq('status',filter);
+ const {data,error,count}=await query.order('queue_rank').order('created_at',{ascending:false}).order('id').range((page-1)*50,page*50-1);
+ if(error)return void res.status(503).json({error:'order_queue_unavailable'});
+ res.json({orders:data,total:count??0});
+});
+app.post('/api/admin/order-queue/:id/purchased',requireAdmin,async(req,res)=>{
+ if(req.get('origin')!==new URL(APP_URL).origin||!req.is('application/json'))return void res.sendStatus(403);
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)||typeof req.body?.purchased!=='boolean')return void res.sendStatus(400);
+ const {data:order,error:lookup}=await db.from('rewards_orders').select('id,status').eq('id',req.params.id).maybeSingle();
+ if(lookup)return void res.sendStatus(503);
+ if(!order||order.status!=='pending')return void res.sendStatus(409);
+ const {error}=req.body.purchased?await db.from('rewards_admin_order_procurement').upsert({order_id:order.id,purchased_by:res.locals.session.twitchUserId},{onConflict:'order_id',ignoreDuplicates:true}):await db.from('rewards_admin_order_procurement').delete().eq('order_id',order.id);
+ if(error)return void res.sendStatus(503);
+ res.json({ok:true});
+});
+
 installMonetizationTestPayments(app,db,requireAdmin,new URL(APP_URL).origin);
 startStarsSandbox(db);
 installStreamerPilot(app,requireUser,requireAdmin,subscribeToPartnerChat,partnerChatReady);
