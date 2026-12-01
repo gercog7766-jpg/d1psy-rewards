@@ -72,5 +72,6 @@ export const majorMatchResults: Record<number, Record<string, {winner:string; sc
     '3/100t/parivision': {winner:'100t',scores:{'100t':2,parivision:0}},
     '4/100t/flyquest': {winner:'100t',scores:{'100t':2,flyquest:1}},
     '4/mibr/nemiga': {winner:'nemiga',scores:{mibr:0,nemiga:2}},
+    '4/mongolz/navi': {winner:'navi',scores:{mongolz:1,navi:2}},
   },
 };
