@@ -1,3 +1,4 @@
+import {io} from 'socket.io-client';
 import {installPlayerMembershipPreview} from './player-membership.js';
 import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
@@ -42,7 +43,37 @@ export function installMonetizationDraft(app:Express,db:SupabaseClient,admin:Req
  installRealSeason(app,db,admin,origin);
  installTestMembership(app,db,admin,origin,value=>{const parsed=draftSchema.safeParse(value);return parsed.success?parsed.data:value&&Object.keys(value as object).length?null:initialMonetizationDraft()});
  const noStore:RequestHandler=(_q,r,next)=>{r.set('Cache-Control','private, no-store');next()};
- app.get('/admin/monetization',noStore,admin,(_q,r)=>r.type('html').send(monetizationHtml.replace('<h1>','<p><a href="/admin/monetization/player-preview">Подписки · вид игрока ↗</a> · <a href="/admin/monetization/readiness">Готовность запуска ↗</a> · <a href="/admin/monetization/membership-page">DROPSO MEMBERSHIP · Предпросмотр ↗</a> · <a href="/admin/monetization/s2-design">NIGHT SHIFT S2 · Дизайн-превью ↗</a> · <a href="/admin/monetization/s2-real">NIGHT SHIFT S2 · Battle Pass с реальным прогрессом (ADMIN TEST) ↗</a> · <a href="/admin/monetization/stars">Telegram Stars · ADMIN TEST ↗</a> · <a href="/admin/monetization/cosmetics">Подписочная косметика ↗</a> · <a href="/admin/monetization/plus/statistics">Статистика PLUS ↗</a> · <a href="/admin/monetization/s2-live">S2 · Реальный сезон (закрыт) ↗</a> · <a href="/admin/monetization/s2-setup">Настройка S2 · награды и даты ↗</a> · <a href="/admin/monetization/s2-cosmetics">Коллекция S2 ↗</a></p><h1>')));
+
+ // Isolated diagnostic only: no database writes, entitlement grants or payment creation.
+ const ihaqEvents: {at:string;id:string;amount:string;currency:string;typeId:number}[]=[];
+ let ihaqSocket:ReturnType<typeof io>|undefined;
+ let ihaqStatus='disconnected';
+ let ihaqTimer:ReturnType<typeof setTimeout>|undefined;
+ app.get('/admin/monetization/ihaq',noStore,admin,(_q,r)=>r.type('html').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iHAQ ADMIN TEST</title><style>body{background:#140d20;color:#eee;font:16px system-ui;margin:24px}main{max-width:760px;margin:auto}section{border:1px solid #9255bd;border-radius:16px;padding:20px;margin:16px 0;background:#21152f}button,input{font:inherit;padding:12px;border-radius:8px;border:1px solid #9255bd;background:#301c46;color:white}button{cursor:pointer}a{color:#d5a4ff}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><main><a href="/admin/monetization">← Монетизация</a><h1>iHAQ Donate · ADMIN TEST</h1><section>Только диагностика. Никаких начислений. События не считаются подтверждением оплаты.</section><section><label>API Token из настроек стрима <input id="token" type="password" autocomplete="off"></label><p><button id="connect">Подключить на 30 минут</button> <button id="stop">Отключить</button></p><p><a href="https://ihaqdonate.com/" target="_blank" rel="noopener noreferrer">Открыть iHAQ для тестового или реального доната</a></p><p id="status"></p><pre id="events"></pre></section></main><script src="/api/admin/monetization/ihaq-script"></script></html>`));
+ app.get('/api/admin/monetization/ihaq-script',noStore,admin,(_q,r)=>r.type('application/javascript').send(`const $=id=>document.getElementById(id);async function refresh(){try{const r=await fetch('/api/admin/monetization/ihaq');if(!r.ok)throw Error();const d=await r.json();$('status').textContent=d.status;$('events').textContent=JSON.stringify(d.events,null,2)}catch{$('status').textContent='Ошибка получения статуса'}}async function action(stop){try{const r=await fetch('/api/admin/monetization/ihaq',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(stop?{stop:true}:{token:$('token').value})});$('token').value='';if(!r.ok)throw Error();await refresh()}catch{$('status').textContent='Ошибка подключения'}}$('connect').onclick=()=>action(false);$('stop').onclick=()=>action(true);refresh();setInterval(refresh,3000);`));
+ app.get('/api/admin/monetization/ihaq',noStore,admin,(_q,r)=>r.json({status:ihaqStatus,events:ihaqEvents}));
+ app.post('/api/admin/monetization/ihaq',noStore,admin,(q,r)=>{
+  if(q.get('origin')!==origin||!q.is('application/json'))return void r.sendStatus(403);
+  const input=z.union([z.object({stop:z.literal(true)}).strict(),z.object({token:z.string().uuid()}).strict()]).safeParse(q.body);
+  if(!input.success)return void r.sendStatus(400);
+  if(ihaqTimer)clearTimeout(ihaqTimer);
+  ihaqSocket?.removeAllListeners();ihaqSocket?.disconnect();ihaqSocket=undefined;ihaqStatus='disconnected';
+  if('stop' in input.data)return void r.json({ok:true});
+  ihaqEvents.length=0;
+  const socket=io('https://ihaqdonate.com',{path:'/ws/integrations/socket.io/v1/'+input.data.token,transports:['polling','websocket'],forceNew:true,reconnectionAttempts:5,timeout:10000});
+  ihaqSocket=socket;ihaqStatus='connecting';
+  socket.on('connect',()=>{ihaqStatus='connected'});
+  socket.on('disconnect',()=>{ihaqStatus='disconnected'});
+  socket.on('connect_error',()=>{ihaqStatus='connection_error'});
+  socket.on('message',(data:unknown)=>{
+   const parsed=z.object({type:z.literal('donation'),message:z.object({id:z.string().uuid(),amount:z.string().regex(/^\\d{1,10}(\\.\\d{1,2})?$/),currency:z.string().max(8),typeId:z.number().int()})}).safeParse(data);
+   if(!parsed.success)return;
+   ihaqEvents.unshift({at:new Date().toISOString(),...parsed.data.message});if(ihaqEvents.length>50)ihaqEvents.pop();
+  });
+  ihaqTimer=setTimeout(()=>{socket.removeAllListeners();socket.disconnect();ihaqSocket=undefined;ihaqStatus='expired'},1800000);ihaqTimer.unref();
+  r.json({ok:true});
+ });
+ app.get('/admin/monetization',noStore,admin,(_q,r)=>r.type('html').send(monetizationHtml.replace('<h1>','<p><a href="/admin/monetization/ihaq">iHAQ Donate · ADMIN TEST ↗</a> · <a href="/admin/monetization/player-preview">Подписки · вид игрока ↗</a> · <a href="/admin/monetization/readiness">Готовность запуска ↗</a> · <a href="/admin/monetization/membership-page">DROPSO MEMBERSHIP · Предпросмотр ↗</a> · <a href="/admin/monetization/s2-design">NIGHT SHIFT S2 · Дизайн-превью ↗</a> · <a href="/admin/monetization/s2-real">NIGHT SHIFT S2 · Battle Pass с реальным прогрессом (ADMIN TEST) ↗</a> · <a href="/admin/monetization/stars">Telegram Stars · ADMIN TEST ↗</a> · <a href="/admin/monetization/cosmetics">Подписочная косметика ↗</a> · <a href="/admin/monetization/plus/statistics">Статистика PLUS ↗</a> · <a href="/admin/monetization/s2-live">S2 · Реальный сезон (закрыт) ↗</a> · <a href="/admin/monetization/s2-setup">Настройка S2 · награды и даты ↗</a> · <a href="/admin/monetization/s2-cosmetics">Коллекция S2 ↗</a></p><h1>')));
  app.get('/admin/monetization/premium',noStore,admin,(_q,r)=>r.type('html').send(premiumPreviewHtml.replace('<main>','<main><p><a href="/admin/monetization/membership">Проверка прав и лимитов подписки (ADMIN TEST) ↗</a></p>')));
  app.get('/api/admin/monetization/premium-script',noStore,admin,(_q,r)=>r.type('application/javascript').send(premiumPreviewJs));
  app.get('/api/admin/monetization/script',noStore,admin,(_q,r)=>r.type('application/javascript').send(monetizationJs));
