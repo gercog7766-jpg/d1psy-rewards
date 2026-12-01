@@ -73,7 +73,7 @@ export function installMonetizationDraft(app:Express,db:SupabaseClient,admin:Req
    if(ihaqDiagnostics.length>50)ihaqDiagnostics.pop();
   });
   socket.on('message',(data:unknown)=>{
-   const parsed=z.object({type:z.literal('donation'),message:z.object({id:z.string().uuid(),amount:z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),currency:z.string().max(8),typeId:z.number().int()})}).safeParse(data);
+   const parsed=z.object({type:z.literal('donation'),message:z.object({id:z.string().trim().min(1).max(128),amount:z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),currency:z.string().max(8),typeId:z.number().int()})}).safeParse(data);
    if(!parsed.success){ihaqDiagnostics.unshift({validation:parsed.error.issues.map(i=>({path:i.path,code:i.code}))});if(ihaqDiagnostics.length>50)ihaqDiagnostics.pop();return;}
    ihaqEvents.unshift({at:new Date().toISOString(),...parsed.data.message});if(ihaqEvents.length>50)ihaqEvents.pop();
   });
