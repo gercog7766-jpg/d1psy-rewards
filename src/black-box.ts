@@ -58,6 +58,24 @@ export function installBlackBox(app: Express, db: SupabaseClient, user: RequestH
         }
       } catch { /* Missing avatar must not prevent auction state from loading. */ }
     }
+    // Match the exact bid and its owner, not a display name alone.
+    if (uuid(data?.current?.id) && Array.isArray(data.participants) && data.participants.length) {
+      try {
+        const { data: bids, error: bidError } = await db.from('rewards_black_box_bids')
+          .select('amount,rewards_users(twitch_login,twitch_display_name,twitch_avatar_url)')
+          .eq('box_id', data.current.id).in('amount', data.participants.map((p: {amount:number}) => p.amount));
+        if (!bidError && bids) for (const entry of data.participants) {
+          const matches = bids.filter(b => b.amount === entry.amount).map(b => Array.isArray(b.rewards_users) ? b.rewards_users[0] : b.rewards_users).filter(u => u && (u.twitch_display_name ?? u.twitch_login) === entry.name);
+          if (matches.length !== 1) continue;
+          const avatar = matches[0]?.twitch_avatar_url;
+          if (typeof avatar !== 'string') continue;
+          try {
+            const url = new URL(avatar);
+            if (url.protocol === 'https:' && url.hostname === 'static-cdn.jtvnw.net' && !url.port && !url.username && !url.password) entry.avatar = url.href;
+          } catch { /* Invalid avatar URL. */ }
+        }
+      } catch { /* Avatar lookup must not interrupt bidding. */ }
+    }
     return res.json(data);
   });
   app.get('/api/black-box/chat/:id', noStore, async (req, res) => {
