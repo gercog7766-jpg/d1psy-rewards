@@ -408,15 +408,16 @@ test('Stage 2 seed order matches HLTV higher-seed simulator and completes every 
  const build=new Function(swissBracketScript+'\nreturn buildSwiss')();
  const pairs=[['fut','flyquest'],['nemiga','nip'],['g2','liquid'],['1win','eternal-fire'],['navi','parivision'],['astralis','imperial'],['mongolz','lynn-vision'],['mibr','100t']].map(([a,b])=>({a,b}));
  const seeds=[...pairs.map(p=>p.a),...pairs.map(p=>p.b)],results=majorMatchResults[2];
- assert.equal(Object.keys(results).length,32);
+ assert.equal(Object.keys(results).length,33);
  const sim=build(pairs,seeds,Object.fromEntries(Object.entries(results).map(([id,r])=>[id,r.winner])));
  assert.equal(sim.rounds[0].filter(m=>m.winner).length,8);assert.equal(sim.rounds[1].filter(m=>m.winner).length,8);
  for(const m of sim.rounds.slice(0,3).flat()){assert(results[m.id]);assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);}
  assert.deepEqual(sim.rounds[2].map(m=>[m.score,m.a,m.b]),[['2:0','fut','astralis'],['2:0','g2','1win'],['1:1','nip','mibr'],['1:1','100t','nemiga'],['1:1','navi','liquid'],['1:1','mongolz','flyquest'],['0:2','eternal-fire','lynn-vision'],['0:2','imperial','parivision']]);assert.equal(sim.rounds[2].filter(m=>m.winner).length,8);
- assert.deepEqual(sim.terminal,{"fut":"3:0","g2":"3:0","lynn-vision":"0:3","imperial":"0:3","astralis":"3:1","1win":"3:1","eternal-fire":"1:3","liquid":"1:3","nip":"3:1","parivision":"1:3","nemiga":"3:2","mibr":"2:3","100t":"3:2","flyquest":"2:3"});
+ assert.deepEqual(sim.terminal,{"fut":"3:0","g2":"3:0","lynn-vision":"0:3","imperial":"0:3","astralis":"3:1","1win":"3:1","eternal-fire":"1:3","liquid":"1:3","nip":"3:1","parivision":"1:3","nemiga":"3:2","mibr":"2:3","100t":"3:2","flyquest":"2:3","navi":"3:2","mongolz":"2:3"});
  assert.deepEqual(sim.rounds[3].map(m=>[m.score,m.a,m.b]),[["2:1","1win","nemiga"],["2:1","nip","navi"],["2:1","astralis","mongolz"],["1:2","flyquest","eternal-fire"],["1:2","liquid","mibr"],["1:2","100t","parivision"]]);
  assert.equal(sim.rounds[3].filter(m=>m.winner).length,6);
- assert.equal(sim.rounds[4].filter(m=>m.winner).length,2);
+ assert.equal(sim.rounds[4].filter(m=>m.winner).length,3);
+ assert.equal(sim.rounds[4].find(m=>m.id==='4/mongolz/navi').winner,'navi');
  assert.equal(sim.rounds[4].find(m=>m.id==='4/mibr/nemiga').winner,'nemiga');
  assert.equal(sim.rounds[4].find(m=>m.id==='4/100t/flyquest').winner,'100t');
  for(const m of sim.rounds[3].filter(m=>m.winner)){assert(results[m.id]);assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);}
