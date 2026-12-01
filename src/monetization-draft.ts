@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {io} from 'socket.io-client';
 import {installPlayerMembershipPreview} from './player-membership.js';
 import type {Express,RequestHandler} from 'express';
@@ -46,13 +47,24 @@ export function installMonetizationDraft(app:Express,db:SupabaseClient,admin:Req
 
  // Isolated diagnostic only: no database writes, entitlement grants or payment creation.
  const ihaqDiagnostics: unknown[]=[];
+ type TestOrder={id:string;product:string;kopecks:number;expires:number;status:'waiting'|'observed';transaction?:string};
+ const testOrders:TestOrder[]=[];
+ const observedIds=new Set<string>();
+ app.post('/api/admin/monetization/ihaq/order',noStore,admin,(q,r)=>{
+  if(q.get('origin')!==origin||!q.is('application/json'))return void r.sendStatus(403);
+  const input=z.object({product:z.enum(['lite','plus','battlePass']),kopecks:z.number().int().min(100).max(10000000)}).strict().safeParse(q.body);
+  if(!input.success)return void r.sendStatus(400);
+  if(ihaqStatus!=='connected'||testOrders.length>=100)return void r.sendStatus(409);
+  const order:TestOrder={...input.data,id:'DROPSO-'+randomUUID(),expires:Date.now()+1800000,status:'waiting'};
+  testOrders.unshift(order);r.json(order);
+ });
  const ihaqEvents: {at:string;id:string;amount:string;currency:string;typeId:number}[]=[];
  let ihaqSocket:ReturnType<typeof io>|undefined;
  let ihaqStatus='disconnected';
  let ihaqTimer:ReturnType<typeof setTimeout>|undefined;
- app.get('/admin/monetization/ihaq',noStore,admin,(_q,r)=>r.type('html').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iHAQ ADMIN TEST</title><style>body{background:#140d20;color:#eee;font:16px system-ui;margin:24px}main{max-width:760px;margin:auto}section{border:1px solid #9255bd;border-radius:16px;padding:20px;margin:16px 0;background:#21152f}button,input{font:inherit;padding:12px;border-radius:8px;border:1px solid #9255bd;background:#301c46;color:white}button{cursor:pointer}a{color:#d5a4ff}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><main><a href="/admin/monetization">← Монетизация</a><h1>iHAQ Donate · ADMIN TEST</h1><section>Только диагностика. Никаких начислений. События не считаются подтверждением оплаты.</section><section><label>API Token из настроек стрима <input id="token" type="password" autocomplete="off"></label><p><button id="connect">Подключить на 30 минут</button> <button id="stop">Отключить</button></p><p><a href="https://ihaqdonate.com/" target="_blank" rel="noopener noreferrer">Открыть iHAQ для тестового или реального доната</a></p><p id="status"></p><pre id="events"></pre></section></main><script src="/api/admin/monetization/ihaq-script"></script></html>`));
- app.get('/api/admin/monetization/ihaq-script',noStore,admin,(_q,r)=>r.type('application/javascript').send(`const $=id=>document.getElementById(id);async function refresh(){try{const r=await fetch('/api/admin/monetization/ihaq');if(!r.ok)throw Error();const d=await r.json();$('status').textContent=d.status;$('events').textContent=JSON.stringify({events:d.events,diagnostics:d.diagnostics},null,2)}catch{$('status').textContent='Ошибка получения статуса'}}async function action(stop){try{const r=await fetch('/api/admin/monetization/ihaq',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(stop?{stop:true}:{token:$('token').value})});$('token').value='';if(!r.ok)throw Error();await refresh()}catch{$('status').textContent='Ошибка подключения'}}$('connect').onclick=()=>action(false);$('stop').onclick=()=>action(true);refresh();setInterval(refresh,3000);`));
- app.get('/api/admin/monetization/ihaq',noStore,admin,(_q,r)=>r.json({status:ihaqStatus,events:ihaqEvents,diagnostics:ihaqDiagnostics}));
+ app.get('/admin/monetization/ihaq',noStore,admin,(_q,r)=>r.type('html').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>iHAQ ADMIN TEST</title><style>body{background:#140d20;color:#eee;font:16px system-ui;margin:24px}main{max-width:760px;margin:auto}section{border:1px solid #9255bd;border-radius:16px;padding:20px;margin:16px 0;background:#21152f}button,input{font:inherit;padding:12px;border-radius:8px;border:1px solid #9255bd;background:#301c46;color:white}button{cursor:pointer}a{color:#d5a4ff}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><main><a href="/admin/monetization">← Монетизация</a><h1>iHAQ Donate · ADMIN TEST</h1><section>Только диагностика. Никаких начислений. События не считаются подтверждением оплаты.</section><section><label>API Token из настроек стрима <input id="token" type="password" autocomplete="off"></label><p><button id="connect">Подключить на 30 минут</button> <button id="stop">Отключить</button></p><p><a href="https://ihaqdonate.com/" target="_blank" rel="noopener noreferrer">Открыть iHAQ для тестового или реального доната</a></p><p id="status"></p><pre id="events"></pre></section><section><h2>Тестовая покупка · без выдачи</h2><p>Укажи тестовую сумму в рублях. Это не публичные цены.</p><select id="product"><option value="lite">LITE</option><option value="plus">PLUS</option><option value="battlePass">Battle Pass PREMIUM</option></select> <input id="rub" type="number" min="1" max="100000" step="0.01" value="100"><button id="createOrder">Создать тестовый заказ</button><p id="orderStatus"></p><pre id="orders"></pre><p>Вставь номер заказа в сообщение доната и укажи точную сумму. Переход на iHAQ пока ручной: API создания платёжной ссылки не подтверждён.</p><a href="https://ihaqdonate.com/" target="_blank" rel="noopener noreferrer">Открыть iHAQ ↗</a></section></main><script src="/api/admin/monetization/ihaq-script"></script></html>`));
+ app.get('/api/admin/monetization/ihaq-script',noStore,admin,(_q,r)=>r.type('application/javascript').send(`const $=id=>document.getElementById(id);async function refresh(){try{const r=await fetch('/api/admin/monetization/ihaq');if(!r.ok)throw Error();const d=await r.json();$('status').textContent=d.status;$('orders').textContent=JSON.stringify(d.orders,null,2);$('events').textContent=JSON.stringify({events:d.events,diagnostics:d.diagnostics},null,2)}catch{$('status').textContent='Ошибка получения статуса'}}async function action(stop){try{const r=await fetch('/api/admin/monetization/ihaq',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(stop?{stop:true}:{token:$('token').value})});$('token').value='';if(!r.ok)throw Error();await refresh()}catch{$('status').textContent='Ошибка подключения'}}$('createOrder').onclick=async()=>{const b=$('createOrder');b.disabled=true;try{const r=await fetch('/api/admin/monetization/ihaq/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({product:$('product').value,kopecks:Math.round(Number($('rub').value)*100)})});if(!r.ok)throw Error();const d=await r.json();$('orderStatus').textContent='Номер для сообщения доната: '+d.id;await refresh()}catch{$('orderStatus').textContent='Не удалось создать заказ. Проверь подключение и сумму.'}finally{b.disabled=false}};$('connect').onclick=()=>action(false);$('stop').onclick=()=>action(true);refresh();setInterval(refresh,3000);`));
+ app.get('/api/admin/monetization/ihaq',noStore,admin,(_q,r)=>r.json({status:ihaqStatus,events:ihaqEvents,diagnostics:ihaqDiagnostics,orders:testOrders}));
  app.post('/api/admin/monetization/ihaq',noStore,admin,(q,r)=>{
   if(q.get('origin')!==origin||!q.is('application/json'))return void r.sendStatus(403);
   const input=z.union([z.object({stop:z.literal(true)}).strict(),z.object({token:z.string().uuid()}).strict()]).safeParse(q.body);
@@ -73,9 +85,14 @@ export function installMonetizationDraft(app:Express,db:SupabaseClient,admin:Req
    if(ihaqDiagnostics.length>50)ihaqDiagnostics.pop();
   });
   socket.on('message',(data:unknown)=>{
-   const parsed=z.object({type:z.literal('donation'),message:z.object({id:z.string().trim().min(1).max(128),amount:z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),currency:z.string().max(8),typeId:z.number().int()})}).safeParse(data);
+   const parsed=z.object({type:z.literal('donation'),message:z.object({id:z.string().trim().min(1).max(128),amount:z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),currency:z.string().max(8),typeId:z.number().int(),message:z.string().max(4000).optional()})}).safeParse(data);
    if(!parsed.success){ihaqDiagnostics.unshift({validation:parsed.error.issues.map(i=>({path:i.path,code:i.code}))});if(ihaqDiagnostics.length>50)ihaqDiagnostics.pop();return;}
-   ihaqEvents.unshift({at:new Date().toISOString(),...parsed.data.message});if(ihaqEvents.length>50)ihaqEvents.pop();
+   const {message:comment,...event}=parsed.data.message;
+   if(z.string().uuid().safeParse(event.id).success&&event.currency.toLowerCase()==='rub'&&event.typeId===1&&!observedIds.has(event.id)){
+    const order=testOrders.find(o=>o.status==='waiting'&&o.expires>Date.now()&&o.id===comment?.trim()&&o.kopecks===Math.round(Number(event.amount)*100));
+    if(order){observedIds.add(event.id);order.status='observed';order.transaction=event.id;}
+   }
+   ihaqEvents.unshift({at:new Date().toISOString(),...event});if(ihaqEvents.length>50)ihaqEvents.pop();
   });
   ihaqTimer=setTimeout(()=>{socket.removeAllListeners();socket.disconnect();ihaqSocket=undefined;ihaqStatus='expired'},1800000);ihaqTimer.unref();
   r.json({ok:true});
