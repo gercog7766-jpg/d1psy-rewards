@@ -74,4 +74,11 @@ export const majorMatchResults: Record<number, Record<string, {winner:string; sc
     '4/mibr/nemiga': {winner:'nemiga',scores:{mibr:0,nemiga:2}},
     '4/mongolz/navi': {winner:'navi',scores:{mongolz:1,navi:2}},
   },
+  // Stage 3, confirmed first-round results, 2 December.
+  3: {
+    '0/astralis/spirit': {winner:'spirit',scores:{spirit:2,astralis:0}},
+    '0/fut/mouz': {winner:'fut',scores:{mouz:0,fut:2}},
+    '0/100t/falcons': {winner:'falcons',scores:{falcons:2,'100t':1}},
+    '0/betboom/nemiga': {winner:'nemiga',scores:{betboom:1,nemiga:2}},
+  },
 };
