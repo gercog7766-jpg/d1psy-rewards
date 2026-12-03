@@ -20,6 +20,7 @@ test('Bank atomic lifecycle, entitlements, delivery guard, debt and server privi
  grant select,insert,update on rewards_coin_transactions,rewards_orders,rewards_wins to service_role;
  `);
  await db.exec(await readFile(new URL('../supabase/migrations/20261203120000_dropso_bank.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261203153513_bank_negative_balance_delivery_guard.sql',import.meta.url),'utf8'));
  const action=async(a,op,amount=null,id=null)=>(await db.query('select rewards_bank_action($1,$2,$3,$4) as v',[a,op,amount,id])).rows[0].v;
  const admin=async(op,id=null,enabled=null)=>(await db.query('select rewards_bank_admin($1,$2,$3,$4) as v',['admin',op,id,enabled])).rows[0].v;
  const balance=async a=>(await action(a,'state')).balance;
@@ -45,12 +46,21 @@ test('Bank atomic lifecycle, entitlements, delivery guard, debt and server privi
  assert.equal((await db.query('select rewards_bank_settle_due() as v')).rows[0].v,1);
  assert.equal((await db.query('select rewards_bank_settle_due() as v')).rows[0].v,0);
  assert.equal(await balance('plus'),-50);
- await assert.rejects(db.exec("insert into rewards_orders(user_id,status) select id,'pending' from rewards_users where twitch_user_id='plus'"),/bank_delivery_blocked/);
+ await assert.rejects(db.exec("insert into rewards_orders(user_id,status) select id,'pending' from rewards_users where twitch_user_id='plus'"),/bank_delivery_negative_balance/);
  await db.exec("insert into rewards_coin_transactions select id,50,'adjustment','earned' from rewards_users where twitch_user_id='plus'");
  await db.exec("insert into rewards_orders(user_id,status) select id,'pending' from rewards_users where twitch_user_id='plus'");
  const stats=await admin('state');assert.equal(stats.stats.issued,350);assert.equal(stats.stats.interest,80);assert.equal(stats.stats.repaid,430);
  await admin('toggle',null,true);
  await assert.rejects(action('plus','request',200,req3),/bank_pending_delivery/);
+ // A negative balance blocks delivery even on an account with no loan history.
+ await db.exec("insert into rewards_coin_transactions select id,-25,'adjustment','debt' from rewards_users where twitch_user_id='free'");
+ await db.exec("insert into rewards_wins(user_id,choice_status,delivery_status) select id,'awaiting_choice','pending' from rewards_users where twitch_user_id='free'");
+ await assert.rejects(db.exec("update rewards_wins set choice_status='claimed' where user_id=(select id from rewards_users where twitch_user_id='free')"),/bank_delivery_negative_balance/);
+ await assert.rejects(db.exec("insert into rewards_orders(user_id,status) select id,'pending' from rewards_users where twitch_user_id='free'"),/bank_delivery_negative_balance/);
+ await assert.rejects(db.exec("insert into rewards_wins(user_id,choice_status,delivery_status) select id,'claimed','pending' from rewards_users where twitch_user_id='free'"),/bank_delivery_negative_balance/);
+ await db.exec("insert into rewards_coin_transactions select id,25,'adjustment','earned' from rewards_users where twitch_user_id='free'");
+ assert.equal(await balance('free'),0);
+ await db.exec("update rewards_wins set choice_status='claimed' where user_id=(select id from rewards_users where twitch_user_id='free');insert into rewards_orders(user_id,status) select id,'pending' from rewards_users where twitch_user_id='free'");
  await db.exec('reset role;set role authenticated');
  await assert.rejects(action('plus','state'),/permission denied/);
  }finally{await db.close()}
