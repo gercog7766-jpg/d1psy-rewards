@@ -18,7 +18,9 @@ export function installSavings(app:Express,db:SupabaseClient,user:RequestHandler
   const {data,error}=await db.rpc('rewards_personal_savings_rpc',{p_actor:actor,p_action:action,p_body:body});
   if(error)return fail(res,error);
   if(action==='state'){
-   const {history,colors,...state}=data;
+   const colors=data.colors;
+   // Never include the contents of the piggy bank in the player-facing response.
+   const state=Object.fromEntries(['status','cyclesStarted','goalType','goalAt','goalAmount','nextActivationFee','nextCommissionBps','commissionBps','newRulesAvailable','rulesVersion','bonusBps','nextBonusAt','bonusAvailable'].filter(key=>Object.hasOwn(data,key)).map(key=>[key,data[key]]));
    const {data:account,error:lookup}=await db.from('rewards_users').select('id').eq('twitch_user_id',actor).maybeSingle();
    if(lookup||!account)return res.status(503).json({error:'unavailable'});
    try{
@@ -77,4 +79,7 @@ export function installSavings(app:Express,db:SupabaseClient,user:RequestHandler
   });
   return r.json({rows,hasNext:data.length>size});
  });
+ let settling=false,lastLog=0;
+ async function settleDue(){if(settling)return;settling=true;try{const {error}=await db.rpc('rewards_savings_settle_due');if(error&&error.code!=='PGRST202'&&Date.now()-lastLog>60000){lastLog=Date.now();console.error('savings_settlement',error.code)}}catch{if(Date.now()-lastLog>60000){lastLog=Date.now();console.error('savings_settlement_failed')}}finally{settling=false}}
+ setInterval(settleDue,30000).unref();
 }

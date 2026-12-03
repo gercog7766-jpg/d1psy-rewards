@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { savingsScript } from '../src/savings-ui.ts';
+import './savings-tiers.test.mjs';
 
 test('savings loads even when color controls are absent from the page', async () => {
   const elements = new Map();
