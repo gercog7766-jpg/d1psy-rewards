@@ -90,7 +90,7 @@ test('real admin dashboard links to reports and signed sessions enforce administ
  const reserve=http.createServer();await new Promise(r=>reserve.listen(0,'127.0.0.1',r));const port=reserve.address().port;await new Promise(r=>reserve.close(r));
  const origin='http://127.0.0.1:'+port,secret='admin-statistics-test';
  const child=spawn(process.execPath,['--import','tsx','src/server-entry.ts'],{env:{...process.env,PORT:String(port),APP_URL:origin,SUPABASE_URL:'http://127.0.0.1:'+mock.address().port,SUPABASE_SECRET_KEY:'test',SESSION_SECRET:secret,REWARDS_ENGINE_ENABLED:'false',TWITCH_CLIENT_ID:'',TWITCH_CLIENT_SECRET:'',TWITCH_EVENTSUB_SECRET:''},stdio:'ignore'});
- const headers=actor=>{const payload=Buffer.from(JSON.stringify({twitchUserId:actor,exp:Date.now()+60000})).toString('base64url');return {Cookie:'rewards_session='+payload+'.'+createHmac('sha256',secret).update(payload).digest('base64url')}};
+ const headers=(actor,deviceSession=false)=>{const payload=Buffer.from(JSON.stringify({twitchUserId:actor,deviceSession,exp:Date.now()+60000})).toString('base64url');return {Cookie:'rewards_session='+payload+'.'+createHmac('sha256',secret).update(payload).digest('base64url')}};
  try{
   let ready=false;
   for(let attempt=0;attempt<120;attempt++){
@@ -106,6 +106,8 @@ test('real admin dashboard links to reports and signed sessions enforce administ
    assert.equal(viewer.status,403);
    assert.match(viewer.headers.get('cache-control')||'',/no-store/);
   }
+  const unavailableDevice=await fetch(origin+'/admin/statistics.js',{headers:headers('owner',true)});
+  assert.equal(unavailableDevice.status,401);
   const dashboard=await fetch(origin+'/admin',{headers:headers('owner')});
   assert.equal(dashboard.status,200);
   assert.match(dashboard.headers.get('cache-control')||'',/no-store/);
