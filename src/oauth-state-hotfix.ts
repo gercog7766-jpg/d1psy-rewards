@@ -1,10 +1,8 @@
 import express from 'express';
 
 /**
- * Keeps Twitch OAuth state server-side for the short authorization window.
- * This is a fallback for Telegram/iOS in-app browsers that can drop the
- * oauth_state cookie while leaving the normal cookie-based flow untouched.
- *
+ * Keeps Twitch OAuth state server-side for a short authorization window.
+ * A matching browser cookie is also required; a lost cookie requires a new login.
  * The state remains random, single-use and expires after 10 minutes.
  * If the login was started from /ref/:login, the referrer is carried with
  * that same state and restored after Twitch returns.
@@ -23,6 +21,7 @@ export function installOauthStateHotfix(){
   proto.get=function(path:any,...handlers:any[]){
     if(path==='/auth/twitch'){
       handlers=handlers.map((handler:any)=>typeof handler==='function'?function(req:any,res:any,next:any){
+        res.set('Cache-Control','no-store');
         const originalRedirect=res.redirect.bind(res);
         res.redirect=function(...args:any[]){
           try{
@@ -49,17 +48,15 @@ export function installOauthStateHotfix(){
         prune();
         const state=typeof req.query?.state==='string'?req.query.state:'';
         const entry=state?pending.get(state):undefined;
-        if(entry){
-          // Single-use before token exchange: replayed callbacks cannot pass.
+        res.set('Cache-Control','no-store');
+        if(!entry||typeof req.cookies?.oauth_state!=='string'||req.cookies.oauth_state!==state){
+          return res.status(400).send('Сеанс входа истёк. Начни вход через Twitch заново.');
+        }
+        {
+          // Consume only the state bound to this browser, before token exchange.
           pending.delete(state);
-          req.cookies=req.cookies||{};
-          if(!req.cookies.oauth_state){
-            req.cookies.oauth_state=state;
-            console.log('oauth_state_restored');
-          }
           if(entry.referrer){
-            // Restore referral context even when the in-app browser dropped
-            // the original rewards_ref cookie during the Twitch round trip.
+            // Restore only referral context from the verified login state.
             req.cookies.rewards_ref=entry.referrer;
             res.cookie('rewards_ref',entry.referrer,{
               httpOnly:true,
@@ -70,8 +67,6 @@ export function installOauthStateHotfix(){
             });
             console.log('oauth_referrer_restored');
           }
-        }else{
-          console.warn('oauth_state_not_found',{hasState:!!state,hasCookie:!!req.cookies?.oauth_state});
         }
         return handler(req,res,next);
       }:handler);
