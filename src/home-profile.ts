@@ -42,12 +42,12 @@ body[data-ds-home-profile=profile] .ds-inventory-panel{padding:20px!important;bo
 </style>`;
 const script=String.raw`<script id="dsHomeProfileScript">(()=>{
  const el=id=>document.getElementById(id);
- function boot(){const main=document.querySelector('main'),home=document.querySelector('.ds-new-home'),profile=document.querySelector('.ds-new-profile'),inv=el('inventory');if(!main||!home||!profile||!inv)return;
+ function boot(){const main=document.querySelector('main'),home=document.querySelector('.ds-new-home'),profile=document.querySelector('.ds-new-profile'),inv=el('inventory');if(!main||!home||!profile||!inv||main.dataset.dsHomeReady)return;main.dataset.dsHomeReady='true';
  const panel=inv.closest('section')||inv.parentElement;panel.classList.add('ds-inventory-panel');const heading=panel.querySelector('h2');if(heading)heading.textContent='Инвентарь';
  const promo=el('s2PreorderPromo');if(promo)home.prepend(promo);const level=el('levelWidget');if(level)profile.querySelector('.ds-profile-level').append(level);
  const live=main.querySelector('.dashboard-live-strip');if(live)home.append(live);
  function switchView(){const isProfile=new URLSearchParams(location.search).get('view')==='profile'||location.hash==='#inventory';document.body.dataset.dsHomeProfile=isProfile?'profile':'home';
- for(const n of main.children){if(n.matches('script,style'))continue;n.toggleAttribute('data-ds-section-hidden',isProfile?n!==profile&&n!==panel:n!==home)}
+ if(panel.parentElement!==main)main.append(panel);for(const n of main.children){if(n.matches('script,style'))continue;n.toggleAttribute('data-ds-section-hidden',isProfile?n!==profile&&n!==panel:n!==home)}
  if(isProfile){profile.after(panel)}else{main.prepend(home)}}
  switchView();window.addEventListener('hashchange',switchView);
  const openTrade=()=>el('profileBtn')?.click();const trade=el('dsTrade');if(trade)trade.onclick=openTrade;el('dsAccountTrade').onclick=openTrade;el('dsCoinHistory').onclick=()=>el('coinBalance')?.closest('.coinbox')?.click();const extra=el('dsExtraActions');const existing=new Set([...document.querySelectorAll('.ds-new-header a,.ds-home-tile')].map(a=>a.getAttribute('href')));for(const original of document.querySelectorAll('#accountLogoMenuPanel>a,#accountLogoMenuPanel>button,.desktop-account-sidebar .dropso-menu-extra>a,.desktop-account-sidebar .dropso-menu-extra>button,.top .economybar>a,.top .economybar>button')){const href=original.getAttribute('href'),label=original.textContent.trim();if(!label||existing.has(href)||original.id==='d1PwaOpen'||original.classList.contains('logo-menu-balance')||href==='#shop')continue;const proxy=document.createElement(href&&href.startsWith('/')?'a':'button');proxy.textContent=label;if(proxy.tagName==='A'){proxy.href=href;existing.add(href)}else{proxy.type='button';proxy.onclick=()=>original.click()}extra.append(proxy);extra.hidden=false;}
