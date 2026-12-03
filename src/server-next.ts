@@ -80,7 +80,18 @@ function requireUser(req:express.Request,res:express.Response,next:express.NextF
  res.locals.session=session;
  next();
 }
-async function requireAdmin(req:express.Request,res:express.Response,next:express.NextFunction){const s=readSession(req);if(!s)return res.status(401).json({error:'authentication_required'});const {data,error}=await db.from('rewards_admins').select('twitch_user_id').eq('twitch_user_id',s.twitchUserId).maybeSingle();if(error)return res.status(500).json({error:'admin_lookup_failed'});if(!data)return res.status(403).json({error:'admin_required'});res.locals.session=s;next()}
+// Re-use a successful authorization check only within this exact response/request.
+const verifiedAdminResponses=new WeakMap<express.Response,string>();
+async function requireAdmin(req:express.Request,res:express.Response,next:express.NextFunction){
+ const s=readSession(req);if(!s)return res.status(401).json({error:'authentication_required'});
+ if(verifiedAdminResponses.get(res)!==s.twitchUserId){
+  const {data,error}=await db.from('rewards_admins').select('twitch_user_id').eq('twitch_user_id',s.twitchUserId).maybeSingle();
+  if(error)return res.status(500).json({error:'admin_lookup_failed'});
+  if(!data)return res.status(403).json({error:'admin_required'});
+  verifiedAdminResponses.set(res,s.twitchUserId);
+ }
+ res.locals.session=s;next();
+}
 // Browser-initiated writes require the configured site origin, never an origin derived from Host.
 function trustedWriteOrigin(req:express.Request):boolean{
  if(['GET','HEAD','OPTIONS'].includes(req.method))return true;
