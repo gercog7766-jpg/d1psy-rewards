@@ -109,6 +109,14 @@ test('real admin dashboard links to reports and signed sessions enforce administ
   const dashboard=await fetch(origin+'/admin',{headers:headers('owner')});
   assert.equal(dashboard.status,200);
   assert.match(dashboard.headers.get('cache-control')||'',/no-store/);
+  assert.equal(dashboard.headers.get('x-frame-options'),'DENY');
+  assert.equal(dashboard.headers.get('x-content-type-options'),'nosniff');
+  // The boundary also protects administrative routes which may be added later.
+  const mutation=extra=>fetch(origin+'/api/admin/__security_boundary_test__',{method:'POST',headers:{...headers('owner'),...extra}});
+  assert.equal((await mutation({})).status,403);
+  assert.equal((await mutation({Origin:'https://outside.example'})).status,403);
+  assert.equal((await mutation({Origin:origin})).status,404);
+  assert.equal((await mutation({Referer:origin+'/admin'})).status,404);
   const html=await dashboard.text();
   assert(html.includes('id="adminStatisticsLink"'));
   assert.equal((await fetch(origin+'/admin/statistics')).status,401);
