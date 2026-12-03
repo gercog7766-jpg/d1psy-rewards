@@ -98,7 +98,18 @@ test('real admin dashboard links to reports and signed sessions enforce administ
    await new Promise(r=>setTimeout(r,50));
   }
   assert(ready);
-  const html=await(await fetch(origin+'/admin',{headers:headers('owner')})).text();
+  for(const path of ['/admin','/admin/statistics','/admin/statistics.js','/api/admin/statistics/upgrades']){
+   const anonymous=await fetch(origin+path);
+   assert.equal(anonymous.status,401);
+   assert.match(anonymous.headers.get('cache-control')||'',/no-store/);
+   const viewer=await fetch(origin+path,{headers:headers('viewer')});
+   assert.equal(viewer.status,403);
+   assert.match(viewer.headers.get('cache-control')||'',/no-store/);
+  }
+  const dashboard=await fetch(origin+'/admin',{headers:headers('owner')});
+  assert.equal(dashboard.status,200);
+  assert.match(dashboard.headers.get('cache-control')||'',/no-store/);
+  const html=await dashboard.text();
   assert(html.includes('id="adminStatisticsLink"'));
   assert.equal((await fetch(origin+'/admin/statistics')).status,401);
   assert.equal((await fetch(origin+'/admin/statistics',{headers:headers('viewer')})).status,403);
