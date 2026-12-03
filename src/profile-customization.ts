@@ -34,6 +34,17 @@ export function installProfileCustomization(app:Express,userAuth:RequestHandler,
  app.get('/admin/profile-titles',privateGet,adminAuth,(_q,r)=>r.send(titlesHtml));
  app.get('/profile-customization.js',(_q,r)=>r.type('application/javascript').set('Cache-Control','no-cache').send(customizationJs));
  app.get('/api/me/profile-customization',privateGet,userAuth,async(_q,r)=>{await rpc(r,'state')});
+ // The account inventory profile uses the same resolved equipment as the public profile,
+ // without requesting another copy of the user's inventory or accepting an actor from the browser.
+ app.get('/api/me/profile-style',privateGet,userAuth,async(_q,r)=>{
+  try{
+   const actor=String(r.locals.session.twitchUserId);
+   const {data,error}=await db.from('rewards_users').select('twitch_login').eq('twitch_user_id',actor).maybeSingle();
+   if(error||!data?.twitch_login)return void r.status(503).json({error:'profile_unavailable'});
+   const profile:any={login:data.twitch_login};await attachProfileStyles(db,[profile],actor);
+   r.json({style:profile.style||{}});
+  }catch{r.status(503).json({error:'profile_unavailable'})}
+ });
  app.get('/api/admin/profile-titles',privateGet,adminAuth,async(q,r)=>{if(q.query.q!==undefined&&(typeof q.query.q!=='string'||q.query.q.length>60)||q.query.page!==undefined&&(typeof q.query.page!=='string'||!/^\d{1,6}$/.test(q.query.page)||Number(q.query.page)<1))return void r.status(400).json({error:'invalid_request'});await rpc(r,'titles',{query:q.query.q||'',page:Number(q.query.page)||1})});
  for(const admin of [false,true])app.post('/api/'+(admin?'admin/profile-titles':'me/profile-customization')+'/:action',admin?adminAuth:userAuth,origin,throttle,async(q,r)=>{
   const b=q.body,a=String(q.params.action),keys:Record<string,string[]|undefined>=admin?{grant:['userId','title'],revoke:['userId']}:{buy:['itemId','requestId',...(b&&Object.hasOwn(b,'expectedPrice')?['expectedPrice']:[])],save:['bio','frame','background','titleVisible']};const expected=keys[a];
