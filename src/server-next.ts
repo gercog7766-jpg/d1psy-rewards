@@ -24,6 +24,7 @@ import {installThreeDoors} from './three-doors.js';
 import {installAdminRoleControls} from './admin-role-controls.js';
 import {installLiveChat} from './live-chat.js';
 import {installActivityFeed} from './activity-feed.js';
+import {installTwitchRewards} from './twitch-rewards.js';
 import {installBank} from './bank.js';
 import {installSavings} from './savings.js';
 import {installChallenges} from './challenges.js';
@@ -140,6 +141,7 @@ installLiveChat(app,db,requireUser,new URL(APP_URL).origin,requireAdmin);
 installCheckers(app,db,requireUser,new URL(APP_URL).origin,SESSION_SECRET);
 installSavings(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installBank(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
+installTwitchRewards(app,db,requireAdmin,{origin:new URL(APP_URL).origin,clientId:TWITCH_CLIENT_ID,clientSecret:TWITCH_CLIENT_SECRET,key:process.env.SESSION_SECRET||'',broadcaster:process.env.TWITCH_PRIMARY_BROADCASTER_ID||'511100980'});
 installChallenges(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 function validTradeUrl(v:string){try{const u=new URL(v);return u.protocol==='https:'&&u.hostname==='steamcommunity.com'&&u.pathname==='/tradeoffer/new/'&&!!u.searchParams.get('partner')&&!!u.searchParams.get('token')}catch{return false}}
 function randomIndex(count:number){if(count<=0)throw new Error('invalid_count');return crypto.randomInt(count)}
