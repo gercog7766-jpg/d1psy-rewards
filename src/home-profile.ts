@@ -60,6 +60,35 @@ const script=String.raw`<script id="dsHomeProfileScript">(()=>{
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();</script>`;
 export function withHomeProfile(html:string,path:string){
+ if(path!=='/account')return withSharedPlayerHeader(html,path);
  if(path!=='/account'||!html.includes('id="inventory"')||!html.includes('data-account-design="neon"')||html.includes('id="dsHomeProfileStyle"'))return html;
  return html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="home">'+header).replace(/<main\b[^>]*>/i,m=>m+home+profile).replace('</head>',()=>css+'</head>').replace('</body>',()=>script+'</body>');
+}
+
+/** Use the home navigation on redesigned player pages without loading the home artwork. */
+function withSharedPlayerHeader(html:string,path:string){
+ if(!html.includes('data-dropso-redesign=')||!html.includes('data-dropso-shell')||html.includes('id="dsSharedHeaderStyle"'))return html;
+ const links=cards.map(([,href,label])=>`<a href="${href}">${label}</a>`).join('');
+ const shared=header.replace('<section id="dsExtraActions" hidden>',`<section><h3>Игры и события</h3>${links}<a href="/live">DROPSO LIVE</a></section><section id="dsExtraActions" hidden>`)
+  .replace('<button type="button" id="dsAccountTrade">Настройки Trade URL</button><button type="button" id="dsCoinHistory">История монет</button>','<a href="/account?view=profile">Настройки аккаунта</a>')
+  .replace('aria-label="Мой профиль"','aria-label="Мой профиль — инвентарь" title="Мой профиль — инвентарь"')
+  .replace('href="'+path+'"','href="'+path+'" aria-current="page"');
+ const headerCss=css.slice(css.indexOf('.ds-brand{'),css.indexOf('.ds-home-primary,'));
+ const style=`<style id="dsSharedHeaderStyle">${headerCss}
+ body[data-ds-shared-header]>.ds-new-header{width:min(100%,1720px);max-width:1720px;margin:0 auto;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 24px;border-bottom:1px solid #633b7b;position:relative;z-index:60}
+ body[data-ds-shared-header] .ds-new-header *{box-sizing:border-box}
+ body[data-ds-shared-header]>.dropso-site-header{display:none!important}
+ body[data-ds-shared-header][data-dropso-redesign=shop]>.dropso-site-header:has(.dropso-shop-header-nav){display:flex!important;width:min(100%,1720px)!important;max-width:1720px!important;padding-inline:24px!important}
+ body[data-ds-shared-header]>.dropso-site-header .dropso-home,body[data-ds-shared-header]>.dropso-site-header .dropso-site-shortcuts{display:none!important}
+ body[data-ds-shared-header] .dropso-site-sidebar,body[data-ds-shared-header] .desktop-account-sidebar{display:none!important}
+ body[data-ds-shared-header] .dropso-site-layout{display:block!important;width:min(100%,1720px)!important;max-width:1720px!important;margin:0 auto!important;padding:0!important;box-sizing:border-box!important}
+ body[data-ds-shared-header] :is(.dropso-site-layout>main,body>main){width:100%!important;max-width:1720px!important;min-width:0!important;box-sizing:border-box!important;margin-inline:auto!important;padding-inline:24px!important}
+ body[data-ds-shared-header] .ds-more:not([open]) .ds-more-panel{display:none}
+ @media(max-width:1250px){body[data-ds-shared-header]>.ds-new-header{flex-wrap:wrap}.ds-new-header nav{order:3;flex:0 0 100%;flex-wrap:wrap}}
+ @media(max-width:700px){body[data-ds-shared-header]>.ds-new-header,body[data-ds-shared-header] :is(.dropso-site-layout>main,body>main){padding-inline:12px!important}.ds-new-header{gap:8px}.ds-brand{font-size:20px}.ds-brand img{width:30px;height:30px}.ds-new-header nav{gap:6px}.ds-new-header nav>a,.ds-more>summary{font-size:11px;padding:7px 9px;min-height:34px}.ds-more{position:static}.ds-more-panel{left:12px;right:12px;width:auto}.ds-header-right{gap:5px;flex-wrap:wrap;justify-content:flex-end}.ds-header-right>a{padding:6px 8px;min-height:35px;font-size:11px}.ds-header-right .ds-header-avatar{width:35px;height:35px}}
+ </style>`;
+ const boot=`<script id="dsSharedHeaderScript">(()=>{const run=()=>{const wallet=document.getElementById('dsWallet'),avatar=document.querySelector('.ds-header-avatar');fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(u=>{if(!u)return;const name=u.twitch_display_name||u.twitch_login||'Dropso';avatar.textContent=name.slice(0,2).toUpperCase();try{const url=new URL(u.twitch_avatar_url);if(url.protocol==='https:'&&url.hostname==='static-cdn.jtvnw.net'){const img=document.createElement('img');img.src=url.href;img.alt='';avatar.replaceChildren(img)}}catch{}}).catch(()=>{});fetch('/api/me/economy?summary=1',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d&&Number.isFinite(d.balance))wallet.textContent=d.balance.toLocaleString('ru-RU')}).catch(()=>{});};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run,{once:true});else run()})();</script>`;
+ // Remove only the generated site sidebar, never page-specific game controls.
+ html=html.replace(/<aside id="dropsoSiteSidebar"[^>]*>[\s\S]*?<\/aside>/,'');
+ return html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-shared-header>'+shared).replace('</head>',()=>style+'</head>').replace('</body>',()=>boot+'</body>');
 }
