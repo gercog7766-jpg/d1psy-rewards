@@ -91,6 +91,7 @@ export function withSiteNavigation(html:string,path:string){
  html=html.split(/(<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>)/gi).map((part,index)=>index%2?part:part
    .replace(/<(?:button|a)\b[^>]*\bid=["']promoOpen["'][^>]*>[\s\S]*?<\/(?:button|a)>/gi,'<a id="bonusesLink" class="shoplink" href="/bonuses">Бонусы</a>')
    .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi,'')
+   .replace(/(<a\b[^>]*href=["'])\/account(["'][^>]*>\s*(?:Мой профиль|Личный кабинет)\s*(?:↗)?\s*<\/a>)/gi,'$1/account?view=profile$2')
    .replace(/<a\b[^>]*href=["'](?:\/account|\/)["'][^>]*>\s*(?:←\s*)?(?:На главную|На главный экран|Главная|Домой)\s*<\/a>/gi,'')
  ).join('');
  const footer=accountFooterHtml.replace(/D1PSY Rewards/g,'Dropso').replace('<strong>Dropso</strong>',`<img src="${brandLogoUrl}" alt="" width="30" height="30"><strong>Dropso</strong>`);
