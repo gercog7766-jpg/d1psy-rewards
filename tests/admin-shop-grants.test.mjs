@@ -3,6 +3,13 @@ import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
+import {withAdminGrantUi} from '../src/admin-grants-hotfix.ts';
+
+test('Admin grants tab and forms are inserted exactly once through nested response handlers',()=>{
+ const html='<html><head><style></style></head><body><button class="tab" data-page="users">Пользователи</button><script>(function(){})();</script></body></html>';
+ const once=withAdminGrantUi(html),twice=withAdminGrantUi(once);
+ assert.equal(twice,once);assert.equal((twice.match(/data-page="grants"/g)||[]).length,1);assert.equal((twice.match(/id="page-grants"/g)||[]).length,1);assert.equal((twice.match(/id="grantCoin"/g)||[]).length,1);assert.equal((twice.match(/id="grantSkin"/g)||[]).length,1);
+});
 
 test('admin shop grants preserve variant, price and recipient and are atomic and idempotent',async()=>{
  const db=new PGlite();

@@ -4,7 +4,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 export function installAdminGrantsHotfix(){
  const proto=express.application, original=proto.get;
  (proto as any).get=function(path:any,...handlers:any[]){
-  if(path==='/admin')handlers=handlers.map(h=>function(req:any,res:any,next:any){const send=res.send.bind(res);res.send=(b:any)=>send(typeof b==='string'?ui(b):b);return h(req,res,next)});
+  if(path==='/admin')handlers=handlers.map(h=>function(req:any,res:any,next:any){const send=res.send.bind(res);res.send=(b:any)=>send(typeof b==='string'?withAdminGrantUi(b):b);return h(req,res,next)});
   return (original as any).call(this,path,...handlers);
  };
 }
@@ -50,8 +50,9 @@ export function installAdminGrantRoutes(app:express.Express,db:SupabaseClient,ad
   return res.json(data);
  });
 }
-function ui(b:string){
- b=b.replace('<button class="tab" data-page="users">Пользователи</button>','<button class="tab" data-page="users">Пользователи</button><button class="tab" data-page="grants">Начисления</button>');
- b=b.replace('</style>','.grantgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.grantgrid select,.grantgrid input{width:100%;margin:6px 0 12px}@media(max-width:700px){.grantgrid{grid-template-columns:1fr}}</style>');
+export function withAdminGrantUi(b:string){
+ if(!b.includes('data-page="grants"'))b=b.replace('<button class="tab" data-page="users">Пользователи</button>','<button class="tab" data-page="users">Пользователи</button><button class="tab" data-page="grants">Начисления</button>');
+ if(b.includes('id="page-grants"'))return b;
+ if(!b.includes('.grantgrid{'))b=b.replace('</style>','.grantgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.grantgrid select,.grantgrid input{width:100%;margin:6px 0 12px}@media(max-width:700px){.grantgrid{grid-template-columns:1fr}}</style>');
  return b.replace('<script>(function(){','<section id="page-grants" class="page"><div class="grantgrid"><div class="card"><h2>Начислить скин</h2><label class="muted" for="grantSkinSearch">Пользователь</label><input id="grantSkinSearch" placeholder="Twitch-ник" autocomplete="off"><select id="grantSkinUser"><option value="">Выберите пользователя</option></select><label class="muted" for="grantPrizeSearch">Скин из магазина</label><input id="grantPrizeSearch" placeholder="Название скина или оружия" autocomplete="off"><select id="grantPrize"><option value="">Выберите скин</option></select><button id="grantPrev" type="button" hidden>Назад</button> <button id="grantNext" type="button" hidden>Далее</button><button id="grantSkin" class="primary">Начислить скин</button></div><div class="card"><h2>Начислить / списать Монеты</h2><label class="muted" for="grantCoinSearch">Пользователь</label><input id="grantCoinSearch" placeholder="Twitch-ник" autocomplete="off"><select id="grantCoinUser"><option value="">Выберите пользователя</option></select><label class="muted">Количество (отрицательное — списание)</label><input id="grantCoins" type="number" min="-100000" max="100000" step="1" value="10"><button id="grantCoin" class="primary">Применить Монеты</button></div></div><p id="grantMsg" class="muted" role="status"></p></section><script>(function(){');
 }
