@@ -6,6 +6,8 @@ import {withSiteNavigation} from '../src/site-navigation.ts';
 import {withDropsoRedesign} from '../src/dropso-redesign.ts';
 import {cacheDecorativeArtwork,installDecorativeArtwork} from '../src/decorative-artwork.ts';
 import express from 'express';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 
 test('decorative graphics are content-addressed and cached separately from private HTML',async()=>{
  const encoded='UklGRgAAAABXRUJQ';
@@ -45,6 +47,10 @@ test('implicit-head pages such as challenges receive complete shared header styl
  const dom=new JSDOM(html);try{const d=dom.window.document;assert(d.head.querySelector('#dsSharedHeaderStyle'));assert.match(d.head.querySelector('#dsSharedHeaderStyle').textContent,/\.dropso-site-header\{display:none!important\}/);assert.equal(d.querySelector('.ds-brand img').getAttribute('width'),'39');assert.equal(d.querySelector('main h1').textContent,'Челленджи');assert.equal(d.querySelectorAll('.ds-new-header').length,1)}finally{dom.window.close()}
 });
 const fixture='<!doctype html><html><head></head><body data-account-design="neon"><main><a id="s2PreorderPromo" href="/battle-pass/season-2">S2</a><section class="dashboard-live-strip">Live</section><div id="levelWidget">LVL 24</div><section class="card"><h2>Выигрыши</h2><div id="inventory"><button id="claim">Забрать</button></div></section><div class="top"><b id="coinBalance">42 монет</b></div></main></body></html>';
+test('all twelve home cards use distinct high-resolution WebP artwork with immutable cache URLs',async()=>{
+ const dom=new JSDOM(withHomeProfile(fixture,'/account')),app=express();installDecorativeArtwork(app);const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port;
+ try{const d=dom.window.document,css=d.getElementById('dsHomeProfileStyle').textContent,urls=new Set();for(const tile of d.querySelectorAll('.ds-home-tile')){const name=tile.dataset.art,body=await readFile(new URL('../assets/home/'+name+'-v2.webp',import.meta.url));assert.equal(body.toString('ascii',12,16),'VP8 ');assert(body.readUInt16LE(26)>=750);assert(body.readUInt16LE(28)>=500);const url='/artwork/'+createHash('sha256').update(body).digest('hex')+'.webp';assert(css.includes(url));urls.add(url);const response=await fetch(base+url);assert.equal(response.status,200);assert.match(response.headers.get('cache-control'),/immutable/);assert.deepEqual(Buffer.from(await response.arrayBuffer()),body)}assert.equal(urls.size,12)}finally{dom.window.close();server.closeAllConnections();await new Promise(r=>server.close(r))}
+});
 test('home uses a single uniform 4-by-3 desktop grid and two equal mobile columns',()=>{
  const dom=new JSDOM(withHomeProfile(fixture,'/account'));try{const d=dom.window.document,grid=d.querySelector('.ds-home-grid'),css=d.getElementById('dsHomeProfileStyle').textContent;assert.equal(grid.children.length,12);assert([...grid.children].every(n=>n.classList.contains('ds-home-tile')));assert.match(css,/\.ds-home-grid\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\);grid-auto-rows:/);assert.match(css,/\.ds-home-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\);grid-auto-rows:/);assert(!css.includes('.ds-home-tile:last-child'));assert(!grid.querySelector('#s2PreorderPromo'))}finally{dom.window.close()}
 });

@@ -3,13 +3,17 @@ import type {Express} from 'express';
 
 const assets=new Map<string,{body:Buffer;type:string}>();
 
+/** Register a bundled high-resolution asset with the same immutable URL policy. */
+export function registerDecorativeArtwork(body:Buffer,type:string):string{
+ const key=createHash('sha256').update(body).digest('hex')+'.'+type;
+ if(!assets.has(key))assets.set(key,{body,type:'image/'+type});
+ return '/artwork/'+key;
+}
+
 /** Convert static embedded artwork once at module load into versioned public assets. */
 export function cacheDecorativeArtwork(css:string):string{
  return css.replace(/url\(data:image\/(webp|png|jpeg);base64,([A-Za-z0-9+/=]+)\)/g,(_match,type:string,encoded:string)=>{
-  const body=Buffer.from(encoded,'base64');
-  const key=createHash('sha256').update(body).digest('hex')+'.'+type;
-  if(!assets.has(key))assets.set(key,{body,type:'image/'+type});
-  return `url(/artwork/${key})`;
+  return `url(${registerDecorativeArtwork(Buffer.from(encoded,'base64'),type)})`;
  });
 }
 
