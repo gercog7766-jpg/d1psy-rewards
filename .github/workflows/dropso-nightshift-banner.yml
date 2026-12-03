@@ -1,0 +1,20 @@
+name: Night Shift banner checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  banner:
+    if: startsWith(github.head_ref, 'codex/dropso-nightshift-banner-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --import tsx --test tests/level-appearance-ui.test.mjs tests/site-navigation.test.mjs tests/dropso-redesign.test.mjs
