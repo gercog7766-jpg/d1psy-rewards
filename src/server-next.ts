@@ -84,7 +84,23 @@ async function requireAdmin(req:express.Request,res:express.Response,next:expres
 app.use((req:express.Request,res:express.Response,next:express.NextFunction)=>{
  if(!/^\/(?:api\/)?admin(?:\/|\.|$)/i.test(req.path))return next();
  res.set('Cache-Control','private, no-store');
- void requireAdmin(req,res,next).catch(()=>{
+ res.set('X-Content-Type-Options','nosniff');
+ res.set('X-Frame-Options','DENY');
+ void requireAdmin(req,res,()=>{
+  // Mutations require the configured site origin, never an origin derived from Host.
+  if(!['GET','HEAD','OPTIONS'].includes(req.method)){
+   const expected=new URL(APP_URL).origin;
+   const supplied=req.get('origin');
+   let valid=supplied===expected;
+   if(supplied===undefined){
+    try{valid=new URL(req.get('referer')||'').origin===expected}catch{valid=false}
+   }
+   if(!valid||req.get('sec-fetch-site')==='cross-site'){
+    res.status(403).json({error:'invalid_origin'});return;
+   }
+  }
+  next();
+ }).catch(()=>{
   if(!res.headersSent)res.status(503).json({error:'admin_lookup_failed'});
  });
 });
