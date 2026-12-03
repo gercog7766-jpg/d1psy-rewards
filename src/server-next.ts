@@ -80,6 +80,23 @@ function requireUser(req:express.Request,res:express.Response,next:express.NextF
  next();
 }
 async function requireAdmin(req:express.Request,res:express.Response,next:express.NextFunction){const s=readSession(req);if(!s)return res.status(401).json({error:'authentication_required'});const {data,error}=await db.from('rewards_admins').select('twitch_user_id').eq('twitch_user_id',s.twitchUserId).maybeSingle();if(error)return res.status(500).json({error:'admin_lookup_failed'});if(!data)return res.status(403).json({error:'admin_required'});res.locals.session=s;next()}
+// Browser-initiated writes require the configured site origin, never an origin derived from Host.
+function trustedWriteOrigin(req:express.Request):boolean{
+ if(['GET','HEAD','OPTIONS'].includes(req.method))return true;
+ if(req.get('sec-fetch-site')==='cross-site')return false;
+ const expected=new URL(APP_URL).origin;
+ const supplied=req.get('origin');
+ if(supplied!==undefined)return supplied===expected;
+ try{return new URL(req.get('referer')||'').origin===expected}catch{return false}
+}
+// Legacy purchase and upgrade handlers are installed later by route decorators.
+// Enforce the same origin policy before they can invoke the economy.
+app.use((req:express.Request,res:express.Response,next:express.NextFunction)=>{
+ if(!/^\/api\/me\/(?:upgrader\/run|shop\/[^/]+\/buy|shop\/cart\/checkout)\/?$/i.test(req.path))return next();
+ res.set('Cache-Control','private, no-store');
+ if(!trustedWriteOrigin(req)){res.status(403).json({error:'invalid_origin'});return}
+ next();
+});
 // Administrative namespaces are private by default, including pages, scripts and future routes.
 app.use((req:express.Request,res:express.Response,next:express.NextFunction)=>{
  if(!/^\/(?:api\/)?admin(?:\/|\.|$)/i.test(req.path))return next();
@@ -87,18 +104,7 @@ app.use((req:express.Request,res:express.Response,next:express.NextFunction)=>{
  res.set('X-Content-Type-Options','nosniff');
  res.set('X-Frame-Options','DENY');
  void requireAdmin(req,res,()=>{
-  // Mutations require the configured site origin, never an origin derived from Host.
-  if(!['GET','HEAD','OPTIONS'].includes(req.method)){
-   const expected=new URL(APP_URL).origin;
-   const supplied=req.get('origin');
-   let valid=supplied===expected;
-   if(supplied===undefined){
-    try{valid=new URL(req.get('referer')||'').origin===expected}catch{valid=false}
-   }
-   if(!valid||req.get('sec-fetch-site')==='cross-site'){
-    res.status(403).json({error:'invalid_origin'});return;
-   }
-  }
+  if(!trustedWriteOrigin(req)){res.status(403).json({error:'invalid_origin'});return}
   next();
  }).catch(()=>{
   if(!res.headersSent)res.status(503).json({error:'admin_lookup_failed'});
