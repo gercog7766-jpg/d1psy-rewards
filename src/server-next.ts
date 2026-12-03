@@ -1,4 +1,5 @@
 import {installS2PlayerPreview} from './s2-design-preview.js';
+import {installDecorativeArtwork} from './decorative-artwork.js';
 import {installBonuses} from './bonuses.js';
 import {installAdvent} from './advent.js';
 import {installClans} from './clans.js';
@@ -58,6 +59,7 @@ const TWITCH_PRIMARY_BROADCASTER_ID=process.env.TWITCH_PRIMARY_BROADCASTER_ID||'
 const SESSION_SECRET=process.env.SESSION_SECRET||crypto.randomBytes(32).toString('hex');
 const db=createClient(SUPABASE_URL,SUPABASE_SECRET_KEY,{auth:{persistSession:false}});
 const app=express();
+installDecorativeArtwork(app);
 installBossTwitchWebhook(app,db,process.env.TWITCH_EVENTSUB_SECRET||'');
 installPartnerBossWebhook(app,db,process.env.TWITCH_EVENTSUB_SECRET||'');
 app.use(eventSubRouter); app.use(express.json()); app.use(express.urlencoded({extended:false})); app.use(cookieParser());

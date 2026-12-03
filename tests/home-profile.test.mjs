@@ -4,6 +4,22 @@ import {JSDOM} from 'jsdom';
 import {withHomeProfile} from '../src/home-profile.ts';
 import {withSiteNavigation} from '../src/site-navigation.ts';
 import {withDropsoRedesign} from '../src/dropso-redesign.ts';
+import {cacheDecorativeArtwork,installDecorativeArtwork} from '../src/decorative-artwork.ts';
+import express from 'express';
+
+test('decorative graphics are content-addressed and cached separately from private HTML',async()=>{
+ const encoded='UklGRgAAAABXRUJQ';
+ const css=cacheDecorativeArtwork(`a{background:url(data:image/webp;base64,${encoded})}`);
+ const path=css.match(/url\((\/artwork\/[a-f0-9]{64}\.webp)\)/)[1];
+ assert.equal(cacheDecorativeArtwork(`a{background:url(data:image/webp;base64,${encoded})}`),css);
+ const app=express();installDecorativeArtwork(app);
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ try{const response=await fetch('http://127.0.0.1:'+server.address().port+path);
+  assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'image/webp');
+  assert.match(response.headers.get('cache-control'),/immutable/);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),Buffer.from(encoded,'base64'));
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+});
 
 test('redesigned player pages use the home header and direct inventory link without home artwork',()=>{
  const source='<!doctype html><html><head></head><body><main><button id="gameAction">Play</button></main></body></html>';

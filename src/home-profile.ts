@@ -1,5 +1,6 @@
 import {destinationGroups} from './site-navigation.js';
 import {brandLogoUrl} from './site-branding.js';
+import {cacheDecorativeArtwork} from './decorative-artwork.js';
 const cards=[["boss","/bosses","LIVE BOSS","Актуальный босс · Побеждай и забирай награды"],["advent","/advent","АДВЕНТ-КАЛЕНДАРЬ","31 день подарков до Нового года"],["vault","/vault","THE VAULT","Путь к эксклюзивным наградам"],["season","/season","NIGHT SHIFT","Текущий сезон · Задания и награды"],["clans","/clans","DROPSO SYNDICATE","Объединяйся · Участвуй · Побеждай"],["major","/predict/major-pickem","Major Pick’em","Турнир · Прогнозы"],["red","/games/red-button","КРАСНАЯ КНОПКА","Рискни и забери максимум"],["black","/black-box","Чёрный ящик","Неизвестная награда"],["savings","/savings","Накопления","Копи баланс с выгодой"],["users","/users","Пользователи","Рейтинг, активность и достижения"],["level","/level","DROPSO LEVEL","Повышай уровень и открывай привилегии"],["challenges","/challenges","Челленджи","Выполняй задания и получай награды"]];
 const top=[['/bank','Dropso Bank'],['/membership','♛ Dropso Premium'],['/upgrader','Апгрейдер'],['/shop','Магазин'],['/community','Сообщения']];
 const featured=new Set([...cards.map(c=>c[1]),...top.map(c=>c[0]),'/account','/account#inventory','/notifications']);
@@ -41,6 +42,7 @@ body[data-ds-home-profile=profile] .ds-inventory-panel{padding:20px!important;bo
 @media(max-width:1250px){.ds-new-header{flex-wrap:wrap}.ds-new-header nav{order:3;flex:0 0 100%;flex-wrap:wrap}.ds-home-secondary{grid-template-columns:repeat(4,minmax(0,1fr))}.ds-home-primary{grid-template-columns:repeat(3,minmax(0,1fr))}body[data-ds-home-profile=profile] #inventory.inventory{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
 @media(max-width:700px){body[data-ds-home-profile] main{padding:12px!important}.ds-new-header{padding:10px 12px!important;gap:8px}.ds-brand{font-size:20px}.ds-brand img{width:30px;height:30px}.ds-new-header nav{gap:6px}.ds-new-header nav>a,.ds-more>summary{font-size:11px;padding:7px 9px;min-height:34px}.ds-more{position:static}.ds-more-panel{left:12px;right:12px;width:auto;z-index:100}.ds-header-right{gap:5px}.ds-header-right>a{padding:6px 8px;min-height:35px;font-size:11px}.ds-header-right .ds-header-avatar{width:35px;height:35px}.ds-home-primary,.ds-home-secondary{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.ds-home-primary .ds-home-tile:last-child,.ds-home-secondary .ds-home-tile:last-child{grid-column:1/-1}.ds-home-primary .ds-home-tile:last-child:before,.ds-home-secondary .ds-home-tile:last-child:before{background-size:contain;background-position:right center}.ds-home-tile,.ds-home-secondary .ds-home-tile{min-height:180px;padding:10px}.ds-tile-copy strong,.ds-home-secondary .ds-tile-copy strong{font-size:16px}.ds-tile-copy span{font-size:11px}.ds-home-tile i{right:7px;bottom:10px}.ds-new-home #s2PreorderPromo .s2-promo-copy{max-width:100%}.ds-new-home #s2PreorderPromo .s2-promo-cta{box-sizing:border-box;max-width:100%;min-width:0}.ds-header-right{flex-wrap:wrap;justify-content:flex-end}.ds-profile-hero{max-width:100%}.ds-profile-level{max-width:100%}.ds-new-home #s2PreorderPromo{min-height:170px}.ds-profile-hero{flex-wrap:wrap;gap:12px;padding:18px 14px;min-height:180px}.ds-profile-avatar{width:72px;height:72px}.ds-profile-level{flex:0 0 100%}.ds-profile-tabs{gap:6px}.ds-profile-tabs a{font-size:12px;padding:9px 12px}body[data-ds-home-profile=profile] .ds-inventory-panel{padding:12px!important}body[data-ds-home-profile=profile] #inventory.inventory{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>`;
+const cachedHomeCss=cacheDecorativeArtwork(css);
 const script=String.raw`<script id="dsHomeProfileScript">(()=>{
  const el=id=>document.getElementById(id);
  function boot(){const main=document.querySelector('main'),home=document.querySelector('.ds-new-home'),profile=document.querySelector('.ds-new-profile'),inv=el('inventory');if(!main||!home||!profile||!inv||main.dataset.dsHomeReady)return;main.dataset.dsHomeReady='true';
@@ -62,14 +64,14 @@ const script=String.raw`<script id="dsHomeProfileScript">(()=>{
 export function withHomeProfile(html:string,path:string){
  if(path!=='/account')return withSharedPlayerHeader(html,path);
  if(path!=='/account'||!html.includes('id="inventory"')||!html.includes('data-account-design="neon"')||html.includes('id="dsHomeProfileStyle"'))return html;
- return html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="home">'+header).replace(/<main\b[^>]*>/i,m=>m+home+profile).replace('</head>',()=>css+'</head>').replace('</body>',()=>script+'</body>');
+ return html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="home">'+header).replace(/<main\b[^>]*>/i,m=>m+home+profile).replace('</head>',()=>cachedHomeCss+'</head>').replace('</body>',()=>script+'</body>');
 }
 
 /** Use the home navigation on redesigned player pages without loading the home artwork. */
 function withSharedPlayerHeader(html:string,path:string){
  if(!html.includes('data-dropso-redesign=')||!html.includes('data-dropso-shell')||html.includes('id="dsSharedHeaderStyle"'))return html;
  const links=cards.map(([,href,label])=>`<a href="${href}">${label}</a>`).join('');
- const shared=header.replace('<section id="dsExtraActions" hidden>',`<section><h3>Игры и события</h3>${links}<a href="/live">DROPSO LIVE</a></section><section id="dsExtraActions" hidden>`)
+ const shared=header.replace('<section id="dsExtraActions" hidden>',`<section><h3>Игры и события</h3>${links}</section><section id="dsExtraActions" hidden>`)
   .replace('<button type="button" id="dsAccountTrade">Настройки Trade URL</button><button type="button" id="dsCoinHistory">История монет</button>','<a href="/account?view=profile">Настройки аккаунта</a>')
   .replace('aria-label="Мой профиль"','aria-label="Мой профиль — инвентарь" title="Мой профиль — инвентарь"')
   .replace('href="'+path+'"','href="'+path+'" aria-current="page"');
@@ -82,7 +84,7 @@ function withSharedPlayerHeader(html:string,path:string){
  body[data-ds-shared-header]>.dropso-site-header .dropso-home,body[data-ds-shared-header]>.dropso-site-header .dropso-site-shortcuts{display:none!important}
  body[data-ds-shared-header] .dropso-site-sidebar,body[data-ds-shared-header] .desktop-account-sidebar{display:none!important}
  body[data-ds-shared-header] .dropso-site-layout{display:block!important;width:min(100%,1720px)!important;max-width:1720px!important;margin:0 auto!important;padding:0!important;box-sizing:border-box!important}
- body[data-ds-shared-header] :is(.dropso-site-layout>main,body>main){width:100%!important;max-width:1720px!important;min-width:0!important;box-sizing:border-box!important;margin-inline:auto!important;padding-inline:24px!important}
+ body[data-ds-shared-header] :is(.dropso-site-layout>main,body>main){width:100%!important;max-width:var(--ds-page-max)!important;min-width:0!important;box-sizing:border-box!important;margin-inline:auto!important;padding-inline:24px!important}
  body[data-ds-shared-header] .ds-more:not([open]) .ds-more-panel{display:none}
  @media(max-width:1250px){body[data-ds-shared-header]>.ds-new-header{flex-wrap:wrap}.ds-new-header nav{order:3;flex:0 0 100%;flex-wrap:wrap}}
  @media(max-width:700px){body[data-ds-shared-header]>.ds-new-header,body[data-ds-shared-header] :is(.dropso-site-layout>main,body>main){padding-inline:12px!important}.ds-new-header{gap:8px}.ds-brand{font-size:20px}.ds-brand img{width:30px;height:30px}.ds-new-header nav{gap:6px}.ds-new-header nav>a,.ds-more>summary{font-size:11px;padding:7px 9px;min-height:34px}.ds-more{position:static}.ds-more-panel{left:12px;right:12px;width:auto}.ds-header-right{gap:5px;flex-wrap:wrap;justify-content:flex-end}.ds-header-right>a{padding:6px 8px;min-height:35px;font-size:11px}.ds-header-right .ds-header-avatar{width:35px;height:35px}}

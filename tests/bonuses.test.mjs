@@ -156,7 +156,7 @@ test('real application moves the streak to bonuses, preserves account navigation
  const payload=Buffer.from(JSON.stringify({twitchUserId:'one',login:'one',exp:Date.now()+60000})).toString('base64url'),headers={Cookie:'rewards_session='+payload+'.'+createHmac('sha256',secret).update(payload).digest('base64url')};
  try{await waitForTestServer(origin,child);
  const loggedOut=await fetch(origin+'/bonuses',{redirect:'manual'});assert.equal(loggedOut.status,302);assert.equal(loggedOut.headers.get('location'),'/auth/twitch');
- const page=await fetch(origin+'/bonuses',{headers});assert.equal(page.status,200);const html=await page.text();assert(html.includes('id="dailyBonusCard"'));assert(html.includes('id="dropsoSiteSidebar"'));assert(html.includes('id="d1psyFooter"'));assert(html.includes('id="bonusResult"'));
+ const page=await fetch(origin+'/bonuses',{headers});assert.equal(page.status,200);const html=await page.text();assert(html.includes('id="dailyBonusCard"'));assert(html.includes('class="ds-new-header"'));assert(!html.includes('id="dropsoSiteSidebar"'));assert(html.includes('id="d1psyFooter"'));assert(html.includes('id="bonusResult"'));
  const account=await(await fetch(origin+'/account',{headers})).text();assert(!account.includes('id="dailyBonusCard"'));assert(account.includes('id="bonusesLink"'));assert(!account.includes('id="promoOpen"'));
  assert.equal((await fetch(origin+'/api/me/bonuses')).status,401);assert.equal((await fetch(origin+'/api/me/bonuses',{headers})).status,200);
  }finally{await stopTestServer(child);mock.closeAllConnections();await new Promise(r=>mock.close(r))}

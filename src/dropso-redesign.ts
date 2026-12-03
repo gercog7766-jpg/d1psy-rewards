@@ -1,5 +1,6 @@
 import {dropsoPageKind} from './dropso-page-polish.js';
 import {destinationGroups} from './site-navigation.js';
+import {cacheDecorativeArtwork} from './decorative-artwork.js';
 // Presentation only: preserve all server-rendered controls, routes and live state.
 const css=String.raw`
 body[data-dropso-redesign]{--ds-page-max:1720px;--ds-violet:#a34df1;--ds-gold:#ffdd83;--ds-border:#554065;background:#11111d;color:#f7f4ff}
@@ -705,6 +706,7 @@ body[data-dropso-redesign=bonuses] .bonus-random>p:not(.bonus-message){padding-r
 @container(max-width:760px){body[data-dropso-redesign=bonuses] #dailyBonusDays .dailyDay:before{width:67px;height:36px}body[data-dropso-redesign=bonuses] .bonus-random>p:not(.bonus-message){padding-right:75px}}
 `,
 };
+for(const page of Object.keys(artwork))artwork[page]=cacheDecorativeArtwork(artwork[page]);
 const script=String.raw`
 (function(){
  const frame=typeof requestAnimationFrame==='function'?requestAnimationFrame.bind(window):callback=>setTimeout(callback,0);
