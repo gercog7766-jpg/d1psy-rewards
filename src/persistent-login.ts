@@ -21,7 +21,9 @@ export function persistentLogin(db:SupabaseClient,appUrl:string,read:(req:Reques
   // Public assets and webhook traffic do not read or renew account state.
   const protectedPage=/^\/(?:account|referrals|community|messages|notifications|statistics|level|bonuses|savings|profile|users|games|live|predict|shop|season|upgrader|contracts|admin|bosses|streamer|streamers|clans|black-box|advent|vault|suggestions|app|logout)(?:\/|$)/.test(req.path);
   const protectedApi=/^\/api\/(?:me|admin|users|partner-live|savings|black-box)(?:\/|$)/.test(req.path)||(/^\/api\/streamer-pilot\/(?:state|connection|apply|start|stop|promo|cancelPromo|connect|obs)(?:\/|$)/.test(req.path)&&!(req.method==='GET'&&req.path==='/api/streamer-pilot/obs'));
-  if((!protectedPage&&!protectedApi)||/\.(?:js|css|png|webp|svg|jpg|jpeg|woff2?)$/i.test(req.path)||req.path==='/streamer/obs')return next();
+  // Administrative assets are private too; always revalidate persistent sessions.
+  const adminSurface=/^\/(?:api\/)?admin(?:\/|\.|$)/i.test(req.path);
+  if(!adminSurface&&((!protectedPage&&!protectedApi)||/\.(?:js|css|png|webp|svg|jpg|jpeg|woff2?)$/i.test(req.path)||req.path==='/streamer/obs'))return next();
   const token=req.cookies?.rewards_device;
   try{
    if(token){
