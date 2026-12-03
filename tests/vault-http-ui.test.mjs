@@ -25,7 +25,8 @@ test('vault HTTP binds actors, preserves main account placement, validates code 
   assert.equal(tiles[0].getAttribute('href'),'/bosses');
   assert.equal(tiles[1].getAttribute('href'),'/advent');
   assert.equal(tiles[2].getAttribute('href'),'/predict/major-pickem');
-  assert.equal(doc.querySelector('main #majorProfileMedal, main #savingsBanner, main a[href="/savings"], script[src="/predict/major-profile-medal.js"]'),null);
+  assert.equal(doc.querySelector('main #majorProfileMedal, main #savingsBanner, script[src="/predict/major-profile-medal.js"]'),null);
+  assert.equal(doc.querySelectorAll('main .ds-home-tile[href="/savings"]').length,1);
  }finally{accountDom.window.close()}
  const page=await(await fetch(base+'/vault',{headers:viewer})).text();assert(page.includes('vault-door-svg'));assert(page.includes('vaultContributionForm'));assert.equal((await fetch(base+'/admin/vault',{headers:viewer})).status,403);assert.equal((await fetch(base+'/admin/vault',{headers:owner})).status,200);
  await fetch(base+'/api/me/vault',{headers:viewer});assert.equal(calls.at(-1).body.p_user,user);assert.equal((await post('/api/me/vault/contribute',{week:'2026-11-09',requestId:uuid(),amount:2,user_id:uuid()})).status,400);assert.equal((await post('/api/me/vault/contribute',{week:'2026-11-09',requestId:uuid(),amount:2},{...viewer,Origin:'https://evil.test'})).status,403);assert.equal((await post('/api/me/vault/contribute',{week:'2026-11-09',requestId:uuid(),amount:-1})).status,400);assert.equal((await post('/api/me/vault/contribute',{week:'2026-11-09',requestId:uuid(),amount:2})).status,200);assert.equal(calls.at(-1).body.p_amount,2);
