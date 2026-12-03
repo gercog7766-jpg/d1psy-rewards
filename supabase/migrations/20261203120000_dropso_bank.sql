@@ -52,7 +52,7 @@ begin
  if not found then raise exception 'bank_user_unavailable';end if;
  perform public.rewards_bank_settle_user(u.id,false);
  tier:=public.rewards_stars_entitlements(p_actor)->>'tier';
- select c.enabled into enabled from public.rewards_bank_control c where c.id;
+ select c.enabled into enabled from public.rewards_bank_control c where c.id for share;
  if p_action='request' then
   if p_request is null or p_amount is null or p_amount not between 1 and 1000000 then raise exception 'bank_invalid_request';end if;
   select l.* into loan from public.rewards_bank_loans l where l.user_id=u.id and l.request_id=p_request;
@@ -97,7 +97,7 @@ begin
   if loan.status<>'pending' then raise exception 'bank_loan_unavailable';end if;
   if p_action='reject' then update public.rewards_bank_loans set status='rejected',decided_by=p_actor where id=p_id;
   else
-   if not (select enabled from public.rewards_bank_control where id) then raise exception 'bank_closed';end if;
+   if not (select enabled from public.rewards_bank_control where id for share) then raise exception 'bank_closed';end if;
    tier:=public.rewards_stars_entitlements(u.twitch_user_id)->>'tier';
    if tier is distinct from loan.tier or coalesce(u.banned,false) then raise exception 'bank_membership_changed';end if;
    if public.rewards_bank_balance(u.id)<0 then raise exception 'bank_negative_balance';end if;
