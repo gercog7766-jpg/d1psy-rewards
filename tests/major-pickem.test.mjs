@@ -422,3 +422,9 @@ test('Stage 2 seed order matches HLTV higher-seed simulator and completes every 
  assert.equal(sim.rounds[4].find(m=>m.id==='4/100t/flyquest').winner,'100t');
  for(const m of sim.rounds[3].filter(m=>m.winner)){assert(results[m.id]);assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);}
  });
+
+test('Stage 3 confirmed first round and partial second round match Swiss pairs',async()=>{
+ const {majorMatchResults}=await import('../src/major-pickem-results.ts');const {swissBracketScript}=await import('../src/major-pickem-swiss.ts');const build=new Function(swissBracketScript+'\nreturn buildSwiss')();
+ const pairs=[['mouz','fut'],['vitality','g2'],['furia','nip'],['aurora','1win'],['spirit','astralis'],['betboom','nemiga'],['falcons','100t'],['legacy','navi']].map(([a,b])=>({a,b}));const results=majorMatchResults[3],seeds=[...pairs.map(p=>p.a),...pairs.map(p=>p.b)];const sim=build(pairs,seeds,Object.fromEntries(Object.entries(results).map(([id,r])=>[id,r.winner])));
+ assert.equal(Object.keys(results).length,11);assert.equal(sim.rounds[0].filter(m=>m.winner).length,8);assert.equal(sim.rounds[1].filter(m=>m.winner).length,3);for(const m of sim.rounds.slice(0,2).flat().filter(m=>m.winner))assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);assert.equal(sim.rounds[1].find(m=>m.id==='1/fut/g2').winner,'fut');assert.equal(sim.rounds[1].find(m=>m.id==='1/100t/mouz').winner,'mouz');assert.equal(sim.rounds[1].find(m=>m.id==='1/nemiga/spirit').winner,'spirit');
+});

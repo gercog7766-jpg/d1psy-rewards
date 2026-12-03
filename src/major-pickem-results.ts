@@ -80,5 +80,13 @@ export const majorMatchResults: Record<number, Record<string, {winner:string; sc
     '0/fut/mouz': {winner:'fut',scores:{mouz:0,fut:2}},
     '0/100t/falcons': {winner:'falcons',scores:{falcons:2,'100t':1}},
     '0/betboom/nemiga': {winner:'nemiga',scores:{betboom:1,nemiga:2}},
+    // Remaining round one and the three confirmed round two matches, 3 December.
+    '0/g2/vitality': {winner:'g2',scores:{vitality:1,g2:2}},
+    '0/furia/nip': {winner:'furia',scores:{furia:2,nip:0}},
+    '0/1win/aurora': {winner:'1win',scores:{aurora:0,'1win':2}},
+    '0/legacy/navi': {winner:'navi',scores:{legacy:0,navi:2}},
+    '1/fut/g2': {winner:'fut',scores:{fut:2,g2:0}},
+    '1/100t/mouz': {winner:'mouz',scores:{mouz:2,'100t':1}},
+    '1/nemiga/spirit': {winner:'spirit',scores:{spirit:2,nemiga:0}},
   },
 };
