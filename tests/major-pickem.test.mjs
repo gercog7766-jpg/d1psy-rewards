@@ -423,8 +423,10 @@ test('Stage 2 seed order matches HLTV higher-seed simulator and completes every 
  for(const m of sim.rounds[3].filter(m=>m.winner)){assert(results[m.id]);assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);}
  });
 
-test('Stage 3 confirmed first round and partial second round match Swiss pairs',async()=>{
+test('Stage 3 confirmed first and second rounds match Swiss pairs',async()=>{
  const {majorMatchResults}=await import('../src/major-pickem-results.ts');const {swissBracketScript}=await import('../src/major-pickem-swiss.ts');const build=new Function(swissBracketScript+'\nreturn buildSwiss')();
  const pairs=[['mouz','fut'],['vitality','g2'],['furia','nip'],['aurora','1win'],['spirit','astralis'],['betboom','nemiga'],['falcons','100t'],['legacy','navi']].map(([a,b])=>({a,b}));const results=majorMatchResults[3],seeds=[...pairs.map(p=>p.a),...pairs.map(p=>p.b)];const sim=build(pairs,seeds,Object.fromEntries(Object.entries(results).map(([id,r])=>[id,r.winner])));
- assert.equal(Object.keys(results).length,11);assert.equal(sim.rounds[0].filter(m=>m.winner).length,8);assert.equal(sim.rounds[1].filter(m=>m.winner).length,3);for(const m of sim.rounds.slice(0,2).flat().filter(m=>m.winner))assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);assert.equal(sim.rounds[1].find(m=>m.id==='1/fut/g2').winner,'fut');assert.equal(sim.rounds[1].find(m=>m.id==='1/100t/mouz').winner,'mouz');assert.equal(sim.rounds[1].find(m=>m.id==='1/nemiga/spirit').winner,'spirit');
+ assert.equal(Object.keys(results).length,16);assert.equal(sim.rounds[0].filter(m=>m.winner).length,8);assert.equal(sim.rounds[1].filter(m=>m.winner).length,8);for(const m of sim.rounds.slice(0,2).flat())assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);
+ assert.deepEqual(sim.rounds[1].map(m=>m.winner),['furia','spirit','1win','fut','mouz','vitality','nip','legacy']);
+ assert.deepEqual(sim.rounds[2].map(m=>[m.score,m.a,m.b]),[['2:0','furia','1win'],['2:0','fut','spirit'],['1:1','g2','legacy'],['1:1','navi','vitality'],['1:1','mouz','nemiga'],['1:1','falcons','nip'],['0:2','aurora','100t'],['0:2','astralis','betboom']]);
 });
