@@ -13,7 +13,7 @@ test('Bank atomic lifecycle, entitlements, delivery guard, debt and server privi
  create table rewards_coin_transactions(user_id uuid,amount int,transaction_type text,note text);
  create table rewards_orders(id uuid primary key default gen_random_uuid(),user_id uuid,status text);
  create table rewards_wins(id uuid primary key default gen_random_uuid(),user_id uuid,choice_status text,delivery_status text);
- create function rewards_stars_entitlements(p_actor text) returns jsonb language sql as $$select jsonb_build_object('tier',tier) from public.rewards_users where twitch_user_id=p_actor$;
+ create function rewards_stars_entitlements(p_actor text) returns jsonb language sql as $$select jsonb_build_object('tier',tier) from public.rewards_users where twitch_user_id=p_actor$$;
  insert into rewards_users(twitch_user_id,twitch_login,tier) values('lite','Lite','lite'),('plus','Plus','plus'),('free','Free','free'),('admin','Admin','free');
  insert into rewards_admins values('admin');
  grant select,update on rewards_users to service_role;grant select on rewards_admins to service_role;
