@@ -117,6 +117,11 @@ test('real admin dashboard links to reports and signed sessions enforce administ
   assert.equal((await mutation({Origin:'https://outside.example'})).status,403);
   assert.equal((await mutation({Origin:origin})).status,404);
   assert.equal((await mutation({Referer:origin+'/admin'})).status,404);
+  for(const path of ['/api/me/upgrader/run','/api/me/shop/cart/checkout','/api/me/shop/00000000-0000-4000-8000-000000000001/buy']){
+   const response=await fetch(origin+path,{method:'POST'});
+   assert.equal(response.status,403);
+   assert.match(response.headers.get('cache-control')||'',/no-store/);
+  }
   const html=await dashboard.text();
   assert(html.includes('id="adminStatisticsLink"'));
   assert.equal((await fetch(origin+'/admin/statistics')).status,401);
