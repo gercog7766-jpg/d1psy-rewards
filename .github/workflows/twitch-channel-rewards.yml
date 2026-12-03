@@ -1,0 +1,21 @@
+name: Twitch channel rewards checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  integration:
+    if: startsWith(github.head_ref, 'codex/dropso-twitch-rewards-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --import tsx --test tests/twitch-channel-rewards.test.mjs tests/promo-lifecycle.test.mjs tests/three-doors-db.test.mjs tests/pick-db.test.mjs
+      - run: node scripts/deploy/checks.mjs
