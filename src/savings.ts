@@ -35,9 +35,10 @@ export function installSavings(app:Express,db:SupabaseClient,user:RequestHandler
  app.get('/savings',noStore,user,(_q,r)=>r.send(savingsPage(false)));
  app.get('/admin/savings',noStore,admin,(_q,r)=>r.send(savingsPage(true)));
  app.get('/savings/assets/:file',(q,r)=>{
-  const files:Record<string,string>={'pig.webp':'pig.webp','pig-glasses.webp':'pig.webp'};
-  const file=files[q.params.file];if(!file)return r.sendStatus(404);
-  r.type('webp').set('Cache-Control','public,max-age=31536000,immutable').sendFile(fileURLToPath(new URL('../public/savings/'+file,import.meta.url)));
+  const files:Record<string,string>={'pig.webp':'../public/savings/pig.webp','pig-glasses.webp':'../public/savings/pig.webp','pig-stage-v2.webp':'../public/savings/pig-stage-v2.webp','vault-header-v2.webp':'../assets/home/vault-v2.webp'};
+  if(!Object.hasOwn(files,q.params.file))return r.sendStatus(404);
+  const file=files[q.params.file];
+  r.type('webp').set('Cache-Control','public,max-age=31536000,immutable').sendFile(fileURLToPath(new URL(file,import.meta.url)));
  });
  app.get('/savings.js',(_q,r)=>r.type('application/javascript').set('Cache-Control','no-cache').send(savingsScript));
  app.get('/api/savings',noStore,user,async(_q,r)=>rpc(r,r.locals.session.twitchUserId,'state'));
