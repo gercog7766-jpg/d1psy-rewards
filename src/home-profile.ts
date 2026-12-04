@@ -16,7 +16,7 @@ const homeArt=(name:string)=>registerDecorativeArtwork(readFileSync(new URL('../
 const css=`<style id="dsHomeProfileStyle">
 body[data-ds-home-profile] .ds-new-header *,body[data-ds-home-profile] .ds-new-home *,body[data-ds-home-profile] .ds-new-profile *,body[data-ds-home-profile] .ds-inventory-panel *{box-sizing:border-box}
 body[data-ds-home-profile]{background:radial-gradient(ellipse at 50% 30%,#3f125d38,transparent 65%),#0d0918!important}
-body[data-ds-home-profile]>.dropso-site-header,body[data-ds-home-profile] .desktop-account-sidebar,body[data-ds-home-profile] .account-art-rails,body[data-ds-home-profile] #dropso-mobile-bar{display:none!important}
+body[data-ds-home-profile]>.dropso-site-header,body[data-ds-home-profile] .desktop-account-sidebar,body[data-ds-home-profile] .account-art-rails{display:none!important}
 body[data-ds-home-profile] .desktop-account-layout{display:block!important;width:min(100%,1720px)!important;max-width:1720px!important;padding:0!important;margin:0 auto!important}
 body[data-ds-home-profile] main{box-sizing:border-box!important;width:min(100%,1720px)!important;max-width:1720px!important;min-height:0!important;margin:0 auto!important;padding:18px 24px 36px!important;border:0!important;background:transparent!important;box-shadow:none!important}
 body[data-ds-home-profile] main>.top{display:none!important}

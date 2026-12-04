@@ -1,51 +1,58 @@
-import express from 'express';
+import {destinationGroups} from './site-navigation.js';
 
 const entries = [
-  { href: '/games', label: 'Игры', drawing: 'M7 7h10a4 4 0 0 1 3.8 3l1.2 5a2.7 2.7 0 0 1-4.5 2.7L15 15H9l-2.5 2.7A2.7 2.7 0 0 1 2 15l1.2-5A4 4 0 0 1 7 7Zm0 3v4m-2-2h4m6-1h.01m3 2h.01' },
-  { href: '/predict', label: 'Предикты', drawing: 'M4 18v-3m4 3v-7m4 7V6m4 12v-8m4 8v-3' },
-  { href: '/upgrader', label: 'Апгрейд', drawing: 'm4 12 8-8 8 8M4 20l8-8 8 8' },
-  { href: '/users', label: 'Пользователи', drawing: 'M16 20v-2a4 4 0 0 0-4-4h-2a4 4 0 0 0-4 4v2m16 0v-2a4 4 0 0 0-3-4m-17 6v-2a4 4 0 0 1 3-4m10-6a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm3-3a3 3 0 0 1 0 6' },
-  { href: '/community', label: 'Сообщения', drawing: 'M20 4H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3v4l5-4h8a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2ZM7 11h.01m5 0h.01m5 0h.01' },
+  ['/account','Главная','m3 10 9-7 9 7v11h-7v-7h-4v7H3z'],
+  ['/games','Игры','M7 7h10a4 4 0 0 1 4 4l1 5a2 2 0 0 1-4 2l-3-3H9l-3 3a2 2 0 0 1-4-2l1-5a4 4 0 0 1 4-4Zm0 3v4m-2-2h4m6-1h.01m3 2h.01'],
+  ['/upgrader','Апгрейдер','m4 12 8-8 8 8M4 20l8-8 8 8'],
+  ['/shop','Магазин','M4 8h16l1 13H3L4 8zm4 0V6a4 4 0 0 1 8 0v2'],
+] as const;
+const groups = [
+  {label:'Dropso',links:[['/membership','Dropso Premium'],['/bank','Dropso Bank'],['/bonuses','Бонусы'],['/community','Сообщения'],['/account?view=profile','Профиль и инвентарь']]},
+  {label:'События',links:[['/most-wanted','MOST WANTED'],['/bosses/partners','Рейды стримеров'],['/battle-pass/season-2','NIGHT SHIFT II'],...destinationGroups[3].links]},
+  ...destinationGroups.slice(0,3),
 ];
-
+const seen = new Set<string>([...entries.map(e=>e[0]),'/account#inventory']);
+const menuGroups = groups.map(group=>({label:group.label,links:group.links.filter(([href])=>{if(seen.has(href))return false;seen.add(href);return true})}));
+const icon=(drawing:string)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${drawing}"/></svg>`;
 const styles = `<style id="dropso-mobile-bar-style">
-#dropso-mobile-bar{display:none}
-@media(max-width:650px){
- body[data-dropso-mobile-bar]::after{content:"";display:block;height:calc(85px + env(safe-area-inset-bottom,0px));flex-shrink:0}
- #dropso-mobile-bar{position:fixed;inset:auto 0 0;z-index:1000;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;align-items:end;box-sizing:border-box;padding:5px max(3px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(3px,env(safe-area-inset-left));border:1px solid #513170;border-radius:20px 20px 0 0;background:#160d22f5;box-shadow:0 -8px 28px #0b0618b0;backdrop-filter:blur(14px)}
- #dropso-mobile-bar a{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:49px;margin:0;padding:4px 0;color:#d5b1ef;text-decoration:none;text-transform:none;font:650 clamp(9px,2.55vw,13px)/1.2 system-ui;letter-spacing:0;white-space:nowrap;border-radius:12px}
- #dropso-mobile-bar svg{width:23px;height:23px;flex:none}
- #dropso-mobile-bar a[aria-current]{color:#fff;background:#382056}
- #dropso-mobile-bar .upgrade-tab{min-height:61px;margin-top:-13px;color:#fff;border:1px solid #b266ee;border-radius:17px;background:linear-gradient(155deg,#7533b9,#28153e);box-shadow:0 0 14px #9a46df70}
- #dropso-mobile-bar .upgrade-tab svg{width:27px;height:27px}
- #dropso-mobile-bar a:focus-visible{outline:2px solid #f0ceff;outline-offset:-2px}
- @media(max-width:340px){#dropso-mobile-bar a{font-size:9px}}
+#dropso-mobile-bar,#dropsoMobileMenu{display:none}
+@media(max-width:760px){
+ body[data-dropso-mobile-bar]::after{content:"";display:block;height:calc(76px + env(safe-area-inset-bottom,0px));flex-shrink:0}
+ body[data-dropso-mobile-bar]>.ds-new-header>nav,body[data-dropso-mobile-bar] .dropso-site-shortcuts,body[data-dropso-mobile-bar] #dropsoSiteSidebar,body[data-dropso-mobile-bar] #dropsoSiteMenuToggle,body[data-dropso-mobile-bar] #mobileMenuToggle,body[data-dropso-mobile-bar] #accountLogoMenuToggle{display:none!important}
+ body[data-dropso-mobile-bar]:has(#dropsoMobileMenu[open]){overflow:hidden!important}
+ body[data-dropso-mobile-bar] .dropso-shop-header-nav a[href="/upgrader"],body[data-dropso-mobile-bar] .dropso-shop-header-nav a[href="/account"]{display:none!important}
+ body[data-dropso-mobile-bar]>.ds-new-header{flex-wrap:nowrap!important;gap:6px!important;padding:10px 12px!important}
+ body[data-dropso-mobile-bar] .ds-brand{font-size:clamp(16px,5vw,22px)!important;gap:5px!important}
+ body[data-dropso-mobile-bar] .ds-header-right{flex-wrap:nowrap!important;gap:5px!important}
+ body[data-dropso-mobile-bar] .ds-header-right>a{padding:5px 7px!important;min-height:36px!important;white-space:nowrap}
+ body[data-dropso-mobile-bar] .ds-header-right .ds-header-avatar{width:36px!important;height:36px!important;padding:0!important;flex:none}
+ #dropso-mobile-bar{position:fixed;inset:auto 0 0;z-index:1000;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;box-sizing:border-box;padding:6px max(4px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));border-top:1px solid #68458b;border-radius:18px 18px 0 0;background:#160f22f7;box-shadow:0 -4px 20px #08051080}
+ #dropso-mobile-bar :is(a,button){box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:52px;margin:0;padding:4px 0;color:#d4c2e6;text-decoration:none;text-transform:none;font:650 clamp(10px,2.7vw,13px)/1.2 system-ui;letter-spacing:0;white-space:nowrap;border:0;border-radius:11px;background:transparent;cursor:pointer}
+ #dropso-mobile-bar svg{width:24px;height:24px;flex:none}
+ #dropso-mobile-bar :is([aria-current],[aria-expanded=true]){color:#fff;background:#442369;box-shadow:inset 0 0 0 1px #a663e5}
+ #dropso-mobile-bar :focus-visible,#dropsoMobileMenu :focus-visible{outline:2px solid #e6bbff;outline-offset:-2px}
+ #dropsoMobileMenu[open]{display:block;position:fixed;inset:auto 0 0;margin:0;box-sizing:border-box;width:100%;max-width:none;max-height:85dvh;overflow:auto;overscroll-behavior:contain;border:1px solid #8050a8;border-radius:22px 22px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom));background:#191124;color:#f7efff;font:14px/1.35 system-ui;box-shadow:0 -12px 40px #03010599}
+ #dropsoMobileMenu::backdrop{background:#080511ad}
+ #dropsoMobileMenu .ds-mobile-menu-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+ #dropsoMobileMenu h2{font-size:20px;margin:0;color:#fff}
+ #dropsoMobileMenu button{border:1px solid #775098;border-radius:11px;background:#302041;color:white;min-width:44px;min-height:44px;font-size:20px;cursor:pointer}
+ #dropsoMobileMenu section{margin:0 0 14px;padding:0;border:0;background:none;box-shadow:none}
+ #dropsoMobileMenu h3{margin:0 0 7px;color:#d6a5ff;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+ #dropsoMobileMenu .ds-mobile-menu-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #dropsoMobileMenu a{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:46px;box-sizing:border-box;padding:9px 10px;border:1px solid #553770;border-radius:11px;background:#251936;color:#f6edff;font:650 13px/1.35 system-ui;text-decoration:none;overflow-wrap:anywhere}
+ #dropsoMobileMenu a[aria-current]{background:#442369;border-color:#a663e5}
+ #dropsoMobileMenu a span:last-child{color:#b889e7;flex:none}
 }
 </style>`;
 
-export function withMobileBottomBar(html: string, path: string) {
-  const supported = path === '/account' || path === '/shop' || path === '/black-box' || path === '/bosses' || path === '/level'
-    || path === '/savings' || path === '/notifications'
-    || entries.some(entry => path === entry.href || path.startsWith(entry.href + '/'));
-  if (!supported || html.includes('id="dropso-mobile-bar"') || !/<body\b[^>]*>/i.test(html)
-    || !/<\/body>/i.test(html) || !/<\/head>/i.test(html)) return html;
-
-  const links = entries.map(({href,label,drawing}) => {
-    const current = path === href ? ' aria-current="page"' : path.startsWith(href + '/') ? ' aria-current="location"' : '';
-    const feature = href === '/upgrader' ? ' class="upgrade-tab"' : '';
-    return `<a href="${href}"${current}${feature}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${drawing}"/></svg><span>${label}</span></a>`;
-  }).join('');
-  const bar = `<nav id="dropso-mobile-bar" aria-label="Быстрые переходы">${links}</nav>`;
-  return html.replace(/<\/head>/i, styles + '</head>')
-    .replace(/<body\b/i, '<body data-dropso-mobile-bar')
-    .replace(/<\/body>/i, bar + '</body>');
-}
-
-export function installMobileBottomBar() {
-  const response = express.response;
-  const send = response.send;
-  response.send = function(body) {
-    if (typeof body === 'string') body = withMobileBottomBar(body, this.req?.path ?? '');
-    return send.call(this, body);
-  };
+export function withMobileBottomBar(html:string,path:string){
+ path=path.replace(/\/+$/,'')||'/';
+ const supported=entries.some(([href])=>path===href||path.startsWith(href+'/'))||menuGroups.some(g=>g.links.some(([href])=>path===href||path.startsWith(href+'/')))||path==='/messages';
+ if(!supported||html.includes('id="dropso-mobile-bar"')||!/^\s*(?:<!doctype html|<html\b)/i.test(html)||!/<body\b[^>]*>/i.test(html)||!/<\/body>/i.test(html))return html;
+ const active=entries.find(([href])=>path===href||path.startsWith(href+'/'))?.[0];
+ const links=entries.map(([href,label,drawing])=>`<a href="${href}"${href===active?' aria-current="page"':''}>${icon(drawing)}<span>${label}</span></a>`).join('');
+ const menu=menuGroups.filter(g=>g.links.length).map(g=>`<section><h3>${g.label}</h3><div class="ds-mobile-menu-links">${g.links.map(([href,label])=>`<a href="${href}"${href===path?' aria-current="page"':''}><span>${label}</span><span aria-hidden="true">›</span></a>`).join('')}</div></section>`).join('');
+ const bar=`<nav id="dropso-mobile-bar" aria-label="Мобильная навигация">${links}<button id="dropsoMobileMenuToggle" type="button" aria-controls="dropsoMobileMenu" aria-haspopup="dialog" aria-expanded="false"${!active?' aria-current="location"':''}>${icon('M4 6h16M4 12h16M4 18h16')}<span>Меню</span></button></nav><dialog id="dropsoMobileMenu" aria-labelledby="dropsoMobileMenuTitle"><div class="ds-mobile-menu-head"><h2 id="dropsoMobileMenuTitle">Меню Dropso</h2><button type="button" id="dropsoMobileMenuClose" aria-label="Закрыть меню">×</button></div>${menu}</dialog><script id="dropsoMobileMenuScript">(()=>{const d=document.getElementById('dropsoMobileMenu'),b=document.getElementById('dropsoMobileMenuToggle');const media=matchMedia('(max-width:760px)');b.onclick=()=>{if(!d.open){d.showModal();b.setAttribute('aria-expanded','true')}};document.getElementById('dropsoMobileMenuClose').onclick=()=>d.close();d.addEventListener('close',()=>{b.setAttribute('aria-expanded','false');if(media.matches)b.focus()});d.addEventListener('click',e=>{if(e.target===d&&e.clientY<d.getBoundingClientRect().top)d.close()});media.addEventListener('change',()=>{if(!media.matches&&d.open)d.close()})})();</script>`;
+ const styled=/<\/head>/i.test(html)?html.replace(/<\/head>/i,styles+'</head>'):html.replace(/<body\b/i,styles+'<body');
+ return styled.replace(/<body\b/i,'<body data-dropso-mobile-bar').replace(/<\/body>/i,()=>bar+'</body>');
 }
