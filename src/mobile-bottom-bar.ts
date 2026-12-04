@@ -7,12 +7,12 @@ const entries = [
   ['/shop','Магазин','M4 8h16l1 13H3L4 8zm4 0V6a4 4 0 0 1 8 0v2'],
 ] as const;
 const groups = [
-  {label:'Dropso',links:[['/membership','Dropso Premium'],['/bank','Dropso Bank'],['/bonuses','Бонусы'],['/community','Сообщения'],['/account?view=profile','Профиль и инвентарь']]},
-  {label:'События',links:[['/most-wanted','MOST WANTED'],['/bosses/partners','Рейды стримеров'],['/battle-pass/season-2','NIGHT SHIFT II'],...destinationGroups[3].links]},
-  ...destinationGroups.slice(0,3),
+  {label:'Dropso',links:[['/membership','Dropso Premium'],['/bank','Dropso Bank'],['/bonuses','Бонусы'],['/community','Сообщения']]},
+  {label:'Игровые режимы',links:[['/games/battles','Сражения'],['/games/three-doors','Три двери'],['/games/pick','Pick'],['/predict','Предикт']]},
+  {label:'Дополнительно',links:[['/suggestions','Предложения'],['/account#application','Приложение']]},
 ];
-const seen = new Set<string>([...entries.map(e=>e[0]),'/account#inventory']);
-const menuGroups = groups.map(group=>({label:group.label,links:group.links.filter(([href])=>{if(seen.has(href))return false;seen.add(href);return true})}));
+// Coverage of the bottom bar is independent of the compact menu's contents.
+const supportedRoutes=[...entries.map(e=>e[0]),...destinationGroups.flatMap(g=>g.links.map(([href])=>href)),...groups.flatMap(g=>g.links.map(([href])=>href)),'/most-wanted','/bosses/partners','/battle-pass/season-2','/messages'];
 const icon=(drawing:string)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${drawing}"/></svg>`;
 const styles = `<style id="dropso-mobile-bar-style">
 #dropso-mobile-bar,#dropsoMobileMenu{display:none}
@@ -47,11 +47,11 @@ const styles = `<style id="dropso-mobile-bar-style">
 
 export function withMobileBottomBar(html:string,path:string){
  path=path.replace(/\/+$/,'')||'/';
- const supported=entries.some(([href])=>path===href||path.startsWith(href+'/'))||menuGroups.some(g=>g.links.some(([href])=>path===href||path.startsWith(href+'/')))||path==='/messages';
+ const supported=supportedRoutes.some(href=>path===href||path.startsWith(href+'/'));
  if(!supported||html.includes('id="dropso-mobile-bar"')||!/^\s*(?:<!doctype html|<html\b)/i.test(html)||!/<body\b[^>]*>/i.test(html)||!/<\/body>/i.test(html))return html;
  const active=entries.find(([href])=>path===href||path.startsWith(href+'/'))?.[0];
  const links=entries.map(([href,label,drawing])=>`<a href="${href}"${href===active?' aria-current="page"':''}>${icon(drawing)}<span>${label}</span></a>`).join('');
- const menu=menuGroups.filter(g=>g.links.length).map(g=>`<section><h3>${g.label}</h3><div class="ds-mobile-menu-links">${g.links.map(([href,label])=>`<a href="${href}"${href===path?' aria-current="page"':''}><span>${label}</span><span aria-hidden="true">›</span></a>`).join('')}</div></section>`).join('');
+ const menu=groups.map(g=>`<section><h3>${g.label}</h3><div class="ds-mobile-menu-links">${g.links.map(([href,label])=>`<a href="${href}"${href===path?' aria-current="page"':''}><span>${label}</span><span aria-hidden="true">›</span></a>`).join('')}</div></section>`).join('');
  const bar=`<nav id="dropso-mobile-bar" aria-label="Мобильная навигация">${links}<button id="dropsoMobileMenuToggle" type="button" aria-controls="dropsoMobileMenu" aria-haspopup="dialog" aria-expanded="false"${!active?' aria-current="location"':''}>${icon('M4 6h16M4 12h16M4 18h16')}<span>Меню</span></button></nav><dialog id="dropsoMobileMenu" aria-labelledby="dropsoMobileMenuTitle"><div class="ds-mobile-menu-head"><h2 id="dropsoMobileMenuTitle">Меню Dropso</h2><button type="button" id="dropsoMobileMenuClose" aria-label="Закрыть меню">×</button></div>${menu}</dialog><script id="dropsoMobileMenuScript">(()=>{const d=document.getElementById('dropsoMobileMenu'),b=document.getElementById('dropsoMobileMenuToggle');const media=typeof matchMedia==='function'?matchMedia('(max-width:760px)'):null;b.onclick=()=>{if(!d.open){d.showModal();b.setAttribute('aria-expanded','true')}};document.getElementById('dropsoMobileMenuClose').onclick=()=>d.close();d.addEventListener('close',()=>{b.setAttribute('aria-expanded','false');if(!media||media.matches)b.focus()});d.addEventListener('click',e=>{if(e.target===d&&e.clientY<d.getBoundingClientRect().top)d.close()});media?.addEventListener?.('change',()=>{if(!media.matches&&d.open)d.close()})})();</script>`;
  const styled=/<\/head>/i.test(html)?html.replace(/<\/head>/i,styles+'</head>'):html.replace(/<body\b/i,styles+'<body');
  return styled.replace(/<body\b/i,'<body data-dropso-mobile-bar').replace(/<\/body>/i,()=>bar+'</body>');

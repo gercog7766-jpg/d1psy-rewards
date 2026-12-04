@@ -2,14 +2,13 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {withMobileBottomBar} from '../src/mobile-bottom-bar.ts';
-import {destinationGroups} from '../src/site-navigation.ts';
 
 const page='<!doctype html><html><head></head><body><header class="ds-new-header"><nav></nav></header><main><button id="existing">OK</button></main></body></html>';
 test('mobile menu script initializes without matchMedia in nonvisual DOM',()=>{
  const dom=new JSDOM(withMobileBottomBar(page,'/shop'),{runScripts:'outside-only'});
  try{const w=dom.window;assert.doesNotThrow(()=>w.eval(w.document.getElementById('dropsoMobileMenuScript').textContent));}finally{dom.window.close()}
 });
-test('one mobile bar covers player pages, keeps all destinations and excludes administrative and overlay pages',()=>{
+test('one mobile bar covers player pages without duplicating home cards, profile or primary navigation',()=>{
  for(const path of ['/account','/games','/games/night-run','/upgrader','/shop','/membership','/bank','/most-wanted','/challenges','/savings','/bosses/partners','/battle-pass/season-2','/profile/customize','/notifications','/community']){
   const html=withMobileBottomBar(page,path);assert.equal(withMobileBottomBar(html,path),html);
   const dom=new JSDOM(html);try{const d=dom.window.document;
@@ -17,8 +16,9 @@ test('one mobile bar covers player pages, keeps all destinations and excludes ad
    assert.deepEqual([...d.querySelectorAll('#dropso-mobile-bar a')].map(a=>a.textContent),['Главная','Игры','Апгрейдер','Магазин']);
    assert.equal(d.querySelector('#dropsoMobileMenuToggle').textContent,'Меню');
    const hrefs=[...d.querySelectorAll('#dropso-mobile-bar a,#dropsoMobileMenu a')].map(a=>a.getAttribute('href'));
-   assert.equal(new Set(hrefs).size,hrefs.length);for(const [href] of destinationGroups.flatMap(g=>g.links))if(href!=='/account#inventory')assert(hrefs.includes(href),href);
-   for(const href of ['/membership','/bank','/most-wanted','/account?view=profile','/bosses/partners','/battle-pass/season-2'])assert(hrefs.includes(href),href);
+   assert.equal(new Set(hrefs).size,hrefs.length);
+   assert.deepEqual([...d.querySelectorAll('#dropsoMobileMenu a')].map(a=>a.getAttribute('href')),['/membership','/bank','/bonuses','/community','/games/battles','/games/three-doors','/games/pick','/predict','/suggestions','/account#application']);
+   for(const href of ['/most-wanted','/account?view=profile','/bosses/partners','/battle-pass/season-2','/advent','/savings','/statistics','/referrals','/notifications','/streamers','/users','/level','/vault','/season','/predict/major-pickem'])assert(!hrefs.includes(href),href);
    assert.equal(d.getElementById('existing').textContent,'OK');assert.equal(d.querySelectorAll('#dropso-mobile-bar [aria-current]').length,1);
    assert.match(d.getElementById('dropso-mobile-bar-style').textContent,/safe-area-inset-bottom/);
   }finally{dom.window.close()}
