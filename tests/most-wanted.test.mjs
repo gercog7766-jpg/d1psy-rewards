@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {wantedDraft,wantedComplete,wantedRecipients,wantedTasks,installMostWanted,wantedPeriod} from '../src/most-wanted.ts';
 import express from 'express';
+import {PGlite} from '@electric-sql/pglite';
+import {readFile} from 'node:fs/promises';
+import {JSDOM} from 'jsdom';
 import {scopedLiveMetrics,readWantedProgress} from '../src/most-wanted-progress.ts';
 import {wantedPlayerHtml,wantedPlayerJs} from '../src/most-wanted-player-ui.ts';
 
@@ -44,9 +47,35 @@ test('player preview has an isolated demo, guaranteed reward, and completed stat
  assert.doesNotThrow(()=>new Function(wantedPlayerJs));
  assert.match(wantedPlayerHtml,/mwDemo/);assert.match(wantedPlayerHtml,/награды не начисляются/);assert.match(wantedPlayerJs,/КОНТРАКТ ВЫПОЛНЕН/);assert.match(wantedPlayerJs,/Только у этого стримера/);
 });
-test('all preview resources are restricted to the configured owner',async()=>{
- const app=express();installMostWanted(app,{},(q,r,n)=>{const actor=q.get('x-test-actor');if(!actor)return r.sendStatus(401);r.locals.session={twitchUserId:actor};n()},'511100980','http://localhost');
- const server=app.listen(0,'127.0.0.1');try{await new Promise(r=>server.once('listening',r));const url='http://127.0.0.1:'+server.address().port;for(const path of ['/most-wanted','/most-wanted/art.webp','/admin/most-wanted-preview.js','/api/admin/most-wanted/preview?week=2026-12-07']){assert.equal((await fetch(url+path)).status,401);assert.equal((await fetch(url+path,{headers:{'x-test-actor':'2'}})).status,403)}const owner=await fetch(url+'/most-wanted',{headers:{'x-test-actor':'511100980'}});assert.equal(owner.status,200);assert.match(await owner.text(),/MOST <em>WANTED/)}finally{await new Promise(r=>server.close(r))}
+test('public player view requires login, while draft preview resources remain owner-only',async()=>{
+ const app=express(),auth=(q,r,n)=>{const actor=q.get('x-test-actor');if(!actor)return r.sendStatus(401);r.locals.session={twitchUserId:actor};n()};installMostWanted(app,{},auth,'511100980','http://localhost',auth);
+ const server=app.listen(0,'127.0.0.1');try{await new Promise(r=>server.once('listening',r));const url='http://127.0.0.1:'+server.address().port;for(const path of ['/admin/most-wanted/preview','/admin/most-wanted-preview.js','/api/admin/most-wanted/preview?week=2026-12-07']){assert.equal((await fetch(url+path)).status,401);assert.equal((await fetch(url+path,{headers:{'x-test-actor':'2'}})).status,403)}assert.equal((await fetch(url+'/most-wanted')).status,401);const viewer=await fetch(url+'/most-wanted',{headers:{'x-test-actor':'2'}});assert.equal(viewer.status,200);const h=await viewer.text();assert.match(h,/MOST <em>WANTED/);assert.doesNotMatch(h,/Закрытый тест|mwDemo|награды не начисляются/);assert.equal((await fetch(url+'/most-wanted/art.webp')).status,200)}finally{await new Promise(r=>server.close(r))}
+});
+test('public view renders a paid receipt with no test controls or preview request',async()=>{
+ const html=wantedPlayerHtml.replace('<body>','<body data-mw-live="true">').replace(/<div class="mw-tools">[\s\S]*?<\/div>/,'');const dom=new JSDOM(html,{runScripts:'outside-only',url:'https://dropso.test/most-wanted'});const requests=[];
+ try{dom.window.fetch=async(path)=>{requests.push(path);return {ok:true,json:async()=>({start:'2026-12-04',endDate:'2026-12-05',end:'2026-12-05T21:00:00Z',contracts:[{name:'d1psy',login:'d1psy_off',tasks:[{id:'chat',label:'Сообщения',target:10,progress:10}],prize:{name:'Skin',coins:50},paid:true,complete:true,eligible:true}]})}};dom.window.eval(wantedPlayerJs);await new Promise(r=>setTimeout(r,20));assert.deepEqual(requests,['/api/most-wanted']);assert.match(dom.window.document.getElementById('mwCards').textContent,/Награда получена и добавлена в инвентарь/);assert.equal(dom.window.document.querySelector('.mw-card.complete')!==null,true)}finally{dom.window.close()}
+});
+test('migration publishes the active saved draft and pays all eligible viewers once, even offline',async()=>{
+ const db=new PGlite();try{await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create table rewards_users(id uuid primary key default gen_random_uuid(),twitch_user_id text,banned boolean default false,participation_restricted boolean default false);
+ create table rewards_prizes(id uuid primary key default gen_random_uuid(),name text,image_url text,status text,unlimited boolean,draw_weight int,sell_price_coins int);
+ create table rewards_wins(id uuid primary key default gen_random_uuid(),user_id uuid,prize_id uuid,won_at timestamptz,delivery_status text,choice_status text,source_type text,round_id uuid);
+ create table rewards_rounds(id uuid,streamer_id uuid);create table rewards_streamers(id uuid default gen_random_uuid(),is_primary boolean,twitch_broadcaster_id text);
+ create table rewards_streamer_live_profiles(broadcaster_id text,status text);create table rewards_s2_test_profiles(actor text,sample int,revision int,state jsonb,updated_at timestamptz default now());
+ create table rewards_live_economy_daily(user_id uuid,day date,broadcaster text,seconds bigint,messages bigint);
+ create table rewards_s2_stream_visits(user_id uuid,day date,broadcaster text,stream_id text);create table rewards_s2_stream_tracking(id boolean,started_at timestamptz);
+ create table rewards_boss_hits(user_id uuid,created_at timestamptz,source text,confirmed bool,rejected bool);create table rewards_partner_boss_runs(id uuid,broadcaster_id text);create table rewards_partner_boss_hits(run_id uuid,user_id uuid,created_at timestamptz,source text,confirmed bool,rejected bool);
+ create table rewards_streamer_live_awards(user_id uuid,broadcaster_id text,round_id uuid,created_at timestamptz);create table rewards_bonus_claims(user_id uuid,claimed_at timestamptz);create table rewards_xp_history(user_id uuid,created_at timestamptz,amount bigint,source_type text);create table rewards_wordly_games(user_id uuid,game_day date,answer text,guesses text[]);create table rewards_ms_games(user_id uuid,finished_at timestamptz,status text,difficulty text);create table rewards_defuse_games(user_id uuid,finished_at timestamptz,status text,difficulty text);
+ insert into rewards_streamers(is_primary,twitch_broadcaster_id) values(true,'511100980');insert into rewards_users(twitch_user_id) values('511100980'),('a'),('b'),('c'),('d');update rewards_users set banned=true where twitch_user_id='d';insert into rewards_prizes(name,sell_price_coins) values('Skin',50);
+ insert into rewards_s2_test_profiles(actor,sample,revision,state) select 'most-wanted:511100980:end:'||((now() at time zone 'Europe/Moscow')::date+1),1,0,jsonb_build_object('start',(now() at time zone 'Europe/Moscow')::date,'contracts',jsonb_build_array(jsonb_build_object('broadcaster','511100980','prizeId',id,'tasks',jsonb_build_array(jsonb_build_object('id','chat','target',10),jsonb_build_object('id','watch','target',5))))) from rewards_prizes;
+ insert into rewards_live_economy_daily select id,(now() at time zone 'Europe/Moscow')::date,'511100980',300,case when twitch_user_id='c' then 9 else 10 end from rewards_users;
+ insert into rewards_live_economy_daily select id,(now() at time zone 'Europe/Moscow')::date,'other',5000,1000 from rewards_users where twitch_user_id='c';grant select,insert,update on all tables in schema public to service_role;`);
+ await db.exec(await readFile(new URL('../supabase/migrations/20261204170000_most_wanted_live.sql',import.meta.url),'utf8'));
+ assert.equal((await db.query('select count(*)::int n from rewards_most_wanted_contracts')).rows[0].n,1);
+ await db.exec('set role service_role');assert.equal((await db.query('select rewards_most_wanted_settle() n')).rows[0].n,2);assert.equal((await db.query('select rewards_most_wanted_settle() n')).rows[0].n,0);
+ assert.deepEqual((await db.query('select u.twitch_user_id from rewards_most_wanted_receipts r join rewards_users u on u.id=r.user_id order by u.twitch_user_id')).rows.map(x=>x.twitch_user_id),['a','b']);assert.equal((await db.query('select count(*)::int n from rewards_wins')).rows[0].n,2);
+ await db.exec('reset role;set role authenticated');await assert.rejects(db.query('select rewards_most_wanted_settle()'),/permission denied/);
+ }finally{await db.close()}
 });
 test('saving an end date persists the original start and the default selection finds that active draft',async()=>{
  const today=new Date(Date.now()+3*3600000).toISOString().slice(0,10),endDate=new Date(Date.parse(today)+86400000).toISOString().slice(0,10),records=new Map();
