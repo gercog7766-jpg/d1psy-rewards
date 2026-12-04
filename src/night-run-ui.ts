@@ -125,5 +125,5 @@ function frame(now){
  }
  scheduleFrame();
 }
-setInterval(()=>{if(pending||inputs.length||stopWanted)flush();if(!document.hidden)controls()},1000);window.addEventListener('pagehide',()=>{dead=true;running=false;stopWanted=true;flush()});resize();load();
+setInterval(()=>{if(pending||inputs.length||stopWanted)flush();controls()},1000);window.addEventListener('pagehide',()=>{dead=true;running=false;stopWanted=true;flush()});resize();load();
 })();`;
