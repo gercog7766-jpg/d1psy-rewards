@@ -2,6 +2,9 @@ import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
 import {mostWantedHtml,mostWantedJs} from './most-wanted-ui.js';
+import {wantedPlayerHtml,wantedPlayerJs} from './most-wanted-player-ui.js';
+import {readWantedProgress} from './most-wanted-progress.js';
+import {fileURLToPath} from 'node:url';
 
 export const wantedTasks=[
  {id:'watch',label:'Просмотр стримов (минуты)',target:900},
@@ -29,8 +32,24 @@ export function installMostWanted(app:Express,db:SupabaseClient,admin:RequestHan
  const owner:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');if(String(r.locals.session?.twitchUserId)!==ownerId)return void r.sendStatus(403);n()};
  const read=(week:string)=>db.from(store).select('revision,state').eq('actor','most-wanted:'+ownerId+':'+week).eq('sample',1).maybeSingle();
  async function channels(){const [a,b]=await Promise.all([db.from('rewards_streamers').select('twitch_broadcaster_id,twitch_login').eq('is_primary',true),db.from('rewards_streamer_live_profiles').select('broadcaster_id,login').eq('status','approved').limit(1000)]);if(a.error||b.error)throw Error('channels_unavailable');return [...new Map([...(a.data||[]).map(x=>[x.twitch_broadcaster_id,{id:x.twitch_broadcaster_id,login:x.twitch_login}] as const),...(b.data||[]).map(x=>[x.broadcaster_id,{id:x.broadcaster_id,login:x.login}] as const)]).values()]}
- app.get('/admin/most-wanted',admin,owner,(_q,r)=>r.type('html').send(mostWantedHtml));
+ app.get('/admin/most-wanted',admin,owner,(_q,r)=>r.type('html').send(mostWantedHtml.replace('</h1>','</h1><p><a id="mwPlayerPreview" href="/most-wanted">Открыть пользовательский вид MOST WANTED</a></p>')));
  app.get('/admin/most-wanted.js',admin,owner,(_q,r)=>r.type('application/javascript').send(mostWantedJs));
+ app.get('/most-wanted',admin,owner,(_q,r)=>r.type('html').send(wantedPlayerHtml));
+ app.get('/admin/most-wanted-preview.js',admin,owner,(_q,r)=>r.type('application/javascript').send(wantedPlayerJs));
+ app.get('/most-wanted/art.webp',admin,owner,(_q,r)=>r.type('webp').sendFile(fileURLToPath(new URL('../assets/home/most-wanted-hero.webp',import.meta.url))));
+ app.get(path+'/preview',admin,owner,async(q,r)=>{
+  const week=String(q.query.week||'');if(!isMonday(week))return void r.sendStatus(400);
+  try{
+   const [record,streamers,account]=await Promise.all([read(week),channels(),db.from('rewards_users').select('id').eq('twitch_user_id',ownerId).maybeSingle()]);
+   if(record.error||account.error||!account.data)throw Error('unavailable');
+   const parsed=wantedDraft.safeParse({week,revision:record.data?.revision??-1,contracts:record.data?.state?.contracts||[]});if(!parsed.success)throw Error('invalid_draft');
+   const contracts=parsed.data.contracts,ids=contracts.map(c=>c.broadcaster),prizeIds=[...new Set(contracts.map(c=>c.prizeId))];
+   const [prizes,avatars,live]=contracts.length?await Promise.all([db.from('rewards_prizes').select('id,name,image_url,sell_price_coins').in('id',prizeIds),db.from('rewards_users').select('twitch_user_id,twitch_avatar_url,twitch_display_name').in('twitch_user_id',ids),db.from('rewards_live_economy_channels').select('broadcaster,live,observed_at').in('broadcaster',ids)]):[{data:[],error:null},{data:[],error:null},{data:[],error:null}];
+   if(prizes.error)throw Error('prizes_unavailable');
+   const rows=await Promise.all(contracts.map(async c=>{const s=streamers.find(s=>s.id===c.broadcaster),a=avatars.data?.find(a=>a.twitch_user_id===c.broadcaster),l=live.data?.find(l=>l.broadcaster===c.broadcaster),p=prizes.data?.find(p=>p.id===c.prizeId),metrics=await readWantedProgress(db,account.data!.id,week,c.broadcaster,ownerId,c.tasks.map(t=>t.id));return {broadcaster:c.broadcaster,login:s?.login||'',name:a?.twitch_display_name||s?.login||'Стример',avatar:a?.twitch_avatar_url||'',online:l&&Date.now()-Date.parse(l.observed_at)<360000?l.live:null,prize:p?{name:p.name,image:p.image_url,coins:p.sell_price_coins}:null,tasks:c.tasks.map(t=>({...t,label:wantedTasks.find(x=>x.id===t.id)?.label||t.id,progress:metrics[t.id]??null})),complete:wantedComplete(c.tasks,metrics)}}));
+   r.json({week,end:new Date(Date.parse(week+'T00:00:00+03:00')+7*86400000).toISOString(),contracts:rows,testOnly:true});
+  }catch{r.status(503).json({error:'unavailable'})}
+ });
  app.get(path,admin,owner,async(q,r)=>{const week=String(q.query.week||'');if(!isMonday(week))return void r.sendStatus(400);try{const [record,streamers]=await Promise.all([read(week),channels()]);if(record.error)throw Error('storage_unavailable');r.json({week,revision:record.data?.revision??-1,contracts:record.data?.state?.contracts||[],streamers,tasks:wantedTasks,testOnly:true})}catch{r.status(503).json({error:'unavailable'})}});
  app.post(path,admin,owner,async(q,r)=>{if(q.get('origin')!==origin||!q.is('application/json'))return void r.sendStatus(403);const p=wantedDraft.safeParse(q.body);if(!p.success)return void r.status(400).json({error:'invalid_draft'});const d=p.data;try{const [record,streamers]=await Promise.all([read(d.week),channels()]);if(record.error)throw Error('storage_unavailable');if((record.data?.revision??-1)!==d.revision)return void r.status(409).json({error:'revision_conflict'});if(d.contracts.some(c=>!streamers.some(s=>s.id===c.broadcaster)))return void r.status(400).json({error:'invalid_streamer'});const ids=[...new Set(d.contracts.map(c=>c.prizeId))];const prizes=ids.length?await db.from('rewards_prizes').select('id').in('id',ids).gt('sell_price_coins',0):{data:[],error:null};if(prizes.error)throw Error('prizes_unavailable');if(prizes.data?.length!==ids.length)return void r.status(400).json({error:'invalid_prize'});const actor='most-wanted:'+ownerId+':'+d.week,revision=d.revision+1,payload={state:{contracts:d.contracts},revision,updated_at:new Date().toISOString()};const saved=record.data?await db.from(store).update(payload).eq('actor',actor).eq('sample',1).eq('revision',d.revision).select('revision').maybeSingle():await db.from(store).insert({...payload,actor,sample:1}).select('revision').single();if(saved.error?.code==='23505'||!saved.error&&!saved.data)return void r.status(409).json({error:'revision_conflict'});if(saved.error)throw Error('storage_unavailable');r.json({revision,testOnly:true})}catch{r.status(503).json({error:'unavailable'})}});
 }
