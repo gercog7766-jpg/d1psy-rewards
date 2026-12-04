@@ -197,6 +197,21 @@ body[data-dropso-page=legal] main h2{margin-top:24px;line-height:1.3}
  body[data-dropso-page=admin] main .tabs>a,body[data-dropso-page=admin] main .tabs>button{min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){body[data-dropso-page] .dropso-site-sidebar a,body[data-dropso-page=shop] #grid .item,body[data-dropso-page=games] .game-card{transition:none!important;transform:none!important}}
+/* Consistent typography and surrounding controls on the older game pages.
+   Game surfaces, canvas, boards and game-specific status colors stay untouched. */
+body[data-dropso-page=general] main>h1{font-size:clamp(30px,4vw,48px);font-weight:850;line-height:1.12;letter-spacing:-.025em;color:#fff}
+body[data-dropso-page=general] main>:where(.panel,.card){min-width:0;border-color:#6b4987;border-radius:16px;background-color:#1b1427;color:#f5efff}
+body[data-dropso-page=general] main>:where(.panel,.card)>:where(p,.muted){font-size:16px;line-height:1.55;color:#e0d1ee}
+body[data-dropso-page=game] main{font-size:16px;line-height:1.55;color:#f5efff}
+body[data-dropso-page=game] main>nav>a[href="/account"]{display:none!important}
+body[data-dropso-page=game] main :where(h1,.hero h1){font-size:clamp(30px,4vw,48px);font-weight:850;line-height:1.12;letter-spacing:-.025em;color:#fff}
+body[data-dropso-page=game] main :where(.eyebrow,.kicker){font-size:13px;font-weight:750;letter-spacing:.1em;color:#d4a9ff}
+body[data-dropso-page=game] main :where(.intro,.lead,.description,.rules p,.leaderboard p){font-size:15px;line-height:1.55;color:#e0d1ee}
+body[data-dropso-page=game] main :where(.panel,.leaderboard,.game-info,.game-panel,.admin-card){border-color:#6b4987;border-radius:16px;background-color:#1b1427;box-shadow:none}
+body[data-dropso-page=game] main :where(button.primary,button.start,.primary-btn){min-height:44px;background:linear-gradient(115deg,#9235e9,#5e249c);border-color:#b65bff;color:#fff;font-size:16px;font-weight:750}
+body[data-dropso-page=game] main :where(button.back,a.back){min-height:42px;border-color:#74538e;border-radius:10px;color:#e9d8fa}
+body[data-dropso-page=game] main :where(button,.cell){touch-action:manipulation}
+@media(max-width:760px){body[data-dropso-page=game] main :where(.leaderboard p,.rules p,.lead,.intro,.description){font-size:15px}body[data-dropso-page=game] main :where(h1,.hero h1){font-size:clamp(30px,7vw,40px)}}
 </style>`;
 
 export function withDropsoPagePolish(html:string,path:string){
