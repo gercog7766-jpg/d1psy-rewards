@@ -2,6 +2,12 @@ export type DeletableTwitchReward={id:string;twitch_id:string|null;deleting_at?:
 type DeleteDeps={update:(id:string,patch:Record<string,unknown>)=>Promise<void>;disable:(id:string)=>Promise<unknown>;pending:(id:string)=>Promise<unknown[]>;settle:(id:string,event:unknown)=>Promise<void>;remove:(id:string)=>Promise<unknown>;now:()=>string};
 const missing=(error:unknown)=>error instanceof Error&&error.message==='twitch_http_404';
 
+/** A missing redemption is not necessarily a missing reward; confirm separately. */
+export async function confirmedMissingReward(error:unknown,lookup:()=>Promise<unknown>){
+ if(!missing(error))return false;
+ try{await lookup();return false}catch(e){if(missing(e))return true;throw e}
+}
+
 /** Disable first, settle every queued redemption, then delete remotely and archive locally. */
 export async function deleteTwitchReward(row:DeletableTwitchReward,deps:DeleteDeps){
  if(!Object.hasOwn(row,'deleted_at')||!Object.hasOwn(row,'deleting_at'))throw Error('migration_required');
