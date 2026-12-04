@@ -1,0 +1,36 @@
+import type {Express,RequestHandler} from 'express';
+import type {SupabaseClient} from '@supabase/supabase-js';
+import {z} from 'zod';
+import {mostWantedHtml,mostWantedJs} from './most-wanted-ui.js';
+
+export const wantedTasks=[
+ {id:'watch',label:'Просмотр стримов (минуты)',target:900},
+ {id:'chat',label:'Сообщения в чате',target:1300},
+ {id:'streams',label:'Разные трансляции',target:4},
+ {id:'boss',label:'Бесплатные удары LIVE BOSS',target:30},
+ {id:'drops',label:'Выигранные дропы на стриме',target:10},
+ {id:'bonus',label:'Ежедневные бонусы',target:5},
+ {id:'xp',label:'Полученный XP',target:500},
+ {id:'word',label:'Угаданные слова Wordly',target:5},
+ {id:'mine',label:'Победы в лёгком Сапёре',target:5},
+ {id:'defuse',label:'Победы в лёгком Defuse',target:5},
+] as const;
+const taskIds=new Set<string>(wantedTasks.map(t=>t.id));
+const task=z.object({id:z.string().refine(id=>taskIds.has(id)),target:z.number().int().min(1).max(10000000)}).strict();
+const contract=z.object({broadcaster:z.string().regex(/^\d{1,30}$/),prizeId:z.string().uuid(),tasks:z.array(task).min(1).max(wantedTasks.length)}).strict().refine(c=>new Set(c.tasks.map(t=>t.id)).size===c.tasks.length);
+export const wantedDraft=z.object({week:z.string().refine(isMonday),revision:z.number().int().min(-1),contracts:z.array(contract).max(2)}).strict().refine(d=>new Set(d.contracts.map(c=>c.broadcaster)).size===d.contracts.length);
+function isMonday(s:string){return /^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s&&new Date(s).getUTCDay()===1&&s>='2026-01-01'&&s<'2100-01-01'}
+export function wantedComplete(tasks:z.infer<typeof task>[],metrics:Record<string,number|null>){return tasks.length>0&&tasks.every(t=>typeof metrics[t.id]==='number'&&Number.isFinite(metrics[t.id])&&metrics[t.id]!>=t.target)}
+export function wantedRecipients(tasks:z.infer<typeof task>[],participants:Record<string,Record<string,number|null>>){return Object.entries(participants).filter(([,metrics])=>wantedComplete(tasks,metrics)).map(([id])=>id)}
+
+// Closed designer: its data is isolated from live awards and existing season tests.
+export function installMostWanted(app:Express,db:SupabaseClient,admin:RequestHandler,ownerId:string,origin:string){
+ const path='/api/admin/most-wanted',store='rewards_s2_test_profiles';
+ const owner:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');if(String(r.locals.session?.twitchUserId)!==ownerId)return void r.sendStatus(403);n()};
+ const read=(week:string)=>db.from(store).select('revision,state').eq('actor','most-wanted:'+ownerId+':'+week).eq('sample',1).maybeSingle();
+ async function channels(){const [a,b]=await Promise.all([db.from('rewards_streamers').select('twitch_broadcaster_id,twitch_login').eq('is_primary',true),db.from('rewards_streamer_live_profiles').select('broadcaster_id,login').eq('status','approved').limit(1000)]);if(a.error||b.error)throw Error('channels_unavailable');return [...new Map([...(a.data||[]).map(x=>[x.twitch_broadcaster_id,{id:x.twitch_broadcaster_id,login:x.twitch_login}] as const),...(b.data||[]).map(x=>[x.broadcaster_id,{id:x.broadcaster_id,login:x.login}] as const)]).values()]}
+ app.get('/admin/most-wanted',admin,owner,(_q,r)=>r.type('html').send(mostWantedHtml));
+ app.get('/admin/most-wanted.js',admin,owner,(_q,r)=>r.type('application/javascript').send(mostWantedJs));
+ app.get(path,admin,owner,async(q,r)=>{const week=String(q.query.week||'');if(!isMonday(week))return void r.sendStatus(400);try{const [record,streamers]=await Promise.all([read(week),channels()]);if(record.error)throw Error('storage_unavailable');r.json({week,revision:record.data?.revision??-1,contracts:record.data?.state?.contracts||[],streamers,tasks:wantedTasks,testOnly:true})}catch{r.status(503).json({error:'unavailable'})}});
+ app.post(path,admin,owner,async(q,r)=>{if(q.get('origin')!==origin||!q.is('application/json'))return void r.sendStatus(403);const p=wantedDraft.safeParse(q.body);if(!p.success)return void r.status(400).json({error:'invalid_draft'});const d=p.data;try{const [record,streamers]=await Promise.all([read(d.week),channels()]);if(record.error)throw Error('storage_unavailable');if((record.data?.revision??-1)!==d.revision)return void r.status(409).json({error:'revision_conflict'});if(d.contracts.some(c=>!streamers.some(s=>s.id===c.broadcaster)))return void r.status(400).json({error:'invalid_streamer'});const ids=[...new Set(d.contracts.map(c=>c.prizeId))];const prizes=ids.length?await db.from('rewards_prizes').select('id').in('id',ids).gt('sell_price_coins',0):{data:[],error:null};if(prizes.error)throw Error('prizes_unavailable');if(prizes.data?.length!==ids.length)return void r.status(400).json({error:'invalid_prize'});const actor='most-wanted:'+ownerId+':'+d.week,revision=d.revision+1,payload={state:{contracts:d.contracts},revision,updated_at:new Date().toISOString()};const saved=record.data?await db.from(store).update(payload).eq('actor',actor).eq('sample',1).eq('revision',d.revision).select('revision').maybeSingle():await db.from(store).insert({...payload,actor,sample:1}).select('revision').single();if(saved.error?.code==='23505'||!saved.error&&!saved.data)return void r.status(409).json({error:'revision_conflict'});if(saved.error)throw Error('storage_unavailable');r.json({revision,testOnly:true})}catch{r.status(503).json({error:'unavailable'})}});
+}
