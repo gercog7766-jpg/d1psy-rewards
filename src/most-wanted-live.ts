@@ -4,6 +4,8 @@ import {fileURLToPath} from 'node:url';
 import {wantedPlayerHtml,wantedPlayerJs} from './most-wanted-player-ui.js';
 import {wantedTasks,wantedComplete,wantedPeriod} from './most-wanted.js';
 
+export const isMostWantedSchemaMissing=(error:{code?:string}|null|undefined)=>error?.code==='PGRST205'||error?.code==='42P01';
+
 export function installMostWantedLive(app:Express,db:SupabaseClient,user:RequestHandler,admin:RequestHandler,owner:RequestHandler,ownerId:string,origin:string){
  const noStore:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');n()};
  app.get('/most-wanted',noStore,user,(_q,r)=>r.type('html').send(wantedPlayerHtml.replace('<body>','<body data-mw-live="true">').replace(/<div class="mw-tools">[\s\S]*?<\/div>/,'').replace('Закрытый тест · награды не начисляются.','Загружаем контракты…').replace('/admin/most-wanted-preview.js','/most-wanted.js').replace('Коллекционные значки появятся после утверждения дизайна.','Коллекционные значки появятся позже.')));
@@ -13,7 +15,9 @@ export function installMostWantedLive(app:Express,db:SupabaseClient,user:Request
   try{
    const today=new Date(Date.now()+3*3600000).toISOString().slice(0,10),actor=String(r.locals.session.twitchUserId);
    const [account,active]=await Promise.all([db.from('rewards_users').select('id,banned,participation_restricted').eq('twitch_user_id',actor).maybeSingle(),db.from('rewards_most_wanted_contracts').select('id,broadcaster,starts_on,ends_on,prize_id,tasks').lte('starts_on',today).gte('ends_on',today).order('id').limit(2)]);
-   if(account.error||active.error||!account.data)throw Error('unavailable');
+   if(account.error||!account.data)throw Error('unavailable');
+   if(isMostWantedSchemaMissing(active.error))return void r.json({contracts:[],end:null,start:null,endDate:null,pendingActivation:true});
+   if(active.error)throw Error('unavailable');
    const rows=active.data||[];if(!rows.length)return void r.json({contracts:[],end:null,start:null,endDate:null});
    const ids=rows.map(c=>c.broadcaster),prizeIds=rows.map(c=>c.prize_id),contractIds=rows.map(c=>c.id);
    const [prizes,avatars,live,channels,partners,receipts]=await Promise.all([db.from('rewards_prizes').select('id,name,image_url,sell_price_coins').in('id',prizeIds),db.from('rewards_users').select('twitch_user_id,twitch_login,twitch_avatar_url,twitch_display_name').in('twitch_user_id',ids),db.from('rewards_live_economy_channels').select('broadcaster,live,observed_at').in('broadcaster',ids),db.from('rewards_streamers').select('twitch_broadcaster_id,twitch_login').in('twitch_broadcaster_id',ids),db.from('rewards_streamer_live_profiles').select('broadcaster_id,login').in('broadcaster_id',ids),db.from('rewards_most_wanted_receipts').select('contract_id').eq('user_id',account.data.id).in('contract_id',contractIds)]);
