@@ -5,6 +5,10 @@ import {withMobileBottomBar} from '../src/mobile-bottom-bar.ts';
 import {destinationGroups} from '../src/site-navigation.ts';
 
 const page='<!doctype html><html><head></head><body><header class="ds-new-header"><nav></nav></header><main><button id="existing">OK</button></main></body></html>';
+test('mobile menu script initializes without matchMedia in nonvisual DOM',()=>{
+ const dom=new JSDOM(withMobileBottomBar(page,'/shop'),{runScripts:'outside-only'});
+ try{const w=dom.window;assert.doesNotThrow(()=>w.eval(w.document.getElementById('dropsoMobileMenuScript').textContent));}finally{dom.window.close()}
+});
 test('one mobile bar covers player pages, keeps all destinations and excludes administrative and overlay pages',()=>{
  for(const path of ['/account','/games','/games/night-run','/upgrader','/shop','/membership','/bank','/most-wanted','/challenges','/savings','/bosses/partners','/battle-pass/season-2','/profile/customize','/notifications','/community']){
   const html=withMobileBottomBar(page,path);assert.equal(withMobileBottomBar(html,path),html);
