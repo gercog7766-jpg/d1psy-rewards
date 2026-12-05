@@ -106,5 +106,7 @@ export const majorMatchResults: Record<number, Record<string, {winner:string; sc
     '3/betboom/navi': {winner:'navi',scores:{navi:2,betboom:0}},
     '3/legacy/nemiga': {winner:'legacy',scores:{nemiga:0,legacy:2}},
     '3/nip/vitality': {winner:'vitality',scores:{nip:0,vitality:2}},
+    '3/aurora/falcons': {winner:'aurora',scores:{aurora:2,falcons:1}},
+    '3/g2/spirit': {winner:'g2',scores:{g2:2,spirit:0}},
   },
 };

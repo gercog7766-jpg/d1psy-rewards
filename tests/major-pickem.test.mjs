@@ -423,12 +423,12 @@ test('Stage 2 seed order matches HLTV higher-seed simulator and completes every 
  for(const m of sim.rounds[3].filter(m=>m.winner)){assert(results[m.id]);assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);}
  });
 
-test('Stage 3 confirmed first three rounds and four round-four matches match Swiss pairs',async()=>{
+test('Stage 3 confirmed first four rounds match Swiss pairs and generate final round',async()=>{
  const {majorMatchResults}=await import('../src/major-pickem-results.ts');const {swissBracketScript}=await import('../src/major-pickem-swiss.ts');const build=new Function(swissBracketScript+'\nreturn buildSwiss')();
  const pairs=[['mouz','fut'],['vitality','g2'],['furia','nip'],['aurora','1win'],['spirit','astralis'],['betboom','nemiga'],['falcons','100t'],['legacy','navi']].map(([a,b])=>({a,b}));const results=majorMatchResults[3],seeds=[...pairs.map(p=>p.a),...pairs.map(p=>p.b)];const sim=build(pairs,seeds,Object.fromEntries(Object.entries(results).map(([id,r])=>[id,r.winner])));
- assert.equal(Object.keys(results).length,28);assert.deepEqual(sim.rounds.map(r=>r.filter(m=>m.winner).length),[8,8,8,4]);for(const m of sim.rounds.flat().filter(m=>m.winner))assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);
+ assert.equal(Object.keys(results).length,30);assert.deepEqual(sim.rounds.map(r=>r.filter(m=>m.winner).length),[8,8,8,6,0]);for(const m of sim.rounds.flat().filter(m=>m.winner))assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);
  assert.deepEqual(sim.rounds[1].map(m=>m.winner),['furia','spirit','1win','fut','mouz','vitality','nip','legacy']);
  assert.deepEqual(sim.rounds[2].map(m=>[m.score,m.a,m.b]),[['2:0','furia','1win'],['2:0','fut','spirit'],['1:1','g2','legacy'],['1:1','navi','vitality'],['1:1','mouz','nemiga'],['1:1','falcons','nip'],['0:2','aurora','100t'],['0:2','astralis','betboom']]);
- assert.deepEqual(sim.rounds[3].filter(m=>!m.winner).map(m=>m.id),['3/g2/spirit','3/aurora/falcons']);
- assert.deepEqual(sim.terminal,{furia:'3:0',fut:'3:0','100t':'0:3',astralis:'0:3',vitality:'3:1','1win':'3:1',betboom:'1:3',nemiga:'1:3'});
+ assert.deepEqual(sim.rounds[4].map(m=>m.id),['4/legacy/nip','4/aurora/navi','4/mouz/spirit']);
+ assert.deepEqual(sim.terminal,{furia:'3:0',fut:'3:0','100t':'0:3',astralis:'0:3',g2:'3:1',vitality:'3:1','1win':'3:1',betboom:'1:3',nemiga:'1:3',falcons:'1:3'});
 });
