@@ -3,6 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { JSDOM } from 'jsdom';
+import { threeDoorsPage, threeDoorsScript } from '../src/three-doors-ui.ts';
+
+test('neon three doors preserves choice, reveal and prize state',async()=>{
+ const dom=new JSDOM(threeDoorsPage([100,200]),{url:'https://test.local/games/three-doors',runScripts:'outside-only'}),w=dom.window,d=w.document;const wait=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10))}assert(fn(),'UI timed out')};let attempt=null;const prize={name:'Skin',price:130,sale:130,image:'https://example.test/skin.png'};const calls=[];
+ w.fetch=async(url,options)=>{calls.push(url);if(url.endsWith('/start'))attempt={id:'round',nextAt:new Date().toISOString(),prize};if(url.endsWith('/pick'))attempt={...attempt,firstDoor:1,emptyDoor:2};if(url.endsWith('/finish'))attempt={...attempt,finalDoor:3,prizeDoor:3,won:true};return {ok:true,json:async()=>({balance:1000,canPlay:true,serverNow:new Date().toISOString(),promoStakes:{},attempt})}};
+ try{w.eval(threeDoorsScript);await wait(()=>!d.getElementById('start').disabled);assert(d.body.hasAttribute('data-three-doors-player'));assert.equal(d.querySelectorAll('.doors .slot').length,3);assert.equal(d.querySelectorAll('.door-hinge').length,6);d.getElementById('start').click();await wait(()=>!d.querySelector('[data-door="1"]').disabled);d.querySelector('[data-door="1"]').click();await wait(()=>d.querySelectorAll('.slot.open').length===1);assert(d.querySelector('[data-door="2"]').disabled);d.querySelector('[data-door="3"]').click();await wait(()=>d.querySelector('.slot.prize'));assert.equal(d.querySelectorAll('.slot.open').length,3);assert.match(d.getElementById('instructions').textContent,/Победа/);assert(calls.includes('/api/me/three-doors/finish'))}finally{w.close()}
+});
 
 const pricingMigration = await readFile(new URL('../supabase/migrations/20261115100000_three_doors_prize_pricing.sql', import.meta.url), 'utf8');
 const migration = await readFile(new URL('../supabase/migrations/20261115092000_three_doors.sql', import.meta.url), 'utf8');
