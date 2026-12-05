@@ -11,6 +11,7 @@ export function installMostWantedLive(app:Express,db:SupabaseClient,user:Request
  app.get('/most-wanted',noStore,user,(_q,r)=>r.type('html').send(wantedPlayerHtml.replace('<body>','<body data-mw-live="true">').replace(/<div class="mw-tools">[\s\S]*?<\/div>/,'').replace('Закрытый тест · награды не начисляются.','Загружаем контракты…').replace('/admin/most-wanted-preview.js','/most-wanted.js').replace('Коллекционные значки появятся после утверждения дизайна.','Коллекционные значки появятся позже.')));
  app.get('/most-wanted.js',(_q,r)=>r.type('application/javascript').set('Cache-Control','no-cache').send(wantedPlayerJs));
  app.get('/most-wanted/art.webp',(_q,r)=>r.type('webp').set('Cache-Control','public,max-age=86400').sendFile(fileURLToPath(new URL('../assets/home/most-wanted-hero.webp',import.meta.url))));
+ app.get('/most-wanted/seal-v1.webp',(_q,r)=>r.type('webp').set('Cache-Control','public,max-age=31536000,immutable').sendFile(fileURLToPath(new URL('../assets/home/most-wanted-seal-v1.webp',import.meta.url))));
  app.get('/api/most-wanted',noStore,user,async(_q,r)=>{
   try{
    const today=new Date(Date.now()+3*3600000).toISOString().slice(0,10),actor=String(r.locals.session.twitchUserId);
