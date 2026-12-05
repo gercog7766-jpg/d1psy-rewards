@@ -4,7 +4,7 @@ import {cacheDecorativeArtwork,registerDecorativeArtwork} from './decorative-art
 import {readFileSync} from 'node:fs';
 import {profileStyleCss,profileStyleJs} from './profile-customization-ui.js';
 const cards=[["boss","/bosses","LIVE BOSS","Актуальный босс · Побеждай и забирай награды"],["advent","/advent","АДВЕНТ-КАЛЕНДАРЬ","31 день подарков до Нового года"],["vault","/vault","THE VAULT","Путь к эксклюзивным наградам"],["season","/season","NIGHT SHIFT","Текущий сезон · Задания и награды"],["clans","/clans","DROPSO SYNDICATE","Объединяйся · Участвуй · Побеждай"],["major","/predict/major-pickem","Major Pick’em","Турнир · Прогнозы"],["red","/games/red-button","КРАСНАЯ КНОПКА","Рискни и забери максимум"],["black","/black-box","Чёрный ящик","Неизвестная награда"],["savings","/savings","Накопления","Откладывай монеты на свою цель"],["users","/users","Пользователи","Рейтинг, активность и достижения"],["level","/level","DROPSO LEVEL","Повышай уровень и открывай привилегии"],["challenges","/challenges","Челленджи","Предлагай челленджи стримеру — получай награды за их выполнение"]];
-const top=[['/bank','Dropso Bank'],['/membership','♛ Dropso Premium'],['/upgrader','Апгрейдер'],['/shop','Магазин'],['/bonuses','Бонусы'],['/games','Игры'],['/community','Сообщения']];
+const top=[['/bank','Dropso Bank'],['/membership','♛ Dropso Premium'],['/upgrader','Апгрейдер'],['/shop','Магазин'],['/bonuses','Бонусы'],['/games','Игры'],['/community','Сообщения'],['/streamer','Стримерская']];
 const profileLinks=[['/profile/customize','Оформление'],['/membership','Подписка'],['/statistics','Статистика'],['/referrals','Рефералы'],['/streamers','Стримеры']];
 const featured=new Set([...cards.map(c=>c[1]),...top.map(c=>c[0]),...profileLinks.map(c=>c[0]),'/account','/account#inventory','/notifications','/bosses/partners']);
 const more=destinationGroups.map(g=>({label:g.label,links:g.links.filter(([href])=>!featured.has(href))})).filter(g=>g.links.length).map(g=>'<section><h3>'+g.label+'</h3>'+g.links.map(([href,label])=>'<a href="'+href+'"><span>'+label+'</span><span class="ds-menu-arrow" aria-hidden="true">↗</span></a>').join('')+'</section>').join('');
@@ -106,6 +106,7 @@ const script=String.raw`<script id="dsHomeProfileScript">(()=>{
 export function withHomeProfile(html:string,path:string){
  if(path!=='/account')return withSharedPlayerHeader(html,path);
  if(path!=='/account'||!html.includes('id="inventory"')||!html.includes('data-account-design="neon"')||html.includes('id="dsHomeProfileStyle"'))return html;
+ html=html.replace('<a class="dropso-streamer-entry" href="/streamer">Стримерская</a>','');
  const wantedBanner='<a id="dsMostWantedPreview" hidden href="/most-wanted" aria-label="MOST WANTED"><span>ЕЖЕНЕДЕЛЬНОЕ СОБЫТИЕ</span><strong>MOST <em>WANTED</em></strong><small>Выполняй контракты стримеров и получай гарантированные награды.</small></a>';
  const wantedCss='<style>#dsMostWantedPreview[hidden]{display:none!important}#dsMostWantedPreview:not([hidden]){display:flex;flex-direction:column;justify-content:center;gap:7px;min-height:180px;padding:24px;margin:12px 0;border:1px solid #b68b53;border-radius:16px;background:linear-gradient(90deg,#140c22,#140c22c0 45%,transparent),url(/most-wanted/art.webp) center right/cover;color:#fff;text-decoration:none;box-shadow:0 0 15px #8e3cff33}#dsMostWantedPreview span{font-size:12px;font-weight:800;letter-spacing:.08em;color:#d9b3ff}#dsMostWantedPreview strong{font-size:clamp(28px,5vw,56px);font-style:italic;line-height:1;font-weight:950}#dsMostWantedPreview em{color:#f5ce70}#dsMostWantedPreview small{font-size:14px;max-width:400px;color:#e3d6ec}</style>';
  return insertHeaderStyle(html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="home">'+header).replace(/<main\b[^>]*>/i,m=>m+home.replace('<div class="ds-home-grid">',wantedBanner+'<div class="ds-home-grid">')+profile),cachedHomeCss+wantedCss).replace('</body>',()=>script+'</body>');
@@ -115,6 +116,7 @@ function insertHeaderStyle(html:string,style:string){return /<\/head>/i.test(htm
 /** Use the home navigation on redesigned player pages without loading the home artwork. */
 function withSharedPlayerHeader(html:string,path:string){
  if(!html.includes('data-dropso-redesign=')||!html.includes('data-dropso-shell')||html.includes('id="dsSharedHeaderStyle"'))return html;
+ html=html.replace('<a class="dropso-streamer-entry" href="/streamer">Стримерская</a>','');
  const shared=header.replace('aria-label="Мой профиль"','aria-label="Мой профиль — инвентарь" title="Мой профиль — инвентарь"')
   .replace('href="'+path+'"','href="'+path+'" aria-current="page"');
  const headerCss=css.slice(css.indexOf('.ds-brand{'),css.indexOf('.ds-home-grid{'));

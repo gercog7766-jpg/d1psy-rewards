@@ -22,6 +22,13 @@ const styles = `<style id="dropso-mobile-bar-style">
  body[data-dropso-mobile-bar]:has(#dropsoMobileMenu[open]){overflow:hidden!important}
  body[data-dropso-mobile-bar] .dropso-shop-header-nav a[href="/upgrader"],body[data-dropso-mobile-bar] .dropso-shop-header-nav a[href="/account"]{display:none!important}
  body[data-dropso-mobile-bar]>.ds-new-header{flex-wrap:nowrap!important;gap:6px!important;padding:10px 12px!important}
+ /* The streamer entry is intentionally kept in the header on phones, without restoring the rest of the old rows. */
+ body[data-dropso-mobile-bar]>.ds-new-header:has(>nav>a[href="/streamer"]){flex-wrap:wrap!important}
+ body[data-dropso-mobile-bar]>.ds-new-header>nav:has(>a[href="/streamer"]){display:flex!important;order:3;flex:0 0 100%;justify-content:flex-end;gap:0!important}
+ body[data-dropso-mobile-bar]>.ds-new-header>nav:has(>a[href="/streamer"])>:not(a[href="/streamer"]){display:none!important}
+ body[data-dropso-mobile-bar]>.ds-new-header>nav>a[href="/streamer"]{min-height:36px!important;padding:6px 12px!important;font-size:12px!important;color:#f5dcff;border-color:#9561c5;background:linear-gradient(130deg,#40205d,#221532)!important}
+ body[data-dropso-mobile-bar] .dropso-site-shortcuts:has(>.dropso-streamer-entry){display:flex!important}
+ body[data-dropso-mobile-bar] .dropso-site-shortcuts:has(>.dropso-streamer-entry)>:not(.dropso-streamer-entry){display:none!important}
  body[data-dropso-mobile-bar] .ds-brand{font-size:clamp(16px,5vw,22px)!important;gap:5px!important}
  body[data-dropso-mobile-bar] .ds-header-right{flex-wrap:nowrap!important;gap:5px!important}
  body[data-dropso-mobile-bar] .ds-header-right>a{padding:5px 7px!important;min-height:36px!important;white-space:nowrap}
@@ -47,7 +54,7 @@ const styles = `<style id="dropso-mobile-bar-style">
 
 export function withMobileBottomBar(html:string,path:string){
  path=path.replace(/\/+$/,'')||'/';
- const supported=supportedRoutes.some(href=>path===href||path.startsWith(href+'/'));
+ const supported=supportedRoutes.some(href=>path===href||path.startsWith(href+'/'))||path==='/streamer'||path==='/streamer/live';
  if(!supported||html.includes('id="dropso-mobile-bar"')||!/^\s*(?:<!doctype html|<html\b)/i.test(html)||!/<body\b[^>]*>/i.test(html)||!/<\/body>/i.test(html))return html;
  const active=entries.find(([href])=>path===href||path.startsWith(href+'/'))?.[0];
  const links=entries.map(([href,label,drawing])=>`<a href="${href}"${href===active?' aria-current="page"':''}>${icon(drawing)}<span>${label}</span></a>`).join('');
