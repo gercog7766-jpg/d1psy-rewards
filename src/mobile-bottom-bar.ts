@@ -55,7 +55,7 @@ const styles = `<style id="dropso-mobile-bar-style">
 
 export function withMobileBottomBar(html:string,path:string){
  path=path.replace(/\/+$/,'')||'/';
- const supported=supportedRoutes.some(href=>path===href||path.startsWith(href+'/'))||path==='/streamer'||path==='/streamer/live';
+ const supported=supportedRoutes.some(href=>path===href||path.startsWith(href+'/'))||path==='/streamer'||path==='/streamer/live'||path==='/streamer/challenges'||path.startsWith('/streamer/oversight/');
  if(!supported||html.includes('id="dropso-mobile-bar"')||!/^\s*(?:<!doctype html|<html\b)/i.test(html)||!/<body\b[^>]*>/i.test(html)||!/<\/body>/i.test(html))return html;
  const active=entries.find(([href])=>path===href||path.startsWith(href+'/'))?.[0];
  const links=entries.map(([href,label,drawing])=>`<a href="${href}"${href===active?' aria-current="page"':''}>${icon(drawing)}<span>${label}</span></a>`).join('');
