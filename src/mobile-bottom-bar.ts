@@ -23,10 +23,11 @@ const styles = `<style id="dropso-mobile-bar-style">
  body[data-dropso-mobile-bar] .dropso-shop-header-nav a[href="/upgrader"],body[data-dropso-mobile-bar] .dropso-shop-header-nav a[href="/account"]{display:none!important}
  body[data-dropso-mobile-bar]>.ds-new-header{flex-wrap:nowrap!important;gap:6px!important;padding:10px 12px!important}
  /* The streamer entry is intentionally kept in the header on phones, without restoring the rest of the old rows. */
- body[data-dropso-mobile-bar]>.ds-new-header:has(>nav>a[href="/streamer"]){flex-wrap:wrap!important}
- body[data-dropso-mobile-bar]>.ds-new-header>nav:has(>a[href="/streamer"]){display:flex!important;order:3;flex:0 0 100%;justify-content:flex-end;gap:0!important}
- body[data-dropso-mobile-bar]>.ds-new-header>nav:has(>a[href="/streamer"])>:not(a[href="/streamer"]){display:none!important}
- body[data-dropso-mobile-bar]>.ds-new-header>nav>a[href="/streamer"]{min-height:36px!important;padding:6px 12px!important;font-size:12px!important;color:#f5dcff;border-color:#9561c5;background:linear-gradient(130deg,#40205d,#221532)!important}
+ body[data-dropso-mobile-bar]>.ds-new-header:has(.ds-header-streamer){display:grid!important;grid-template-columns:minmax(0,1fr) repeat(3,auto);width:calc(100% - 16px)!important;margin:8px auto!important;border-radius:22px!important}
+ body[data-dropso-mobile-bar]>.ds-new-header:has(.ds-header-streamer)>.ds-header-right{display:contents!important}
+ body[data-dropso-mobile-bar]>.ds-new-header .ds-header-streamer{grid-column:1/-1;grid-row:2;justify-self:end;min-height:34px!important;padding:6px 12px!important;font-size:12px!important;color:#f5dcff;border-color:#9561c5;background:linear-gradient(130deg,#40205d,#221532)!important}
+ body[data-dropso-mobile-bar]>.ds-new-header .ds-header-avatar{grid-column:4;grid-row:1}
+ body[data-dropso-mobile-bar]>.ds-new-header .ds-brand img{width:30px;height:30px}
  body[data-dropso-mobile-bar] .dropso-site-shortcuts:has(>.dropso-streamer-entry){display:flex!important}
  body[data-dropso-mobile-bar] .dropso-site-shortcuts:has(>.dropso-streamer-entry)>:not(.dropso-streamer-entry){display:none!important}
  body[data-dropso-mobile-bar] .ds-brand{font-size:clamp(16px,5vw,22px)!important;gap:5px!important}

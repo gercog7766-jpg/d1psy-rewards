@@ -33,6 +33,8 @@ test('redesigned player pages use the home header and direct inventory link with
    assert.equal(d.querySelectorAll('.ds-new-header').length,1,path);
    assert.equal(d.querySelector('#dropsoSiteSidebar'),null,path);
    assert.equal(d.querySelector('.ds-header-avatar').getAttribute('href'),'/account?view=profile');
+   assert.deepEqual([...d.querySelectorAll('.ds-header-right>a')].map(a=>a.getAttribute('href')),['/notifications','/account?view=profile','/streamer','/account?view=profile']);
+   assert.equal(d.querySelectorAll('.ds-new-header a[href="/streamer"]').length,1);
    assert(d.querySelector('.ds-new-header nav>a[href="/bonuses"]'));assert(d.querySelector('.ds-new-header nav>a[href="/games"]'));
    for(const href of ['/bosses','/bosses/partners','/bonuses','/games','/statistics','/referrals','/streamers','/notifications'])assert(!d.querySelector(`.ds-more-panel a[href="${href}"]`),path+' '+href);
    assert(d.querySelector('#gameAction'));
