@@ -1,6 +1,9 @@
 import {waitForTestServer,stopTestServer} from './fixtures/test-server-ready.mjs';
 import {test} from 'node:test';import assert from 'node:assert/strict';import express from 'express';import http from 'node:http';import {randomUUID,createHmac} from 'node:crypto';import {spawn} from 'node:child_process';import {JSDOM} from 'jsdom';
 import {installGuessWord} from '../src/guess-word.ts';import {guessWordHtml,guessWordJs,guessWordAdminHtml,guessWordAdminJs} from '../src/guess-word-ui.ts';
+test('neon word game layout is player-only and keeps each live section and action',()=>{
+ const player=new JSDOM(guessWordHtml),admin=new JSDOM(guessWordAdminHtml);try{const d=player.window.document;assert(d.body.hasAttribute('data-guess-word-player'));assert(!admin.window.document.body.hasAttribute('data-guess-word-player'));assert(d.querySelector('.layout>#game #guessForm'));assert(d.querySelector('.layout>aside #prize'));assert(d.querySelector('.layout>aside #words'));assert(d.querySelector('.layout>aside #guessWins'));assert.match(d.querySelector('style').textContent,/grid-template-columns:minmax\(0,1\.52fr\) minmax\(0,1fr\)/);assert.match(d.querySelector('style').textContent,/#game\.won #board \.tile/);assert(d.querySelector('#submit').disabled);assert(!guessWordAdminHtml.includes('data-guess-word-player'))}finally{player.window.close();admin.window.close()}
+});
 const tick=()=>new Promise(r=>setTimeout(r,10));async function until(fn){for(let i=0;i<200;i++){if(fn())return;await tick()}assert(fn(),'UI timed out')}
 const baseState=()=>({balance:100,round:{id:randomUUID(),length:6,hint:'Город',cost:10,status:'active',answer:null,prizeCoins:100,prize:null,winner:null,wonByMe:false,recent:[]}});
 test('API: signed identity, auth, strict payloads, origin, content type and no secret errors',async()=>{
