@@ -12,6 +12,12 @@ test('redesign is route scoped and idempotent, keeps original control IDs and ex
  for(const path of ['/admin','/admin/bosses','/obs/boss','/api/me','/']){const before=withSiteNavigation(html,path);assert.equal(withDropsoRedesign(before,path),before)}
 });
 
+test('player boss arena uses the same centered page width as the shared header, not the viewport',()=>{
+ const page=html.replace('<body>','<body data-boss-mode="player">').replace('<main>','<main class="boss-main">');
+ const dom=new JSDOM(withDropsoRedesign(withSiteNavigation(page,'/bosses'),'/bosses'));
+ try{const css=dom.window.document.getElementById('dropsoRedesign').textContent;const rule=css.match(/body\[data-dropso-redesign=boss\]\[data-boss-mode=player\] \.boss-main\{([^}]+)\}/)[1];assert.match(rule,/max-width:var\(--ds-page-max\)!important/);assert.match(rule,/margin-inline:auto!important/);assert.match(rule,/box-sizing:border-box/);assert.match(css,/@media\(max-width:700px\)\{body\[data-dropso-redesign=boss\]\[data-boss-mode=player\] \.boss-main\{padding-inline:12px!important\}\}/)}finally{dom.window.close()}
+});
+
 test('sidebar retains its routes, displays server-supplied balance, and collapses without destroying controls',async()=>{
  const dom=new JSDOM(withDropsoRedesign(withSiteNavigation(html,'/bosses'),'/bosses'),{url:'https://dropso.site/bosses',runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window,d=w.document;w.fetch=async()=>({ok:true,json:async()=>({balance:10})});
