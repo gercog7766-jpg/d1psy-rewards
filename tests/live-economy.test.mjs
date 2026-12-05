@@ -16,7 +16,6 @@ test('live economy carries minutes and messages, deduplicates channels, preserve
  await db.exec(await readFile(new URL('../supabase/migrations/20261121100000_live_boost.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../supabase/migrations/20261123110000_live_economy_rewards.sql',import.meta.url),'utf8'));
  const u=(await db.query("select id from rewards_users where twitch_user_id='33'")).rows[0].id;
- const day=(await db.query("select (now() at time zone 'Europe/Moscow')::date::text d")).rows[0].d;
  await db.exec('set role service_role');
  const sample=async(channels)=>(await db.query('select rewards_live_economy_sample(clock_timestamp(),$1)',[JSON.stringify(channels)])).rows;
  const channels=[{broadcaster:'11',live:true,viewers:['33','33']},{broadcaster:'22',live:true,viewers:['33']},{broadcaster:'99',live:true,viewers:['33']}];
@@ -24,8 +23,13 @@ test('live economy carries minutes and messages, deduplicates channels, preserve
  const shift=()=>db.exec("update rewards_live_economy_clock set observed_at=clock_timestamp()-interval '5 minutes';update rewards_live_economy_presence set observed_at=(select observed_at from rewards_live_economy_clock)");
  await shift();await sample(channels);const stats=async(actor='33',admin=false)=>(await db.query('select rewards_live_economy_stats($1,$2,$3) s',[actor,'all',admin])).rows[0].s;
  assert.equal((await stats()).totals.seconds,300);assert.equal((await stats()).channels.length,1);
+ const day=(await db.query("select (observed_at at time zone 'Europe/Moscow')::date::text d from rewards_live_economy_clock where id=1")).rows[0].d;
  const credit=(d,s,m=0,c='22')=>db.query('select rewards_live_economy_credit($1,$2,$3,$4,$5)',[u,d,c,s,m]);
- for(let i=0;i<10;i++)await credit(day,300);assert.equal((await stats()).timeProgress,3300);await credit(day,300);assert.equal((await stats()).totals.timeCoins,5);assert.equal((await stats()).streak,1);
+ for(let i=0;i<10;i++)await credit(day,300);assert.equal((await stats()).timeProgress,3300);await credit(day,300);assert.equal((await stats()).totals.timeCoins,5);
+ // The five-minute sample can straddle Moscow midnight. Lifetime rewards carry across
+ // days, but streaks require a full hour on one calendar day, so complete that day.
+ const daySeconds=Number((await db.query('select coalesce(sum(seconds),0) n from rewards_live_economy_daily where user_id=$1 and day=$2',[u,day])).rows[0].n);
+ assert(daySeconds>=3300&&daySeconds<=3600);if(daySeconds<3600){assert.equal((await stats()).streak,0);await credit(day,3600-daySeconds)}assert.equal((await stats()).streak,1);
  for(let i=0;i<100;i++)await db.query("select rewards_live_economy_message('22','33',$1,clock_timestamp())",['message-'+i]);await db.query("select rewards_live_economy_message('22','33','message-0',clock_timestamp())");assert.equal((await stats()).totals.chatCoins,2);assert.equal((await stats()).totals.messages,100);
  await db.query("select rewards_live_economy_message('99','33','ignored',clock_timestamp())");assert.equal((await stats()).totals.messages,100);
  await db.query("insert into rewards_xp_history(user_id,amount,reason,source_type,source_id) values($1,20,'test','game','1')",[u]);assert.equal((await db.query("select amount from rewards_xp_history where source_type='live_boost'")).rows[0].amount,5);
