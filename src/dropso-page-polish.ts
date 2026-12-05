@@ -84,12 +84,30 @@ body[data-dropso-page=shop][data-market-design=cards] #grid .item .name{min-widt
 body[data-dropso-page=shop][data-market-design=cards] #grid .item .coins{margin-top:auto;font-variant-numeric:tabular-nums;color:var(--ds-gold)!important}
 body[data-dropso-page=shop] :is(.marketToolbar,.marketToolsLine,.marketTabs){min-width:0;gap:9px}
 body[data-dropso-page=shop] :is(#search,#marketSort,.marketButton){min-height:40px}
-/* Game catalogue and member cards preserve cover aspect ratios and actual links. */
-body[data-dropso-page=games] .games-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr))!important;gap:16px!important;margin-top:18px!important}
-body[data-dropso-page=games] .games-grid .game-card{border-radius:15px!important;border-color:#523c6a!important;background:#20182c!important;box-shadow:none!important;min-width:0}
-body[data-dropso-page=games] .game-cover{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
-body[data-dropso-page=games] .game-card-copy{padding:15px!important;min-width:0}
-body[data-dropso-page=games] .game-card-copy h2{font-size:20px!important;line-height:1.2}
+/* Neon arcade catalogue. Artwork uses existing responsive local covers; no gameplay changes. */
+body[data-dropso-page=games]{background:radial-gradient(ellipse at 98% 5%,#6414a733,transparent 29%),radial-gradient(ellipse at 3% 95%,#5f159333,transparent 35%),#10091c!important}
+body[data-dropso-page=games] main:has(.games-grid),body[data-dropso-page=games][data-ds-shared-header] main:has(.games-grid){width:100%!important;max-width:1440px!important;margin-inline:auto!important;padding:clamp(20px,3vw,40px) clamp(16px,3vw,42px)!important}
+body[data-dropso-page=games] main>nav:empty{display:none}
+body[data-dropso-page=games] .games-heading{margin:0 0 24px}
+body[data-dropso-page=games] .games-heading .eyebrow{display:flex;align-items:center;gap:16px;margin:0;color:#e3a8ff;font-size:12px;font-weight:800;letter-spacing:.13em}
+body[data-dropso-page=games] .games-heading .eyebrow:after{content:'✦';display:grid;place-items:center;width:clamp(65px,12vw,165px);font-size:20px;line-height:1;color:#eab2ff;text-shadow:0 0 12px #d155ff;background:linear-gradient(90deg,transparent,#d68aff,transparent) center/100% 1px no-repeat}
+body[data-dropso-page=games] .games-heading h1{font-size:clamp(34px,4vw,48px);font-weight:900;line-height:1.08;letter-spacing:-.035em;margin:8px 0;color:#fff;text-shadow:0 0 15px #ae5df441}
+body[data-dropso-page=games] .games-heading p{margin:0;color:#e7dbee;font-size:15px;line-height:1.5}
+body[data-dropso-page=games] .games-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:clamp(13px,1.35vw,22px)!important;margin:0!important;align-items:stretch}
+body[data-dropso-page=games] .games-grid .game-card{display:flex;flex-direction:column;min-width:0;max-width:none;margin:0;padding:0;overflow:hidden;border-radius:20px!important;border:1px solid #b761e7!important;background:linear-gradient(180deg,#200c38,#180d29 62%,#180b2b)!important;box-shadow:0 0 12px #8b2bc64a,inset 0 0 9px #b15aec20!important;transition:border-color .15s,box-shadow .15s}
+body[data-dropso-page=games] .games-grid .game-card:hover,body[data-dropso-page=games] .games-grid .game-card:focus-within{border-color:#e1a3ff!important;box-shadow:0 0 20px #a739e977,inset 0 0 8px #d189ff33!important}
+body[data-dropso-page=games] .game-cover{display:block;width:100%;height:auto;aspect-ratio:4/3;overflow:hidden;background:#140724}
+body[data-dropso-page=games] .game-cover img{display:block;width:100%;height:100%;object-fit:cover;object-position:center top}
+body[data-dropso-page=games] .game-card-copy{display:flex;flex:1;flex-direction:column;min-width:0;padding:14px clamp(14px,1.6vw,24px) 18px!important}
+body[data-dropso-page=games] .game-card-copy h2{font-size:clamp(19px,1.55vw,24px)!important;line-height:1.18;font-weight:820;margin:0 0 6px;color:#fff;letter-spacing:-.025em}
+body[data-dropso-page=games] .game-card-copy p{font-size:14px;line-height:1.45;color:#e6dcef;margin:0 0 12px}
+body[data-dropso-page=games] .game-card-copy>span.small{font-size:11px;line-height:1.4;color:#d6a5ff;font-weight:700;letter-spacing:.045em;margin-bottom:4px}
+body[data-dropso-page=games] .game-card-copy p.small{font-size:13px;color:#d9c9e7}
+body[data-dropso-page=games] .game-card-copy .play{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:auto;padding:10px 12px;border:1px solid #e3a1ff;border-radius:11px;background:linear-gradient(180deg,#aa28f6,#7e0cc9 60%,#6412ae);box-shadow:inset 0 1px 5px #f4c2ff88,0 0 10px #a62cf17a;color:#fff;font-size:15px;font-weight:850;text-align:center;text-decoration:none}
+body[data-dropso-page=games] .game-card-copy .play:hover{background:linear-gradient(180deg,#c04aff,#8b13d8);border-color:#fff}
+body[data-dropso-page=games] .games-footer-line{display:grid;place-items:center;margin:26px 0 4px;color:#eab2ff;font-size:27px;line-height:1;text-shadow:0 0 12px #cf5aff;background:linear-gradient(90deg,transparent,#ae48e5 25%,#efb8ff 50%,#ae48e5 75%,transparent) center/100% 2px no-repeat}
+@media(max-width:1099px){body[data-dropso-page=games] .games-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:850px){body[data-dropso-page=games] .games-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 body[data-dropso-page=streamers] .streamer-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,265px),1fr))!important;gap:14px!important}
 body[data-dropso-page=users] .people{grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))!important;gap:12px!important}
 body[data-dropso-page=users] .items{grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))!important;gap:12px!important}

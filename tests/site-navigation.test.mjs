@@ -5,6 +5,12 @@ import {withSiteNavigation} from '../src/site-navigation.ts';
 import {withDropsoDashboard} from '../src/dropso-dashboard.ts';
 import {withDropsoPagePolish,dropsoPageKind} from '../src/dropso-page-polish.ts';
 import './home-profile.test.mjs';
+import {gamesHtml} from '../src/games-ui.ts';
+
+test('arcade catalogue has eight real game cards, four desktop columns and compact responsive layout',()=>{
+ const dom=new JSDOM(withDropsoPagePolish(withSiteNavigation(gamesHtml,'/games'),'/games'));
+ try{const d=dom.window.document;assert.equal(d.querySelector('.games-heading h1').textContent,'Игры');const cards=[...d.querySelectorAll('.games-grid .game-card')];assert.equal(cards.length,8);for(const card of cards){assert.equal(card.querySelector('.play').getAttribute('href'),card.querySelector('.game-cover').getAttribute('href'));assert(card.querySelector('img').srcset)}const css=d.getElementById('dropsoPagePolish').textContent;assert.match(css,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);assert.match(css,/aspect-ratio:4\/3/);assert(d.querySelector('.games-footer-line'))}finally{dom.window.close()}
+});
 
 test('page polish is scoped to the expected route and keeps layout hooks untouched',()=>{
  const routes=[['/account','account'],['/shop','shop'],['/upgrader','upgrader'],['/games','games'],['/games/minesweeper','game'],['/games/red-button','red-button'],['/predict/major-pickem','major'],['/predict','predict'],['/bosses/partners','boss'],['/black-box','auction'],['/vault','vault'],['/advent','advent'],['/season','season'],['/clans/one','clans'],['/streamers','streamers'],['/streamer/live','streamer'],['/users/viewer','users'],['/community','messages'],['/statistics','statistics'],['/level','level'],['/profile/customize','profile'],['/bonuses','bonuses'],['/savings','savings'],['/referrals','referrals'],['/notifications','notifications'],['/suggestions','suggestions'],['/admin/streamers','admin'],['/rules','legal']];
