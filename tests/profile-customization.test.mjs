@@ -1,6 +1,14 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {PGlite} from '@electric-sql/pglite';import {readFile,readdir} from 'node:fs/promises';import {randomUUID} from 'node:crypto';import express from 'express';import http from 'node:http';import {JSDOM} from 'jsdom';
 import {installProfileCustomization,attachProfileStyles} from '../src/profile-customization.ts';
 import {customizationHtml,customizationJs,titlesHtml} from '../src/profile-customization-ui.ts';
+
+test('owned filter includes Advent rewards and daily bonus cosmetics and equips Advent without buying',async()=>{
+ const until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10))}assert(fn(),'UI timed out')};
+ const dom=new JSDOM(customizationHtml,{url:'https://test.local/profile/customize',runScripts:'outside-only'}),w=dom.window,d=w.document;let active=false;const calls=[];
+ const data={login:'one',name:'One',avatar:'',balance:10,style:{bio:'',frame:null,background:null},catalog:[{id:'silver',kind:'frame',tier:'simple',name:'Бонусная рамка',owned:true,price:5},{id:'gold',kind:'frame',tier:'simple',name:'Не куплено',owned:false,price:50}]};
+ w.fetch=async(url,options)=>{calls.push([url,options]);if(url==='/api/me/advent/collection'){if(options.method==='POST')active=JSON.parse(options.body).active;return {ok:true,json:async()=>[{item:'snowflake',name:'Снежинка',active}]}}return {ok:true,json:async()=>data}};
+ try{w.eval(customizationJs);await until(()=>d.querySelector('[data-item-id="snowflake"]'));d.getElementById('profileOwned').click();assert.equal(d.querySelector('[data-item-id="silver"]').hidden,false);assert.equal(d.querySelector('[data-item-id="gold"]').hidden,true);const card=()=>d.querySelector('[data-item-id="snowflake"]');assert.equal(card().hidden,false);card().querySelector('button').click();await until(()=>card().querySelector('button').textContent==='Отключить');assert.equal(d.getElementById('preview').dataset.advent,'snowflake');assert.deepEqual(JSON.parse(calls.find(([u,o])=>u.endsWith('/collection')&&o.method==='POST')[1].body),{item:'snowflake',active:true});assert(!calls.some(([u])=>u.endsWith('/buy')))}finally{w.close()}
+});
 import {profileHtml,usersJs} from '../src/users-ui.ts';
 const migrationDir=new URL('../supabase/migrations/',import.meta.url);const migration=await readFile(new URL((await readdir(migrationDir)).find(f=>f.endsWith('_profile_customization.sql')),migrationDir),'utf8');
 test('own profile style uses authoritative saved equipment, without inventory or wallet data',async()=>{
