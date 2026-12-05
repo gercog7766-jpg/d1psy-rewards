@@ -72,6 +72,11 @@ test('clan membership, wallet, task receipts and level rewards',async()=>{
  const tieRank=(await db.query("select name,rank from rewards_clan_cp_rank('2026-11-20','2027-01-01 00:00+03') where name in('Older','Newer') order by rank")).rows;assert.deepEqual(tieRank.map(r=>r.name),['Newer','Older']);
  await db.exec('set role anon');await assert.rejects(db.query("select * from rewards_clan_cp_scores('2026-11-20',now())"),/permission denied/);await db.exec('reset role');
  await db.exec(await readFile(new URL('../supabase/migrations/20261120160000_clan_stream_presence_cp.sql',import.meta.url),'utf8'));
+ // The presence clock below is fixed to Dec 5. Anchor the test roster and clan
+ // to that timeline too; otherwise deployments later that day create members
+ // after the simulated observations and correctly receive no stream CP.
+ await db.query("update rewards_clans set created_at='2026-12-05 09:00+03' where id=$1",[id]);
+ await db.query("update rewards_clan_members set joined_at=least(joined_at,'2026-12-05 09:00+03'::timestamptz) where clan_id=$1",[id]);
  await db.exec("update rewards_users set twitch_user_id='101' where twitch_user_id='alice';update rewards_users set twitch_user_id='102' where twitch_user_id='bob';update rewards_users set twitch_user_id='103' where twitch_user_id='member1';create or replace function public.rewards_clan_chat_now() returns timestamptz language sql volatile set search_path='' as $$select current_setting('test.clan_now')::timestamptz$$;");
  const start=Date.parse('2026-12-05T10:00:00+03:00'),sample=async(slot,viewers)=>{const at=new Date(start+slot*300000).toISOString();await db.query("select set_config('test.clan_now',$1,false)",[at]);return (await db.query('select rewards_clan_chat_sample($1,$2) n',[at,viewers])).rows[0].n};
  assert.equal(await sample(0,['101','101','102','103']),0);for(let i=1;i<=12;i++){assert.equal(await sample(i,['101','101','103']),i===12?2:0);assert.equal(await sample(i,['101','103']),0,'global sample cannot credit twice')}
