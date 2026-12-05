@@ -93,5 +93,18 @@ export const majorMatchResults: Record<number, Record<string, {winner:string; sc
     '1/astralis/vitality': {winner:'vitality',scores:{vitality:2,astralis:0}},
     '1/1win/falcons': {winner:'1win',scores:{falcons:0,'1win':2}},
     '1/betboom/legacy': {winner:'legacy',scores:{betboom:1,legacy:2}},
+    // Round three and four confirmed by the 5 December results screenshot.
+    '2/1win/furia': {winner:'furia',scores:{furia:2,'1win':0}},
+    '2/fut/spirit': {winner:'fut',scores:{fut:2,spirit:1}},
+    '2/g2/legacy': {winner:'g2',scores:{g2:2,legacy:1}},
+    '2/navi/vitality': {winner:'vitality',scores:{navi:1,vitality:2}},
+    '2/mouz/nemiga': {winner:'mouz',scores:{mouz:2,nemiga:1}},
+    '2/falcons/nip': {winner:'nip',scores:{falcons:0,nip:2}},
+    '2/100t/aurora': {winner:'aurora',scores:{aurora:2,'100t':0}},
+    '2/astralis/betboom': {winner:'betboom',scores:{astralis:1,betboom:2}},
+    '3/1win/mouz': {winner:'1win',scores:{'1win':2,mouz:1}},
+    '3/betboom/navi': {winner:'navi',scores:{navi:2,betboom:0}},
+    '3/legacy/nemiga': {winner:'legacy',scores:{nemiga:0,legacy:2}},
+    '3/nip/vitality': {winner:'vitality',scores:{nip:0,vitality:2}},
   },
 };
