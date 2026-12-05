@@ -3,6 +3,16 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { JSDOM } from 'jsdom';
+import { pickPage, pickScript } from '../src/pick-ui.ts';
+
+test('Pick neon layout preserves five concealed cards, preview and live reveal controls',async()=>{
+ const dom=new JSDOM(pickPage,{url:'https://test.local/games/pick',runScripts:'outside-only'}),w=dom.window,d=w.document;
+ const wait=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10))}assert(fn(),'UI timed out')};
+ const items=Array.from({length:5},(_,i)=>({name:'Skin '+i,price:10+i,image:'https://example.test/skin.png'}));const prices=[10,11,12,13,14],calls=[];let attempt=null;
+ w.matchMedia=()=>({matches:true});w.fetch=async(url,options)=>{calls.push(url);if(url.endsWith('/start'))attempt={id:'round',chosen:null};if(url.endsWith('/reveal'))attempt={id:'round',chosen:2,cards:items};return {ok:true,json:async()=>({balance:100,canPlay:true,prices,preview:items,attempt})}};
+ try{w.eval(pickScript);await wait(()=>!d.getElementById('start').disabled);assert(d.body.hasAttribute('data-pick-player'));assert.equal(d.querySelectorAll('.cards .card').length,5);assert.equal(d.querySelectorAll('.prize-preview li').length,5);assert.equal(d.querySelectorAll('.card.revealed').length,0);d.getElementById('start').click();await wait(()=>!d.querySelector('[data-card="2"]').disabled);assert.equal(d.querySelectorAll('.card.revealed').length,0);d.querySelector('[data-card="2"]').click();await wait(()=>d.querySelector('.card.chosen'));assert.equal(d.querySelectorAll('.card.revealed').length,5);assert.equal(d.querySelector('.card.chosen').dataset.card,'2');assert(calls.includes('/api/me/pick/reveal'));assert.match(d.getElementById('instructions').textContent,/Skin 1/)}finally{w.close()}
+});
 
 const previewMigration = await readFile(new URL('../supabase/migrations/20261115113500_pick_prize_preview.sql', import.meta.url), 'utf8');
 const migration = await readFile(new URL('../supabase/migrations/20261115103000_pick.sql', import.meta.url), 'utf8');
