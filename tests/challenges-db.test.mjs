@@ -14,6 +14,7 @@ test('challenge administration links appear only for the primary owner',async()=
  try{const base='http://127.0.0.1:'+server.address().port;
  for(const actor of ['11','22']){const html=await(await fetch(base+'/challenges',{headers:{'x-test-actor':actor}})).text();const dom=new JSDOM(html);try{for(const path of ['/admin/challenges','/admin/challenges/partners'])assert.equal(!!dom.window.document.querySelector(`a[href="${path}"]`),actor==='11')}finally{dom.window.close()}}
  assert.equal((await fetch(base+'/admin/challenges')).status,403);
+ const ownerPage=await fetch(base+'/streamer/challenges',{headers:{'x-test-actor':'11'},redirect:'manual'});assert.equal(ownerPage.status,200);const ownerDom=new JSDOM(await ownerPage.text());try{assert.ok(ownerDom.window.document.querySelector('a[href="/streamer/oversight/challenges"]'));assert.equal(ownerDom.window.document.getElementById('invite'),null);assert.equal(ownerDom.window.document.body.dataset.admin,'true')}finally{ownerDom.window.close()}
  }finally{server.close()}
 });
 
