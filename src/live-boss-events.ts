@@ -1,3 +1,4 @@
+import {captureWinterfestDonation} from './winterfest-donation-intake.js';
 import express from 'express';
 import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
@@ -129,6 +130,7 @@ export function startBossDonationAlerts(db:SupabaseClient,getToken:()=>Promise<s
   const parsed=payload.data.map(parseDonationAlert);const rejected:Record<string,number>={};for(const item of parsed)if(item.reason)rejected[item.reason]=(rejected[item.reason]||0)+1;
   const events=parsed.flatMap((item:any)=>item.event?[item.event]:[]).sort((a:any,b:any)=>Date.parse(a.p_at)-Date.parse(b.p_at));
   for(const event of events)if(Date.parse(event.p_at)>Date.now()-120000&&Date.parse(event.p_at)<=Date.now()+30000)void dispatchBotAlert(process.env.TWITCH_PRIMARY_BROADCASTER_ID||'511100980','donation',event.p_event,{user:event.p_donor||'Аноним',amount:event.p_rub});
+  for(const event of events)await captureWinterfestDonation(db,'donationalerts',event);
   let eligible=0,processed=0;
   if(events.length){
    const {data:run,error}=await db.from('rewards_boss_runs').select('id,active_since').eq('status','active').maybeSingle();
