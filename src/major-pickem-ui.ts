@@ -514,7 +514,7 @@ export const majorPickemScript = String.raw`(() => {
     const item=activeStage();
     if(!item)return;
     updateDraft(item,{});
-    if(item.id===4){drafts.set(item.id,{'__reset':true});drawPlayoffs(item);return;}
+    if(item.id===4){updateDraft(item,{'__reset':true});drawPlayoffs(item);return;}
     el('bracketScroll').scrollLeft=0;
     drawBracket(item,setup(item));
     el('grid').querySelector('button')?.focus({preventScroll:true});
