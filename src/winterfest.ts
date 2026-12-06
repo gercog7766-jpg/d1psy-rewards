@@ -19,7 +19,7 @@ export function winterfestPartnerCards(ownerId:string,partners:z.infer<typeof pa
  const allowed=new Set([ownerId,...partners.filter(p=>p.enabled).map(p=>p.id)]);
  return [...allowed].flatMap(id=>{const channel=channels.find(c=>c.id===id),u=users.find(a=>a.twitch_user_id===id),l=live.find(a=>a.broadcaster===id);if(!channel&&id!==ownerId)return [];const login=channel?.login||u?.twitch_login||'';if(!/^[a-zA-Z0-9_]{1,25}$/.test(login))return [];const stamp=l?Date.parse(l.observed_at):0,online=l&&stamp<=now+30000&&now-stamp<360000?l.live:null;return [{id,login,name:u?.twitch_display_name||login,avatar:u?.twitch_avatar_url||'',online,organizer:id===ownerId}]}).sort((a,b)=>Number(b.online===true)-Number(a.online===true)||Number(b.organizer)-Number(a.organizer)||a.login.localeCompare(b.login));
 }
-export function installWinterfest(app:Express,db:SupabaseClient,admin:RequestHandler,ownerId:string,origin:string){
+export function installWinterfest(app:Express,db:SupabaseClient,admin:RequestHandler,ownerId:string,origin:string,user?:RequestHandler){
  const owner:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');if(!ownerId||String(r.locals.session?.twitchUserId)!==ownerId)return void r.sendStatus(403);n()};
  const api='/api/admin/winterfest',store='rewards_s2_test_profiles',actor='winterfest:2026:'+ownerId;
  const read=()=>db.from(store).select('revision,state').eq('actor',actor).eq('sample',1).maybeSingle();
@@ -42,6 +42,22 @@ export function installWinterfest(app:Express,db:SupabaseClient,admin:RequestHan
  app.get('/winterfest/art.webp',published,(_q,r)=>r.type('webp').sendFile(fileURLToPath(new URL('../assets/home/winterfest-hero.webp',import.meta.url))));
  app.get('/winterfest/gift.webp',published,(_q,r)=>r.type('webp').sendFile(fileURLToPath(new URL('../assets/home/advent-v2.webp',import.meta.url))));
  app.get('/api/winterfest/preview',published,async(_q,r)=>{try{const record=await read();if(record.error)throw Error();const parsed=draftOf(record.data),ids=parsed.prizes.filter(Boolean),[catalog,current]=await Promise.all([ids.length?db.from('rewards_prizes').select('id,name,image_url').in('id',ids):Promise.resolve({data:[],error:null}),selectedShop(parsed.shopPrizes)]);if(catalog.error)throw Error();r.json({prizes:parsed.prizes.map((id,i)=>parsed.shopPrizes[i]?winterfestShopKey(parsed.shopPrizes[i]!):id),catalog:[...(catalog.data||[]),...snapshotRows(record.data,parsed.shopPrizes,current)].map(winterfestPublicPrize),suggestions:[],rules:winterfestRules.filter(x=>x.id!=='donation'),names:winterfestPrizeNames,closed:false})}catch{r.status(503).json({error:'winterfest_unavailable'})}});
+ if(user)app.get('/api/winterfest/me',published,user,async(_q,r)=>{try{
+ const actor=String(r.locals.session.twitchUserId),record=await read();if(record.error)throw Error('draft');
+ const draft=draftOf(record.data),ids=[ownerId,...draft.partners.filter(p=>p.enabled).map(p=>p.id)];
+ const account=await db.from('rewards_users').select('id,banned,participation_restricted').eq('twitch_user_id',actor).single();if(account.error||!account.data)throw Error('account');
+ const eligible=!ids.includes(actor)&&!account.data.banned&&!account.data.participation_restricted;
+ const uid=account.data.id,from='2026-12-06T21:00:00Z',to='2026-12-31T21:00:00Z';
+ const [bonuses,referrals,wanted]=await Promise.all([
+ db.from('rewards_bonus_claims').select('id',{count:'exact',head:true}).eq('user_id',uid).gte('claimed_at',from).lt('claimed_at',to),
+ db.from('rewards_referrals').select('referred_user_id',{count:'exact',head:true}).eq('referrer_user_id',uid).gte('qualified_at',from).lt('qualified_at',to).gte('eligible_earned_coins',50),
+ db.from('rewards_most_wanted_receipts').select('contract_id,rewards_most_wanted_contracts!inner(broadcaster)',{count:'exact',head:true}).eq('user_id',uid).in('rewards_most_wanted_contracts.broadcaster',ids).gte('awarded_at',from).lt('awarded_at',to)
+ ]);if([bonuses,referrals,wanted].some(x=>x.error||x.count===null))throw Error('sources');
+ let seconds=0,messages=0;for(let offset=0;;offset+=500){const live=await db.from('rewards_live_economy_daily').select('broadcaster,day,seconds,messages').eq('user_id',uid).in('broadcaster',ids).gte('day','2026-12-07').lte('day','2026-12-31').order('day').order('broadcaster').range(offset,offset+499);if(live.error)throw Error('activity');for(const row of live.data||[]){seconds+=Number(row.seconds);messages+=Number(row.messages)}if((live.data||[]).length<500)break;if(offset>=10000)throw Error('activity_limit')}
+ const progress={bonus:bonuses.count!,watch:Math.floor(seconds/60),chat:messages,referral:referrals.count!,wanted:wanted.count!};
+ const breakdown=winterfestRules.filter(x=>x.id!=='donation').map(x=>({id:x.id,progress:progress[x.id as keyof typeof progress],tickets:eligible?Math.floor(progress[x.id as keyof typeof progress]/x.target)*x.tickets:0}));
+ r.json({eligible,breakdown,tickets:breakdown.reduce((n,x)=>n+x.tickets,0)});
+ }catch{r.status(503).json({error:'tickets_unavailable'})}});
  app.get('/api/winterfest/partners',published,async(_q,r)=>{try{const record=await read();if(record.error)throw Error();const parsed=draftOf(record.data);r.json({cards:await partnerCards(parsed.partners)})}catch{r.status(503).json({error:'partners_unavailable'})}});
  app.get('/admin/winterfest',admin,owner,(_q,r)=>r.type('html').send(winterfestAdminHtml));
  app.get('/admin/winterfest/preview',admin,owner,(_q,r)=>r.type('html').send(winterfestPreviewHtml));
