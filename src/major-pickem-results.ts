@@ -108,5 +108,9 @@ export const majorMatchResults: Record<number, Record<string, {winner:string; sc
     '3/nip/vitality': {winner:'vitality',scores:{nip:0,vitality:2}},
     '3/aurora/falcons': {winner:'aurora',scores:{aurora:2,falcons:1}},
     '3/g2/spirit': {winner:'g2',scores:{g2:2,spirit:0}},
+    // Final round: supplied results on 6 December.
+    '4/mouz/spirit': {winner:'spirit',scores:{mouz:1,spirit:2}},
+    '4/aurora/navi': {winner:'navi',scores:{aurora:0,navi:2}},
+    '4/legacy/nip': {winner:'nip',scores:{nip:2,legacy:1}},
   },
 };

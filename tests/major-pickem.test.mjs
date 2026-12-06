@@ -423,12 +423,58 @@ test('Stage 2 seed order matches HLTV higher-seed simulator and completes every 
  for(const m of sim.rounds[3].filter(m=>m.winner)){assert(results[m.id]);assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);}
  });
 
-test('Stage 3 confirmed first four rounds match Swiss pairs and generate final round',async()=>{
+test('Stage 3 all five rounds match confirmed Swiss results',async()=>{
  const {majorMatchResults}=await import('../src/major-pickem-results.ts');const {swissBracketScript}=await import('../src/major-pickem-swiss.ts');const build=new Function(swissBracketScript+'\nreturn buildSwiss')();
  const pairs=[['mouz','fut'],['vitality','g2'],['furia','nip'],['aurora','1win'],['spirit','astralis'],['betboom','nemiga'],['falcons','100t'],['legacy','navi']].map(([a,b])=>({a,b}));const results=majorMatchResults[3],seeds=[...pairs.map(p=>p.a),...pairs.map(p=>p.b)];const sim=build(pairs,seeds,Object.fromEntries(Object.entries(results).map(([id,r])=>[id,r.winner])));
- assert.equal(Object.keys(results).length,30);assert.deepEqual(sim.rounds.map(r=>r.filter(m=>m.winner).length),[8,8,8,6,0]);for(const m of sim.rounds.flat().filter(m=>m.winner))assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);
+ assert.equal(Object.keys(results).length,33);assert.deepEqual(sim.rounds.map(r=>r.filter(m=>m.winner).length),[8,8,8,6,3]);for(const m of sim.rounds.flat().filter(m=>m.winner))assert(results[m.id].scores[m.winner]>results[m.id].scores[m.winner===m.a?m.b:m.a]);
  assert.deepEqual(sim.rounds[1].map(m=>m.winner),['furia','spirit','1win','fut','mouz','vitality','nip','legacy']);
  assert.deepEqual(sim.rounds[2].map(m=>[m.score,m.a,m.b]),[['2:0','furia','1win'],['2:0','fut','spirit'],['1:1','g2','legacy'],['1:1','navi','vitality'],['1:1','mouz','nemiga'],['1:1','falcons','nip'],['0:2','aurora','100t'],['0:2','astralis','betboom']]);
  assert.deepEqual(sim.rounds[4].map(m=>m.id),['4/legacy/nip','4/aurora/navi','4/mouz/spirit']);
- assert.deepEqual(sim.terminal,{furia:'3:0',fut:'3:0','100t':'0:3',astralis:'0:3',g2:'3:1',vitality:'3:1','1win':'3:1',betboom:'1:3',nemiga:'1:3',falcons:'1:3'});
+ assert.deepEqual(sim.terminal,{furia:'3:0',fut:'3:0','100t':'0:3',astralis:'0:3',g2:'3:1',vitality:'3:1','1win':'3:1',betboom:'1:3',nemiga:'1:3',falcons:'1:3',nip:'3:2',navi:'3:2',spirit:'3:2',legacy:'2:3',aurora:'2:3',mouz:'2:3'});
+});
+
+test('Playoff migration settles Stage 3 exactly once and validates all seven picks',async()=>{
+ const db=new PGlite();
+ try{
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create table rewards_users(id uuid primary key default gen_random_uuid(),twitch_user_id text unique,banned boolean default false,participation_restricted boolean default false);
+ create table rewards_coin_transactions(user_id uuid,amount int,transaction_type text,note text);
+ grant select,update on rewards_users to service_role;grant select,insert on rewards_coin_transactions to service_role;
+ insert into rewards_users(twitch_user_id) values('alice'),('bob');`);
+ for(const name of ['20261115150000_major_pickem.sql','20261115160000_major_pickem_medals.sql'])await db.exec(await readFile(new URL('../supabase/migrations/'+name,import.meta.url),'utf8'));
+ const actual={furia:'3:0',fut:'3:0',g2:'3:1',vitality:'3:1','1win':'3:1',spirit:'3:2',navi:'3:2',nip:'3:2',mouz:'2:3',aurora:'2:3',legacy:'2:3',betboom:'1:3',nemiga:'1:3',falcons:'1:3',astralis:'0:3','100t':'0:3'};
+ for(const id of Object.keys(actual))await db.query("insert into rewards_major_pickem_teams values(3,$1,$1,'')",[id]);
+ await db.exec("update rewards_major_pickem_stages set open_at=now()-interval '3 days',lock_at=now()-interval '1 day',first_match_at=now()-interval '12 hours' where stage=3;insert into rewards_major_pickem_entries(user_id,paid,tokens,medal) select id,250,5,2 from rewards_users where twitch_user_id='alice'");
+ await db.query("insert into rewards_major_pickem_picks(stage,user_id,selections,saved_at) select 3,id,$1,now()-interval '2 days' from rewards_users where twitch_user_id='alice'",[actual]);
+ const migration=await readFile(new URL('../supabase/migrations/20261206200000_major_pickem_playoffs.sql',import.meta.url),'utf8');
+ await db.exec(migration);await db.exec(migration);
+ const entry=(await db.query('select tokens,medal from rewards_major_pickem_entries')).rows[0];assert.deepEqual(entry,{tokens:21,medal:3});
+ assert.equal((await db.query('select count(*)::int n from rewards_major_pickem_results where stage=3')).rows[0].n,1);
+ assert.deepEqual((await db.query('select team_a,team_b from rewards_major_pickem_pairs where stage=4 order by slot')).rows.map(p=>[p.team_a,p.team_b]),[['g2','nip'],['fut','navi'],['vitality','1win'],['furia','spirit']]);
+ await db.exec("update rewards_major_pickem_stages set open_at=now()-interval '1 hour',lock_at=now()+interval '1 hour',first_match_at=now()+interval '2 hours' where stage=4;set role service_role");
+ const picks={'qf-1':'g2','qf-2':'navi','qf-3':'vitality','qf-4':'spirit','sf-1':'navi','sf-2':'spirit',final:'spirit'};
+ const call=(actor,p)=>db.query("select rewards_major_pickem($1,'save',4,$2) r",[actor,p]);
+ await assert.rejects(call('bob',picks),/entry_required/);
+ await assert.rejects(call('alice',{...picks,'qf-1':'spirit'}),/invalid_picks/);
+ await assert.rejects(call('alice',{...picks,'sf-1':'spirit'}),/invalid_picks/);
+ const saved=(await call('alice',picks)).rows[0].r;assert.deepEqual(saved.stages.find(s=>s.id===4).picks,picks);
+ assert.equal(saved.tokens,21);assert.equal(saved.medal,3);
+ await db.exec("reset role;update rewards_major_pickem_stages set lock_at=now()-interval '1 second' where stage=4;set role service_role");
+ await assert.rejects(call('alice',picks),/stage_locked/);
+ }finally{await db.close()}
+});
+test('Playoff UI opens four quarterfinals, derives two semis and final, and saves seven winners',async()=>{
+ const {JSDOM}=await import('jsdom');const {majorPickemPage,majorPickemScript}=await import('../src/major-pickem-ui.ts');
+ const {window}=new JSDOM(majorPickemPage,{runScripts:'outside-only',url:'https://dropso.test'});
+ try{
+ const pairs=[['g2','nip'],['fut','navi'],['vitality','1win'],['furia','spirit']].map(([a,b])=>({a,b,at:'2026-12-10T09:00:00Z'}));
+ const stage={id:4,label:'Плей-офф',status:'open',lockAt:new Date(Date.now()+3600000).toISOString(),teams:pairs.flatMap(p=>[p.a,p.b]).map(id=>({id,name:id})),pairs,picks:null};
+ const requests=[];window.fetch=async(url,opts)=>{if(url.endsWith('/save')){requests.push(JSON.parse(opts.body));stage.picks=requests[0].selections}return {ok:true,json:async()=>({now:new Date().toISOString(),balance:100,eligible:true,canEnter:true,entered:true,medal:3,tokens:21,stages:[stage],draftKey:'test'})}};
+ window.eval(majorPickemScript);await new Promise(r=>setImmediate(r));const d=window.document;
+ assert.equal(d.querySelectorAll('[data-round="0"] .match').length,4);assert.equal(d.querySelectorAll('[data-round="1"] .match').length,2);assert.equal(d.querySelectorAll('[data-round="2"] .match').length,1);
+ assert.equal(d.querySelector('[data-round="1"] button').disabled,true);
+ for(const id of ['qf-1','qf-2','qf-3','qf-4','sf-1','sf-2','final'])d.querySelector('[data-match="'+id+'"]').click();
+ assert.equal(d.getElementById('save').disabled,false);d.getElementById('save').click();await new Promise(r=>setImmediate(r));
+ assert.equal(requests.length,1);assert.equal(requests[0].stage,4);assert.equal(Object.keys(requests[0].selections).length,7);
+ }finally{window.close()}
 });

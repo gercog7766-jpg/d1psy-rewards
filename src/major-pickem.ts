@@ -23,9 +23,13 @@ export function installMajorPickem(app:Express,db:SupabaseClient,user:RequestHan
     const body = req.body ?? {};
     if (action==='save') {
       const p = body.selections;
-      if (![1,2,3].includes(body.stage) || !p || typeof p!=='object' || Array.isArray(p) ||
-          Object.entries(p).length!==16 ||
-          !Object.entries(p).every(([team,value]) => /^[a-z0-9-]{1,40}$/.test(team) && outcomes.includes(String(value)))) {
+      const validObject=p && typeof p==='object' && !Array.isArray(p);
+      const playoffKeys=['qf-1','qf-2','qf-3','qf-4','sf-1','sf-2','final'];
+      const valid=validObject && (body.stage===4
+        ? Object.keys(p).length===7 && playoffKeys.every(key=>typeof p[key]==='string' && /^[a-z0-9-]{1,40}$/.test(p[key]))
+        : [1,2,3].includes(body.stage) && Object.entries(p).length===16 &&
+          Object.entries(p).every(([team,value]) => /^[a-z0-9-]{1,40}$/.test(team) && typeof value==='string' && outcomes.includes(value)));
+      if (!valid) {
         res.status(400).json({error:'invalid_picks'});
         return;
       }
