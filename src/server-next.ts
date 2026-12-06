@@ -32,6 +32,7 @@ import {installMostWanted} from './most-wanted.js';
 import {installStreamerOversight} from './streamer-oversight.js';
 import {installWinterfest} from './winterfest.js';
 import {installChallenges} from './challenges.js';
+import {installDropsoBot} from './dropso-bot.js';
 import {installBlackBox} from './black-box.js';
 import {installMarketCatalog} from './market-catalog-import.js';
 import {installAdminGrantRoutes} from './admin-grants-hotfix.js';
@@ -181,6 +182,7 @@ installWinterfest(app,db,requireAdmin,TWITCH_PRIMARY_BROADCASTER_ID,new URL(APP_
 installBank(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installTwitchRewards(app,db,requireAdmin,{origin:new URL(APP_URL).origin,clientId:TWITCH_CLIENT_ID,clientSecret:TWITCH_CLIENT_SECRET,key:process.env.SESSION_SECRET||'',broadcaster:TWITCH_PRIMARY_BROADCASTER_ID});
 installChallenges(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
+installDropsoBot(app,db,requireAdmin,{origin:new URL(APP_URL).origin,clientId:TWITCH_CLIENT_ID,clientSecret:TWITCH_CLIENT_SECRET,key:process.env.SESSION_SECRET||'',broadcaster:TWITCH_PRIMARY_BROADCASTER_ID});
 installStreamerOversight(app,db,requireUser,requireAdmin,TWITCH_PRIMARY_BROADCASTER_ID);
 function validTradeUrl(v:string){try{const u=new URL(v);return u.protocol==='https:'&&u.hostname==='steamcommunity.com'&&u.pathname==='/tradeoffer/new/'&&!!u.searchParams.get('partner')&&!!u.searchParams.get('token')}catch{return false}}
 function randomIndex(count:number){if(count<=0)throw new Error('invalid_count');return crypto.randomInt(count)}
