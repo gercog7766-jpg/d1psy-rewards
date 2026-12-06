@@ -473,6 +473,15 @@ test('Playoff UI opens four quarterfinals, derives two semis and final, and save
  window.eval(majorPickemScript);await new Promise(r=>setImmediate(r));const d=window.document;
  assert.equal(d.querySelectorAll('[data-round="0"] .match').length,4);assert.equal(d.querySelectorAll('[data-round="1"] .match').length,2);assert.equal(d.querySelectorAll('[data-round="2"] .match').length,1);
  assert.equal(d.querySelector('[data-round="1"] button').disabled,true);
+ const card=d.querySelector('.playoff-grid .match'),team=card.querySelector('.team');
+ assert.equal(card.children.length,3);
+ assert.equal(card.firstElementChild.querySelector('.playoff-format').textContent,'BO3');
+ assert.equal(d.querySelector('[data-round="2"] .playoff-format').textContent,'BO5');
+ assert.equal(card.children[1].querySelector('span').title,'g2');
+ assert.equal(window.getComputedStyle(card).gridTemplateColumns,'minmax(0,1fr)');
+ assert.equal(window.getComputedStyle(team.querySelector('span')).whiteSpace,'nowrap');
+ assert.equal(window.getComputedStyle(team.querySelector('span')).textOverflow,'ellipsis');
+
  for(const id of ['qf-1','qf-2','qf-3','qf-4','sf-1','sf-2','final'])d.querySelector('[data-match="'+id+'"]').click();
  assert.equal(d.getElementById('save').disabled,false);d.getElementById('save').click();await new Promise(r=>setImmediate(r));
  assert.equal(requests.length,1);assert.equal(requests[0].stage,4);assert.equal(Object.keys(requests[0].selections).length,7);
