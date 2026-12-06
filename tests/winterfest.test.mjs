@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {PGlite} from '@electric-sql/pglite';
+import {readFile} from 'node:fs/promises';
 import express from 'express';
 import {JSDOM} from 'jsdom';
-import {installWinterfest,winterfestDraft,winterfestRules,winterfestPrizeNames,winterfestPartnerCards,winterfestPublicPrize,winterfestShopKey} from '../src/winterfest.ts';
+import {installWinterfest,winterfestTicketBreakdown,winterfestTicketTotal,winterfestDraft,winterfestRules,winterfestPrizeNames,winterfestPartnerCards,winterfestPublicPrize,winterfestShopKey} from '../src/winterfest.ts';
 import {winterfestAdminHtml,winterfestPreviewHtml,winterfestJs} from '../src/winterfest-ui.ts';
 
 test('Winterfest draft validates ten unique catalog slots and unique partner IDs',()=>{
@@ -14,7 +16,7 @@ test('Winterfest draft validates ten unique catalog slots and unique partner IDs
 test('Winterfest is owner-only and has no public event or award endpoint',async()=>{
  const app=express();app.use(express.json());const admin=(q,r,n)=>{if(!q.get('x-actor'))return r.sendStatus(401);r.locals.session={twitchUserId:q.get('x-actor')};n()};installWinterfest(app,{},admin,'123','https://dropso.test');
  const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))});const base='http://127.0.0.1:'+server.address().port;
- try{for(const path of ['/admin/winterfest','/admin/winterfest/preview','/admin/winterfest.js','/api/admin/winterfest','/api/admin/winterfest/statistics','/api/admin/winterfest/tickets']){assert.equal((await fetch(base+path)).status,401);assert.equal((await fetch(base+path,{headers:{'x-actor':'456'}})).status,403)}const preview=await fetch(base+'/admin/winterfest/preview',{headers:{'x-actor':'123'}});assert.equal(preview.status,200);assert.match(preview.headers.get('cache-control'),/no-store/);assert.match(await preview.text(),/30 ПРИЗОВ/);assert.equal((await fetch(base+'/winterfest')).status,Date.now()>=Date.parse('2026-12-06T21:00:00Z')?200:404);assert.equal((await fetch(base+'/api/admin/winterfest/publish',{method:'POST',headers:{'x-actor':'123'}})).status,404);assert.equal((await fetch(base+'/api/admin/winterfest',{method:'POST',headers:{'x-actor':'123','Content-Type':'application/json','Origin':'https://other.test'},body:'{}'})).status,403)}finally{await new Promise(r=>server.close(r))}
+ try{for(const path of ['/admin/winterfest','/admin/winterfest/preview','/admin/winterfest.js','/api/admin/winterfest','/api/admin/winterfest/statistics','/api/admin/winterfest/tickets','/api/admin/winterfest/donations']){assert.equal((await fetch(base+path)).status,401);assert.equal((await fetch(base+path,{headers:{'x-actor':'456'}})).status,403)}const preview=await fetch(base+'/admin/winterfest/preview',{headers:{'x-actor':'123'}});assert.equal(preview.status,200);assert.match(preview.headers.get('cache-control'),/no-store/);assert.match(await preview.text(),/30 ПРИЗОВ/);assert.equal((await fetch(base+'/winterfest')).status,Date.now()>=Date.parse('2026-12-06T21:00:00Z')?200:404);assert.equal((await fetch(base+'/api/admin/winterfest/publish',{method:'POST',headers:{'x-actor':'123'}})).status,404);assert.equal((await fetch(base+'/api/admin/winterfest',{method:'POST',headers:{'x-actor':'123','Content-Type':'application/json','Origin':'https://other.test'},body:'{}'})).status,403)}finally{await new Promise(r=>server.close(r))}
 });
 
 test('preview renders 5 knife slots and 25 additional skins, does not expose partner finances',async()=>{
@@ -61,5 +63,26 @@ test('Winterfest owner ticket table reuses aggregate rules and excludes ineligib
 });
 test('Winterfest admin renders ticket totals and source counts, public preview has no private table',async()=>{
  const dom=new JSDOM(winterfestAdminHtml,{runScripts:'outside-only',url:'https://dropso.test/admin/winterfest'}),w=dom.window,d=w.document;const paths=[];
- try{w.fetch=async path=>{paths.push(path);return {ok:true,json:async()=>path.includes('/tickets?')?{tickets:9,participants:1,at:Date.now(),matched:1,items:[{login:'alice',displayName:'Alice',tickets:9,breakdown:[{id:'bonus',tickets:1},{id:'watch',tickets:2},{id:'chat',tickets:2},{id:'referral',tickets:2},{id:'wanted',tickets:2}]}]}:{revision:0,prizes:Array(10).fill(null),partners:[],streamers:[],catalog:[],rules:winterfestRules,names:winterfestPrizeNames}}};w.eval(winterfestJs);await new Promise(r=>setTimeout(r,25));assert.match(d.getElementById('wfTicketTotal').textContent,/9/);assert.match(d.getElementById('wfTicketRows').textContent,/alice/);assert.deepEqual([...d.querySelectorAll('#wfTicketRows td')].slice(1).map(x=>x.textContent),['9','1','2','2','2','2']);const input=d.getElementById('wfTicketSearch');input.value='Alice';input.dispatchEvent(new w.Event('change'));await new Promise(r=>setTimeout(r,10));assert(paths.some(x=>x.includes('q=Alice')));assert(!winterfestPreviewHtml.includes('wfTicketRows'))}finally{w.close()}
+ try{w.fetch=async path=>{paths.push(path);return {ok:true,json:async()=>path.includes('/tickets?')?{tickets:9,participants:1,at:Date.now(),matched:1,items:[{login:'alice',displayName:'Alice',tickets:9,breakdown:[{id:'bonus',tickets:1},{id:'watch',tickets:2},{id:'chat',tickets:2},{id:'referral',tickets:2},{id:'wanted',tickets:2}]}]}:{revision:0,prizes:Array(10).fill(null),partners:[],streamers:[],catalog:[],rules:winterfestRules,names:winterfestPrizeNames}}};w.eval(winterfestJs);await new Promise(r=>setTimeout(r,25));assert.match(d.getElementById('wfTicketTotal').textContent,/9/);assert.match(d.getElementById('wfTicketRows').textContent,/alice/);assert.deepEqual([...d.querySelectorAll('#wfTicketRows td')].slice(1).map(x=>x.textContent),['9','1','2','2','2','2','0']);const input=d.getElementById('wfTicketSearch');input.value='Alice';input.dispatchEvent(new w.Event('change'));await new Promise(r=>setTimeout(r,10));assert(paths.some(x=>x.includes('q=Alice')));assert(!winterfestPreviewHtml.includes('wfTicketRows'))}finally{w.close()}
+});
+
+test('donation tickets use cumulative integer kopecks, floor and existing eligibility',()=>{
+ const base={bonus:1,watch:120,chat:200,referral:1,wanted:1};assert.equal(winterfestTicketTotal(base),7);
+ for(const [amount,tickets] of [[0,0],[9999,0],[10000,2],[19999,2],[20000,4]]){const p={...base,donationKopecks:amount};assert.equal(winterfestTicketBreakdown(p).find(x=>x.id==='donation').tickets,tickets);assert.equal(winterfestTicketTotal(p),7+tickets);assert.equal(winterfestTicketTotal(p,false),0)}
+});
+test('donation ledger requires verified stream window, deduplicates events, verifies code and supports rejection',async()=>{
+ const db=new PGlite(),id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
+ try{await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create table rewards_users(id uuid primary key,twitch_login text);");await db.query("insert into rewards_users values($1,'alice'),($2,'bob')",[id,other]);await db.exec('grant select on rewards_users to service_role');const migration=await readFile(new URL('../supabase/migrations/20261206215000_winterfest_stream_donations.sql',import.meta.url),'utf8');await db.exec(migration.replaceAll('clock_timestamp()', "('2026-12-07T01:00:00Z'::timestamptz)"));
+ const capture=(provider,event,amount,code,at)=>db.query('select rewards_winterfest_donation_capture($1,$2,$3,$4,$5,$6,$7,$8)',[provider,event,'123',amount,'donor',code,at,provider==='donationalerts']);
+ const review=(provider,event,action,login='',at=null,actor='123')=>db.query('select rewards_winterfest_donation_review($1,$2,$3,$4,$5,$6,$7)',[provider,event,'123',actor,action,login,at]);
+ await db.exec('set role service_role');await capture('donationalerts','1',60,id,'2026-12-06T22:00:00Z');await capture('donationalerts','1',60,id,'2026-12-06T22:00:00Z');await capture('donationalerts','2',40,id,'2026-12-06T22:10:00Z');await capture('donationalerts','3',100,id,'2026-12-06T23:30:00Z');await capture('ihaq','4',100,null,'2026-12-06T22:20:00Z');
+ assert.equal((await db.query('select count(*)::int as n from rewards_winterfest_donations')).rows[0].n,4);
+ await assert.rejects(review('donationalerts','1','confirm'),/stream_not_verified/);
+ await db.query("select rewards_winterfest_stream_observe('123','987','2026-12-06T21:30:00Z','2026-12-06T23:00:00Z')");
+ await assert.rejects(review('donationalerts','1','confirm','bob'),/donation_code_mismatch/);await assert.rejects(review('donationalerts','1','confirm','',null,'456'),/invalid_review/);
+ await review('donationalerts','1','confirm');await review('donationalerts','1','confirm');await review('donationalerts','2','confirm');await assert.rejects(review('donationalerts','3','confirm'),/stream_not_verified/);await assert.rejects(review('ihaq','4','confirm','bob'),/invalid_payment_time/);await review('ihaq','4','confirm','bob','2026-12-06T22:19:00Z');
+ assert.deepEqual((await db.query("select user_id,sum(amount_kopecks)::int as amount from rewards_winterfest_donations where status='confirmed' group by user_id order by user_id")).rows,[{user_id:id,amount:10000},{user_id:other,amount:10000}]);
+ await review('donationalerts','1','reject');assert.equal((await db.query("select sum(amount_kopecks)::int as amount from rewards_winterfest_donations where status='confirmed' and user_id=$1",[id])).rows[0].amount,4000);
+ await db.exec('reset role;set role authenticated');await assert.rejects(db.query('select * from rewards_winterfest_donations'),/permission denied/);await assert.rejects(review('donationalerts','2','reject'),/permission denied/);
+ }finally{await db.close()}
 });
