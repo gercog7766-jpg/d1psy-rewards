@@ -3,6 +3,7 @@ import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {randomBytes,createHmac,timingSafeEqual,createCipheriv,createDecipheriv,createHash} from 'node:crypto';
 import {isClanSiteOwner} from './clan-owner-view.js';
+import {dispatchBotTwitchEvent,dispatchBotAlert} from './dropso-bot.js';
 
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const id=/^[0-9]{1,30}$/;
@@ -65,7 +66,7 @@ export function installBossTwitchWebhook(app:Express,db:SupabaseClient,secret:st
    if(!['channel.subscribe','channel.subscription.gift'].includes(type)||!id.test(broadcaster||'')||!await isClanSiteOwner(db,broadcaster))return void r.sendStatus(403);
    if(kind==='webhook_callback_verification'&&typeof p.challenge==='string')return void r.type('text/plain').send(p.challenge);
    if(kind==='revocation'){invalidateTwitchStatus();return void r.sendStatus(204)}
-   if(kind==='notification'&&p.event?.broadcaster_user_id===broadcaster){const hit=twitchBossEvent(type,p.event,eventId,at);if(hit)await apply(db,hit)}
+   if(kind==='notification'&&p.event?.broadcaster_user_id===broadcaster){const hit=twitchBossEvent(type,p.event,eventId,at);if(hit)await apply(db,hit);void dispatchBotTwitchEvent(type,p.event,eventId)}
    r.sendStatus(204);
   }catch{r.sendStatus(503)}
  });
@@ -127,6 +128,7 @@ export function startBossDonationAlerts(db:SupabaseClient,getToken:()=>Promise<s
   if(!response.ok)throw Error('da_api_unavailable');const payload:any=await response.json();if(!Array.isArray(payload.data))throw Error('da_api_invalid');
   const parsed=payload.data.map(parseDonationAlert);const rejected:Record<string,number>={};for(const item of parsed)if(item.reason)rejected[item.reason]=(rejected[item.reason]||0)+1;
   const events=parsed.flatMap((item:any)=>item.event?[item.event]:[]).sort((a:any,b:any)=>Date.parse(a.p_at)-Date.parse(b.p_at));
+  for(const event of events)if(Date.parse(event.p_at)>Date.now()-120000&&Date.parse(event.p_at)<=Date.now()+30000)void dispatchBotAlert(process.env.TWITCH_PRIMARY_BROADCASTER_ID||'511100980','donation',event.p_event,{user:event.p_donor||'Аноним',amount:event.p_rub});
   let eligible=0,processed=0;
   if(events.length){
    const {data:run,error}=await db.from('rewards_boss_runs').select('id,active_since').eq('status','active').maybeSingle();
