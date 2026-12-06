@@ -13,7 +13,7 @@ export function reconnectBossIhaq(){if(!activeSocket)return false;activeSocket.d
 export function normalizeIhaqEvent(data:unknown,at=new Date().toISOString()){
  if(!data||typeof data!=='object')return null;
  const event=data as Record<string,any>,row=event.message;
- if(event.type!=='donation'||!row||typeof row!=='object'||!uuid.test(String(row.id||''))||String(row.currency||'').toLowerCase()!=='rub'||row.isTest===true||row.is_test===true||row.isTest===1||row.is_test===1)return null;
+ if(event.type!=='donation'||!row||typeof row!=='object'||!uuid.test(String(row.id||''))||String(row.currency||'').toLowerCase()!=='rub'||[row.isTest,row.is_test,row.isManual,row.is_manual].some(v=>[true,1,'1','true'].includes(v)))return null;
  if(typeof row.amount!=='string'&&typeof row.amount!=='number'||!/^\d{1,8}(?:\.\d{1,2})?$/.test(String(row.amount)))return null;
  const amount=Number(row.amount);if(!Number.isFinite(amount)||amount<0.5||amount>10000000)return null;
  return {p_event:String(row.id).toLowerCase(),p_donor:typeof row.donatorName==='string'?row.donatorName.slice(0,100):'',p_rub:amount,p_code:donationCode(row.message),p_at:at};
