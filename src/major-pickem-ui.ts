@@ -21,7 +21,7 @@ button:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:3px}
 .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border:1px solid #78589c;border-radius:12px;overflow:hidden;background:#281c38}
 .tabs button{border:0;border-radius:0;padding-inline:4px;background:transparent}.tabs button+button{border-left:1px solid #78589c}
 .tabs button[aria-pressed=true]{background:#65329d}.tabs button:focus-visible{outline-offset:-4px}
-.playoff-grid.bracket{grid-template-columns:repeat(3,minmax(180px,1fr));min-width:570px}.playoff-grid .round-flow{justify-content:space-around;min-height:320px}.bracket-panel{background:linear-gradient(150deg,#241a32,#1a1426);padding:clamp(12px,2vw,22px)}
+.bracket-panel{background:linear-gradient(150deg,#241a32,#1a1426);padding:clamp(12px,2vw,22px)}
 .bracket-head{display:flex;justify-content:space-between;gap:14px;align-items:baseline;flex-wrap:wrap}
 .bracket-head p{margin:0}.bracket-hint{font-size:14px;margin:6px 0 16px}
 .round-nav{display:none;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.round-nav button{min-width:42px}
@@ -45,6 +45,30 @@ button:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:3px}
 #pickemConfirm::backdrop{background:#0d0717b8}#pickemConfirm .actions{justify-content:flex-end}
 @media(max-width:1020px){.round-nav{display:flex}}
 @media(max-width:600px){.bracket{grid-template-columns:repeat(5,clamp(185px,65vw,270px));min-width:max-content;gap:12px}.round-flow{justify-content:flex-start}.bracket-head{gap:4px}}
+
+/* Playoffs: independent single-elimination layout, not Swiss match columns. */
+.playoff-grid.bracket{--playoff-gap:clamp(24px,3vw,48px);--playoff-card:112px;--playoff-row-gap:18px;grid-template-columns:repeat(3,minmax(210px,1fr));gap:var(--playoff-gap);min-width:690px;isolation:isolate}
+.playoff-grid .round h3{margin:0 0 16px;font-size:15px;line-height:20px;letter-spacing:.02em}
+.playoff-grid .round-flow{display:grid;grid-template-rows:repeat(4,var(--playoff-card));gap:var(--playoff-row-gap);align-items:center;justify-content:stretch;min-height:0}
+.playoff-grid .round[data-round="1"] .match{grid-row:span 2}
+.playoff-grid .round[data-round="2"] .match{grid-row:span 4}
+.playoff-grid .match{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:24px repeat(2,minmax(0,1fr));gap:3px;height:var(--playoff-card);width:100%;padding:5px;border:1px solid #73548b;border-radius:10px;background:#281d36;overflow:visible}
+.playoff-grid .match>small{display:flex;align-items:center;justify-content:space-between;gap:8px;align-self:stretch;text-align:left;padding:0 8px;font-size:11px;white-space:nowrap;color:#c7b0db}
+.playoff-grid .match>small .playoff-format{color:#f3e5ff;font-weight:700;letter-spacing:.04em}
+.playoff-grid .match .team{display:grid;grid-template-columns:25px minmax(0,1fr) 12px;align-items:center;justify-content:stretch;gap:9px;min-height:0;width:100%;padding:4px 8px;border-radius:5px;font-size:13px;font-weight:650;text-align:left;overflow-wrap:normal;word-break:normal;line-height:1.2}
+.playoff-grid .match .team>span{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.playoff-grid .match .team .logo{width:24px;height:24px;flex:none}
+.playoff-grid .match .team[data-team=""]{color:#a899b8;background:#30243c}
+.playoff-grid .match .team[data-team=""] .logo{visibility:hidden}
+.playoff-grid .match .team[aria-pressed=true]::after{content:'✓';font-size:12px;color:#a8f4c9}
+.playoff-grid .match .team:disabled{cursor:default}
+.playoff-grid .round:not(:last-child) .match::after,.playoff-grid .round:not(:first-child) .match::before{content:'';position:absolute;pointer-events:none;width:calc(var(--playoff-gap)/2 + 1px);border-color:#8c6ba7;border-style:solid;border-width:0;z-index:-1}
+.playoff-grid .round:not(:last-child) .match::after{left:100%;height:calc((var(--playoff-card) + var(--playoff-row-gap))/2);border-right-width:1px}
+.playoff-grid .round:not(:last-child) .match:nth-child(odd)::after{top:50%;border-top-width:1px}
+.playoff-grid .round:not(:last-child) .match:nth-child(even)::after{bottom:50%;border-bottom-width:1px}
+.playoff-grid .round[data-round="1"] .match::after{height:calc(var(--playoff-card) + var(--playoff-row-gap))}
+.playoff-grid .round:not(:first-child) .match::before{right:100%;top:50%;border-top-width:1px}
+@media(max-width:600px){.playoff-grid.bracket{--playoff-gap:24px;grid-template-columns:repeat(3,minmax(215px,1fr));min-width:693px}.playoff-grid .round h3{font-size:14px}.playoff-grid .match .team{font-size:12px}}
 ${majorPickemShopCss}${majorBronzeCaseCss}</style></head><body><main>
 <nav><a href="/predict">← Предикты</a><a href="/account">Главная</a><a href="#majorCases">Кейсы Pick’em</a></nav>
 <header class="heading"><h1>Major Pick’em</h1><p class="muted">PGL Major Singapore 2026 · три стадии швейцарки и плей-офф</p></header>
@@ -178,8 +202,8 @@ export const majorPickemScript = String.raw`(() => {
       const round=node('section',undefined,'round');round.dataset.round=String(index);round.append(node('h3',['Четвертьфиналы','Полуфиналы','Гранд-финал'][index]));
       const flow=node('div',undefined,'round-flow');
       for(const m of matches){
-        const match=node('div',undefined,'match');const time=node('small',localDateTime.format(new Date(m.at))+' · '+(index===2?'BO5':'BO3'));match.append(time);
-        for(const id of [m.a,m.b]){const team=teams.get(id),button=node('button',undefined,'team'+(m.winner===id&&id?' won':m.winner?' lost':''));button.type='button';button.disabled=!editable||!m.a||!m.b;button.dataset.match=m.id;button.dataset.team=id||'';button.setAttribute('aria-pressed',String(Boolean(id&&m.winner===id)));button.append(logo(team),node('span',team?.name||'TBD'));button.onclick=()=>{const next={...result.valid,[m.id]:id};const validated=playoffMatches(item,next);updateDraft(item,validated.valid);drawPlayoffs(item)};match.append(button)}
+        const match=node('div',undefined,'match');const time=node('small');time.append(node('span',localDateTime.format(new Date(m.at))),node('span',index===2?'BO5':'BO3','playoff-format'));match.append(time);
+        for(const id of [m.a,m.b]){const team=teams.get(id),button=node('button',undefined,'team'+(m.winner===id&&id?' won':m.winner?' lost':''));button.type='button';button.disabled=!editable||!m.a||!m.b;button.dataset.match=m.id;button.dataset.team=id||'';button.setAttribute('aria-pressed',String(Boolean(id&&m.winner===id)));const label=node('span',team?.name||'TBD');label.title=team?.name||'TBD';button.append(logo(team),label);button.onclick=()=>{const next={...result.valid,[m.id]:id};const validated=playoffMatches(item,next);updateDraft(item,validated.valid);drawPlayoffs(item)};match.append(button)}
         flow.append(match);
       }
       round.append(flow);grid.append(round);
