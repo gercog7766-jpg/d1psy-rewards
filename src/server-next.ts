@@ -178,7 +178,7 @@ installLiveChat(app,db,requireUser,new URL(APP_URL).origin,requireAdmin);
 installCheckers(app,db,requireUser,new URL(APP_URL).origin,SESSION_SECRET);
 installSavings(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installMostWanted(app,db,requireAdmin,TWITCH_PRIMARY_BROADCASTER_ID,new URL(APP_URL).origin,requireUser);
-installWinterfest(app,db,requireAdmin,TWITCH_PRIMARY_BROADCASTER_ID,new URL(APP_URL).origin);
+installWinterfest(app,db,requireAdmin,TWITCH_PRIMARY_BROADCASTER_ID,new URL(APP_URL).origin,requireUser);
 installBank(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installTwitchRewards(app,db,requireAdmin,{origin:new URL(APP_URL).origin,clientId:TWITCH_CLIENT_ID,clientSecret:TWITCH_CLIENT_SECRET,key:process.env.SESSION_SECRET||'',broadcaster:TWITCH_PRIMARY_BROADCASTER_ID});
 installChallenges(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
