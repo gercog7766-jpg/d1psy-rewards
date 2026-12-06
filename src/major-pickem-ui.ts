@@ -21,7 +21,7 @@ button:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:3px}
 .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border:1px solid #78589c;border-radius:12px;overflow:hidden;background:#281c38}
 .tabs button{border:0;border-radius:0;padding-inline:4px;background:transparent}.tabs button+button{border-left:1px solid #78589c}
 .tabs button[aria-pressed=true]{background:#65329d}.tabs button:focus-visible{outline-offset:-4px}
-.bracket-panel{background:linear-gradient(150deg,#241a32,#1a1426);padding:clamp(12px,2vw,22px)}
+.playoff-grid.bracket{grid-template-columns:repeat(3,minmax(180px,1fr));min-width:570px}.playoff-grid .round-flow{justify-content:space-around;min-height:320px}.bracket-panel{background:linear-gradient(150deg,#241a32,#1a1426);padding:clamp(12px,2vw,22px)}
 .bracket-head{display:flex;justify-content:space-between;gap:14px;align-items:baseline;flex-wrap:wrap}
 .bracket-head p{margin:0}.bracket-hint{font-size:14px;margin:6px 0 16px}
 .round-nav{display:none;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.round-nav button{min-width:42px}
@@ -89,7 +89,7 @@ export const majorPickemScript = String.raw`(() => {
 
   const activeStage=()=>state?.stages.find(item=>item.id===stageId);
   const open=item=>item?.status==='open' && Date.parse(item.lockAt)>Date.now()+offset;
-  const canSave=item=>open(item) && state.eligible && state.entered && item.id!==4;
+  const canSave=item=>open(item) && state.eligible && state.entered;
   const draftKey=item=>'major-pickem-swiss-v1:'+state.draftKey+':'+item.id;
   function draft(item) {
     if(!drafts.has(item.id)){
@@ -154,7 +154,40 @@ export const majorPickemScript = String.raw`(() => {
     scroller.scrollLeft+=round.getBoundingClientRect().left-scroller.getBoundingClientRect().left-4;
   }
 
+  function playoffMatches(item,choices){
+    const pairs=item.pairs||[],teams=new Set((item.teams||[]).map(t=>t.id)),rounds=[[],[],[]],valid={};
+    if(pairs.length!==4||teams.size!==8||new Set(pairs.flatMap(p=>[p.a,p.b])).size!==8||pairs.some(p=>!teams.has(p.a)||!teams.has(p.b)))return null;
+    const add=(round,id,a,b,at)=>{const winner=a&&b&&[a,b].includes(choices[id])?choices[id]:null;if(winner)valid[id]=winner;rounds[round].push({id,a,b,at,winner});return winner};
+    const q=pairs.map((p,i)=>add(0,'qf-'+(i+1),p.a,p.b,p.at));
+    const a=add(1,'sf-1',q[0],q[1],'2026-12-12T10:00:00+01:00'),b=add(1,'sf-2',q[2],q[3],'2026-12-12T13:00:00+01:00');
+    add(2,'final',a,b,'2026-12-13T11:00:00+01:00');return {rounds,valid};
+  }
+  function drawPlayoffs(item){
+    const grid=el('grid'),picks=item.picks||{},choices=open(item)?(Object.keys(draft(item)).length?draft(item):picks):picks;
+    const result=playoffMatches(item,choices),editable=open(item)&&!busy;
+    grid.replaceChildren();grid.classList.add('playoff-grid');
+    el('resultModes').hidden=true;el('actualProgress').hidden=true;el('roundNav').hidden=true;
+    el('bracketScroll').hidden=!result;el('bracketHint').hidden=!result;el('reset').hidden=!editable||!result;
+    el('save').hidden=!canSave(item)||!result;el('save').disabled=busy||!result||Object.keys(result.valid).length!==7;
+    el('reset').disabled=busy||!Object.keys(choices).length;
+    el('bracketHint').textContent=open(item)?'Выбери победителей четырёх четвертьфиналов, двух полуфиналов и финала. BO3, финал BO5.':'Приём прогнозов закрыт. Показан сохранённый прогноз, если он есть.';
+    el('saved').textContent=result&&Object.keys(picks).length===7&&Object.keys(result.valid).length===7&&Object.keys(picks).every(k=>picks[k]===result.valid[k])?'Прогноз сохранён':result?'Выбрано матчей: '+Object.keys(result.valid).length+' / 7':'';
+    if(!result)return;
+    const teams=new Map(item.teams.map(t=>[t.id,t]));
+    for(const [index,matches] of result.rounds.entries()){
+      const round=node('section',undefined,'round');round.dataset.round=String(index);round.append(node('h3',['Четвертьфиналы','Полуфиналы','Гранд-финал'][index]));
+      const flow=node('div',undefined,'round-flow');
+      for(const m of matches){
+        const match=node('div',undefined,'match');const time=node('small',localDateTime.format(new Date(m.at))+' · '+(index===2?'BO5':'BO3'));match.append(time);
+        for(const id of [m.a,m.b]){const team=teams.get(id),button=node('button',undefined,'team'+(m.winner===id&&id?' won':m.winner?' lost':''));button.type='button';button.disabled=!editable||!m.a||!m.b;button.dataset.match=m.id;button.dataset.team=id||'';button.setAttribute('aria-pressed',String(Boolean(id&&m.winner===id)));button.append(logo(team),node('span',team?.name||'TBD'));button.onclick=()=>{const next={...result.valid,[m.id]:id};const validated=playoffMatches(item,next);updateDraft(item,validated.valid);drawPlayoffs(item)};match.append(button)}
+        flow.append(match);
+      }
+      round.append(flow);grid.append(round);
+    }
+  }
   function drawBracket(item, config){
+    if(item?.id===4){drawPlayoffs(item);return;}
+    el('grid').classList.remove('playoff-grid');
     const grid=el('grid'),scroller=el('bracketScroll');
     const show=Boolean(config);
     const results=actualResults[item?.id]||{};
@@ -472,6 +505,7 @@ export const majorPickemScript = String.raw`(() => {
   el('retryPickem').onclick=()=>{el('retryPickem').hidden=true;void load();};
   el('save').onclick=()=>{
     const item=activeStage(),config=setup(item);
+    if(item?.id===4){if(!canSave(item))return;const p=playoffMatches(item,Object.keys(draft(item)).length?draft(item):item.picks||{});if(p&&Object.keys(p.valid).length===7)void load('save',{stage:4,selections:p.valid});return;}
     if(!config || !canSave(item))return;
     const {terminal}=buildSwiss(config.firstRound,config.seeds,draft(item));
     if(Object.keys(terminal).length===16)void load('save',{stage:item.id,selections:terminal});
@@ -480,6 +514,7 @@ export const majorPickemScript = String.raw`(() => {
     const item=activeStage();
     if(!item)return;
     updateDraft(item,{});
+    if(item.id===4){drafts.set(item.id,{'__reset':true});drawPlayoffs(item);return;}
     el('bracketScroll').scrollLeft=0;
     drawBracket(item,setup(item));
     el('grid').querySelector('button')?.focus({preventScroll:true});
