@@ -7,9 +7,22 @@ import {minesweeperHtml,minesweeperJs} from '../src/minesweeper-ui.ts';
 import {defuseHtml,defuseJs} from '../src/defuse-ui.ts';
 import {nightRunHtml,nightRunJs} from '../src/night-run-ui.ts';
 import {nightRunCore} from '../src/night-run-core.ts';
+import {referenceRefreshHtml} from '../src/reference-page-refresh.ts';
+import {wordlyHtml} from '../src/games-ui.ts';
+import {checkersPage} from '../src/checkers-ui.ts';
+import {tttHtml} from '../src/tic-tac-toe-ui.ts';
+import {communityHtml} from '../src/social-ui.ts';
+import {membershipPageHtml} from '../src/membership-page.ts';
+import {s2DesignHtml} from '../src/s2-design-preview.ts';
 const pause=()=>new Promise(r=>setTimeout(r,0));
 async function until(f){for(let i=0;i<100;i++){if(f())return;await pause()}assert(f(),'condition timed out')}
-function setup(html){const dom=new JSDOM(html,{url:'https://test.local/games/test',runScripts:'outside-only'}),w=dom.window;w.crypto.randomUUID=randomUUID;Object.defineProperty(w.document,'hidden',{value:false});return dom}
+function setup(html){const path=html.includes('id="msBoard"')?'/games/minesweeper':html.includes('id="nrCanvas"')?'/games/night-run':'/games/defuse';const dom=new JSDOM(referenceRefreshHtml(html,path),{url:'https://test.local'+path,runScripts:'outside-only'}),w=dom.window;w.crypto.randomUUID=randomUUID;Object.defineProperty(w.document,'hidden',{value:false});return dom}
+test('reference refresh adds only static heading art and keeps gameplay subtrees and unrelated routes unchanged',()=>{
+ for(const [html,path,ids] of [[minesweeperHtml(),'/games/minesweeper',['msBoard','msLevels','msTimer','msStart']],[defuseHtml,'/games/defuse',['device','module','timer','start']],[nightRunHtml,'/games/night-run',['nrCanvas','nrHearts','nrLeft','nrRight']]]){const result=referenceRefreshHtml(html,path),a=new JSDOM(html),b=new JSDOM(result);try{assert.ok(b.window.document.getElementById('referencePageRefresh'));assert.equal(referenceRefreshHtml(result,path),result);for(const id of ids)assert.equal(b.window.document.getElementById(id).outerHTML,a.window.document.getElementById(id).outerHTML);assert.equal(b.window.document.querySelectorAll('.reference-header-art').length,1);assert.equal(b.window.document.querySelectorAll('script').length,a.window.document.querySelectorAll('script').length);assert.equal(referenceRefreshHtml(html,'/admin/minesweeper'),html);assert.equal(referenceRefreshHtml(html,'/account'),html)}finally{a.window.close();b.window.close()}}
+});
+test('all requested pages retain existing interactive controls and script sources',()=>{
+ for(const [html,path] of [[wordlyHtml,'/games/wordly'],[checkersPage,'/games/checkers'],[tttHtml,'/games/tic-tac-toe'],[communityHtml,'/community'],[membershipPageHtml,'/membership'],[s2DesignHtml,'/battle-pass/season-2']]){const a=new JSDOM(html),b=new JSDOM(referenceRefreshHtml(html,path));try{const capture=d=>[...d.querySelectorAll('button,input,select,textarea,script')].map(e=>e.outerHTML);assert.deepEqual(capture(b.window.document),capture(a.window.document),path);assert.ok(b.window.document.getElementById('referencePageRefresh'),path)}finally{a.window.close();b.window.close()}}
+});
 test('625-cell board retains buttons and updates only changed cells through busy, move, refresh and resize',async()=>{
  const d=setup(minesweeperHtml()),w=d.window;const state={serverNow:new Date().toISOString(),attemptsLeft:2,levels:[{difficulty:'easy',mines:100,reward:5,width:25,height:25,timeLimitSeconds:900}],game:{id:randomUUID(),difficulty:'easy',attempt:1,status:'playing',version:0,mineCount:100,width:25,height:25,deadlineAt:new Date(Date.now()+900000).toISOString(),cells:Array.from({length:625},(_,index)=>({index,open:false,flag:false,value:null}))}};let resolveMove,posts=0;
  w.fetch=async(path,opts)=>{if(path.includes('leaderboard'))return {ok:true,json:async()=>({entries:[]})};if(opts?.method==='POST'){posts++;await new Promise(r=>resolveMove=r);state.game.cells[624].flag=true;state.game.version++}return {ok:true,json:async()=>structuredClone(state)}};
