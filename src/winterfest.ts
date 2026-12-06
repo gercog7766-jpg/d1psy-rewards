@@ -4,6 +4,8 @@ import {z} from 'zod';
 import {fileURLToPath} from 'node:url';
 import {winterfestAdminHtml,winterfestPreviewHtml,winterfestJs} from './winterfest-ui.js';
 
+export const winterfestStartsAt=Date.parse('2026-12-06T21:00:00Z');
+export const winterfestIsPublished=(now=Date.now())=>now>=winterfestStartsAt;
 export const winterfestRules=[{id:'bonus',label:'Ежедневный бонус',target:1,tickets:1},{id:'watch',label:'Просмотр трансляций (мин)',target:120,tickets:1},{id:'chat',label:'Сообщения в чате',target:200,tickets:1},{id:'referral',label:'Активный реферал',target:1,tickets:2},{id:'wanted',label:'Контракт MOST WANTED',target:1,tickets:2},{id:'donation',label:'Поддержка (руб.)',target:100,tickets:2}] as const;
 export const winterfestPrizeNames=['★ Тычковые ножи | Северный лес','★ Тычковые ножи | Синий камуфляж','★ Нож с лезвием-крюком | Северный лес','★ Нож выживания | Сафари','★ Паракорд-нож | Пиксельный камуфляж','CZ75-Auto | Красный ястреб','Dual Berettas | Милые ангелочки','M4A1-S | Ликвидация','USP-S | Кровопролитная элита','MP9 | Арктический триколор'];
 const partner=z.object({id:z.string().regex(/^\d{1,30}$/),enabled:z.boolean(),pledged:z.number().int().min(0).max(10000000),received:z.number().int().min(0).max(10000000)}).strict();
