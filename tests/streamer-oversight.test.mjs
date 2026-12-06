@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import {installStreamerOversight} from '../src/streamer-oversight.ts';
+import {oversightJs} from '../src/streamer-oversight.ts';
+import {JSDOM} from 'jsdom';
+
+test('streamer challenge journal creates status badges and filters real records',async()=>{
+ const dom=new JSDOM('<body data-admin="false" data-section="challenges"><input id="filter"><select id="statusFilter"><option value="">Все</option><option value="completed">Выполнен</option></select><button id="refresh"></button><p id="status"></p><p id="resultCount"></p><div id="challenges"></div></body>',{url:'https://test.local/streamer/oversight/challenges',runScripts:'outside-only'});const {window:w}=dom;w.fetch=async()=>({ok:true,json:async()=>({challenges:[{viewer:'one',streamer:'partner',stake:10,status:'completed',description:'<img onerror=alert(1)>',created_at:'2026-12-05T00:00:00Z'},{viewer:'two',streamer:'partner',stake:15,status:'failed',description:'other',created_at:'2026-12-05T00:00:00Z'}]})});try{w.eval(oversightJs);await new Promise(r=>setTimeout(r,20));const d=w.document;assert.equal(d.querySelectorAll('article').length,2);assert.equal(d.querySelector('.sn-state').dataset.status,'completed');assert.equal(d.querySelector('article img'),null);d.getElementById('statusFilter').value='completed';d.getElementById('statusFilter').dispatchEvent(new w.Event('change'));assert.equal(d.querySelectorAll('article').length,1);assert.match(d.getElementById('resultCount').textContent,/1 из 2/)}finally{w.close()}
+});
 
 test('oversight is owner-only globally, and approved partners see exclusively their records',async()=>{
  const records={rewards_streamer_live_profiles:[{broadcaster_id:'2',status:'approved'}],rewards_most_wanted_contracts:[{id:'a',broadcaster:'2',prize_id:'p',starts_on:'2026-12-01',ends_on:'2026-12-07',tasks:[]},{id:'b',broadcaster:'3',prize_id:'p',tasks:[]}],rewards_challenges:[{id:'c',user_id:'u',owner_twitch_id:'2',stake:100,created_at:new Date().toISOString()},{id:'d',user_id:'u',owner_twitch_id:'3',stake:100}],rewards_users:[{id:'u',twitch_login:'viewer'},{twitch_user_id:'2',twitch_login:'partner'}],rewards_prizes:[{id:'p',name:'Prize',sell_price_coins:500}],rewards_most_wanted_receipts:[{contract_id:'a',user_id:'u'}]};
