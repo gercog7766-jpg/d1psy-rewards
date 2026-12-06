@@ -7,6 +7,16 @@ import express from 'express';
 import {JSDOM} from 'jsdom';
 import {installChallenges} from '../src/challenges.ts';
 
+test('challenge administration links appear only for the primary owner',async()=>{
+ const app=express(),auth=(q,r,n)=>{r.locals.session={twitchUserId:q.get('x-test-actor')||'22'};n()};
+ const db={from:()=>({select(){return this},eq(){return this},maybeSingle:async()=>({data:{twitch_broadcaster_id:'11'},error:null})})};
+ installChallenges(app,db,auth,auth,'https://test.local');const server=app.listen(0);
+ try{const base='http://127.0.0.1:'+server.address().port;
+ for(const actor of ['11','22']){const html=await(await fetch(base+'/challenges',{headers:{'x-test-actor':actor}})).text();const dom=new JSDOM(html);try{for(const path of ['/admin/challenges','/admin/challenges/partners'])assert.equal(!!dom.window.document.querySelector(`a[href="${path}"]`),actor==='11')}finally{dom.window.close()}}
+ assert.equal((await fetch(base+'/admin/challenges')).status,403);
+ }finally{server.close()}
+});
+
 test('viewer can select an approved partner and the create request preserves the signed recipient',async()=>{
  const calls=[],app=express();app.use(express.json());const auth=(_q,r,n)=>{r.locals.session={twitchUserId:'22'};n()};const db={rpc:async(name,body)=>{calls.push({name,body});return {data:body.p_action==='state'?{rows:[],balance:1000,owner:'owner',streamers:[{id:'33',login:'partner'}]}:{ok:true},error:null}}};installChallenges(app,db,auth,auth,'https://test.local');const server=app.listen(0);
  try{const base='http://127.0.0.1:'+server.address().port,html=await(await fetch(base+'/challenges')).text(),js=await(await fetch(base+'/challenges.js')).text();const dom=new JSDOM(html,{url:'https://test.local/challenges',runScripts:'outside-only'}),w=dom.window,d=w.document;const wait=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10))}assert(fn(),'UI timed out')};w.fetch=(path,options)=>fetch(base+path,options);try{w.eval(js);await wait(()=>d.querySelector('#streamer option[value="33"]'));assert.equal(d.getElementById('streamer').disabled,false);d.getElementById('streamer').value='33';d.getElementById('streamer').dispatchEvent(new w.Event('input'));d.getElementById('description').value='Test challenge';d.getElementById('description').dispatchEvent(new w.Event('input'));assert.equal(d.getElementById('send').disabled,false);d.getElementById('create').dispatchEvent(new w.Event('submit',{cancelable:true}));await wait(()=>calls.some(c=>c.body.p_action==='create'));const c=calls.find(c=>c.body.p_action==='create');assert.equal(c.name,'rewards_partner_challenge_rpc');assert.equal(c.body.p_actor,'22');assert.equal(c.body.p_body.streamer,'33');await wait(()=>d.getElementById('feedback').textContent==='Готово')}finally{w.close()}}finally{server.close()}
