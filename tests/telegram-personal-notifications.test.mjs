@@ -69,8 +69,16 @@ test('Telegram menu preserves payments and delivers claimed notices with acknowl
  return {ok:true,json:async()=>({ok:true,result:{}})};
  }});
  const m={chat:{type:'private',id:123},from:{id:123},text:'/start'};await relay.process({message:m});assert(calls.at(-1).body.reply_markup.keyboard.flat().some(x=>x.text==='🔔 Уведомления'));
- await relay.process({message:{...m,text:'🔔 Уведомления'}});assert.equal(calls.at(-1).body.reply_markup.inline_keyboard.length,4);
- await relay.process({callback_query:{id:'cb',from:{id:456},message:{chat:m.chat},data:'notice:boss:1'}});assert(!calls.some(x=>x.body.action==='set'));
- await relay.process({callback_query:{id:'cb',from:m.from,message:{chat:m.chat},data:'notice:boss:1'}});assert(calls.some(x=>x.body.action==='set'&&x.body.telegramId==='123'&&x.body.enabled===true));
+ await relay.process({message:{...m,text:'🔔 Уведомления'}});assert.equal(calls.at(-1).body.reply_markup.inline_keyboard.length,5);assert(calls.at(-1).body.reply_markup.inline_keyboard.flat().some(x=>x.callback_data==='notice:all:1'));
+ await relay.process({callback_query:{id:'cb',from:{id:456},message:{chat:m.chat,message_id:42},data:'notice:boss:1'}});assert(!calls.some(x=>x.body.action==='set'));
+ await relay.process({callback_query:{id:'cb',from:m.from,message:{chat:m.chat,message_id:42},data:'notice:boss:1'}});assert(calls.some(x=>x.body.action==='set'&&x.body.telegramId==='123'&&x.body.enabled===true));
+ assert(calls.at(-1).url.endsWith('/editMessageReplyMarkup'));assert.equal(calls.at(-1).body.message_id,42);assert(calls.at(-1).body.reply_markup.inline_keyboard.flat().some(x=>x.callback_data==='notice:boss:0'));
+ const sentBefore=calls.filter(x=>x.url.endsWith('/sendMessage')).length;
+ const click=data=>relay.process({callback_query:{id:'cb',from:m.from,message:{chat:m.chat,message_id:42},data}});
+ await click('notice:all:1');assert(['skin','winterfest','boss','wanted'].every(k=>enabled[k]));assert.equal(calls.at(-1).body.reply_markup.inline_keyboard.length,5);assert(calls.at(-1).body.reply_markup.inline_keyboard.flat().some(x=>x.callback_data==='notice:all:0'));
+ assert.equal(calls.filter(x=>x.body.action==='set'&&x.body.kind==='boss'&&x.body.enabled===true).length,1);
+ await click('notice:all:0');assert(Object.values(enabled).every(x=>!x));assert(calls.at(-1).body.reply_markup.inline_keyboard.flat().some(x=>x.callback_data==='notice:all:1'));
+ await Promise.all([click('notice:skin:1'),click('notice:wanted:1')]);assert(enabled.skin&&enabled.wanted);assert.equal(calls.filter(x=>x.url.endsWith('/sendMessage')).length,sentBefore);
+
  await relay.pollNotices();assert(calls.some(x=>x.url.endsWith('/sendMessage')&&x.body.text==='Notice'&&x.body.chat_id===123));assert(calls.some(x=>x.body.action==='ack'&&x.body.id===id&&x.body.lease===lease&&x.body.result==='sent'));
 });
