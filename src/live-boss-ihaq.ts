@@ -1,3 +1,4 @@
+import {captureWinterfestDonation} from './winterfest-donation-intake.js';
 import {io} from 'socket.io-client';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {donationCode} from './live-boss-events.js';
@@ -12,7 +13,7 @@ export function reconnectBossIhaq(){if(!activeSocket)return false;activeSocket.d
 export function normalizeIhaqEvent(data:unknown,at=new Date().toISOString()){
  if(!data||typeof data!=='object')return null;
  const event=data as Record<string,any>,row=event.message;
- if(event.type!=='donation'||!row||typeof row!=='object'||!uuid.test(String(row.id||''))||String(row.currency||'').toLowerCase()!=='rub'||row.isTest===true||row.is_test===true||row.isTest===1||row.is_test===1)return null;
+ if(event.type!=='donation'||!row||typeof row!=='object'||!uuid.test(String(row.id||''))||String(row.currency||'').toLowerCase()!=='rub'||[row.isTest,row.is_test,row.isManual,row.is_manual].some(v=>[true,1,'1','true'].includes(v)))return null;
  if(typeof row.amount!=='string'&&typeof row.amount!=='number'||!/^\d{1,8}(?:\.\d{1,2})?$/.test(String(row.amount)))return null;
  const amount=Number(row.amount);if(!Number.isFinite(amount)||amount<0.5||amount>10000000)return null;
  return {p_event:String(row.id).toLowerCase(),p_donor:typeof row.donatorName==='string'?row.donatorName.slice(0,100):'',p_rub:amount,p_code:donationCode(row.message),p_at:at};
@@ -34,6 +35,7 @@ export function startBossIhaq(db:SupabaseClient,apiToken=process.env.BOSS_IHAQ_A
   if(pending>=500){console.error('live_boss_ihaq_queue_full');return}
   pending++;
   queue=queue.then(async()=>{
+   await captureWinterfestDonation(db,'ihaq',event);
    for(let attempt=0;attempt<3;attempt++){
     try{const {error}=await db.rpc('rewards_boss_ihaq_event',event);if(!error)return;if(error.message==='invalid_event')return}catch{/* transient failure */}
     if(attempt<2)await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));

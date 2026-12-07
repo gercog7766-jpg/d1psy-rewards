@@ -20,7 +20,7 @@ test('iHAQ socket uses documented path, polling fallback and serializes incoming
  const socket=startBossIhaq(db,token,(url,o)=>{assert.equal(url,'wss://ihaqdonate.com');options=o;return events});
  assert.equal(socket,events);assert.equal(options.path,'/ws/integrations/socket.io/v1/'+token);assert.deepEqual(options.transports,['polling','websocket']);assert.equal(bossIhaqStatus().status,'connected');
  events.emit('message',row);events.emit('message',{...row,type:'other'});
- for(let i=0;i<30&&!calls.length;i++)await new Promise(r=>setTimeout(r,5));
- assert.equal(calls.length,1);assert.equal(calls[0].name,'rewards_boss_ihaq_event');assert.equal(calls[0].args.p_rub,100);assert(!JSON.stringify(calls).includes(token));
+ for(let i=0;i<30&&!calls.some(x=>x.name==='rewards_boss_ihaq_event');i++)await new Promise(r=>setTimeout(r,5));
+ const bossCalls=calls.filter(x=>x.name==='rewards_boss_ihaq_event');assert.equal(bossCalls.length,1);assert.equal(bossCalls[0].args.p_rub,100);const capture=calls.filter(x=>x.name==='rewards_winterfest_donation_capture');const at=Date.parse(bossCalls[0].args.p_at);assert.equal(capture.length,at>=Date.parse('2026-12-06T21:00:00Z')&&at<Date.parse('2026-12-31T21:00:00Z')?1:0);if(capture.length)assert.equal(capture[0].args.p_provider_timestamp,false);assert(!JSON.stringify(calls).includes(token));
  events.emit('disconnect');assert.equal(bossIhaqStatus().status,'disconnected');
 });
