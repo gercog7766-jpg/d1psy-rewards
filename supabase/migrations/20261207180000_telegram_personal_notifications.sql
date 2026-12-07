@@ -76,3 +76,17 @@ end $$;
 revoke all on function public.rewards_tg_notice_settings(text,text,boolean),public.rewards_tg_notice_observe(uuid,text,text,bigint,text,text,boolean),public.rewards_tg_notice_claim(),public.rewards_tg_notice_ack(uuid,uuid,text) from public,anon,authenticated;
 grant execute on function public.rewards_tg_notice_settings(text,text,boolean),public.rewards_tg_notice_observe(uuid,text,text,bigint,text,text,boolean),public.rewards_tg_notice_claim(),public.rewards_tg_notice_ack(uuid,uuid,text) to service_role;
 notify pgrst,'reload schema';
+
+-- Only new stream/contract rewards, not purchases, market transfers or upgrade inputs.
+create or replace function public.rewards_tg_notice_collect_skins() returns void language sql security invoker set search_path='' as $$
+ insert into public.rewards_tg_notice_outbox(user_id,kind,event_key,value,message,path)
+ select w.user_id,'skin',w.id::text,1,'🎁 Ты выиграл скин! '||left(p.name,250)||'. Награда в твоём инвентаре.','/account'
+ from public.rewards_wins w join public.rewards_prizes p on p.id=w.prize_id join public.rewards_tg_notice_preferences n on n.user_id=w.user_id join public.rewards_users u on u.id=w.user_id join public.rewards_bonus_telegram_links l on l.user_id=w.user_id
+ where n.enabled ? 'skin' and w.won_at>=(n.enabled->>'skin')::timestamptz and w.won_at>=now()-interval '24 hours' and (w.round_id is not null or w.source_type in ('streamer','most_wanted'))
+ and not coalesce(u.banned,false) and not coalesce(u.participation_restricted,false)
+ and not exists(select 1 from public.rewards_tg_notice_outbox o where o.user_id=w.user_id and o.kind='skin' and o.event_key=w.id::text and o.value=1)
+ order by w.won_at,w.id limit 100 on conflict do nothing
+$$;
+revoke all on function public.rewards_tg_notice_collect_skins() from public,anon,authenticated;
+grant execute on function public.rewards_tg_notice_collect_skins() to service_role;
+notify pgrst,'reload schema';
