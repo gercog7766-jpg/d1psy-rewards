@@ -1,10 +1,9 @@
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-// These three legacy integration cases still expect intentionally paused Live/Contracts.
+// These legacy integration cases still expect intentionally paused Live.
 // Their enabled-feature DB/UI tests and the paused-features tests continue to run.
 export const pausedLegacyCases = [
- 'full app contracts: auth, navigation, validation and CSRF',
  'Live full app: admin-only state changes, CAS conflicts, single-outcome bets and result display',
  'main server pilot: sessions, ownership arguments, Origin, OBS tokens and signed channel routing',
 ];
@@ -17,7 +16,7 @@ export function testArguments(script) {
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const pkg=JSON.parse(readFileSync('package.json','utf8'));
- console.log('Deployment gate: serial full suite; three documented paused-feature legacy cases excluded.');
+ console.log('Deployment gate: serial full suite; two documented paused-feature legacy cases excluded.');
  const result=spawnSync(process.execPath,testArguments(pkg.scripts.test),{stdio:'inherit',env:process.env});
  process.exit(result.status??1);
 }
