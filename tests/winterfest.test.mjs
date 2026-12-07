@@ -4,7 +4,7 @@ import {PGlite} from '@electric-sql/pglite';
 import {readFile} from 'node:fs/promises';
 import express from 'express';
 import {JSDOM} from 'jsdom';
-import {installWinterfest,winterfestTicketBreakdown,winterfestTicketTotal,winterfestDraft,winterfestRules,winterfestPrizeNames,winterfestPartnerCards,winterfestPublicPrize,winterfestShopKey} from '../src/winterfest.ts';
+import {checkWinterfestDonliProfile,installWinterfest,winterfestTicketBreakdown,winterfestTicketTotal,winterfestDraft,winterfestRules,winterfestPrizeNames,winterfestPartnerCards,winterfestPublicPrize,winterfestShopKey} from '../src/winterfest.ts';
 import {captureWinterfestDonation,observeWinterfestStream} from '../src/winterfest-donation-intake.ts';
 import {winterfestAdminHtml,winterfestPreviewHtml,winterfestJs} from '../src/winterfest-ui.ts';
 
@@ -17,7 +17,7 @@ test('Winterfest draft validates ten unique catalog slots and unique partner IDs
 test('Winterfest is owner-only and has no public event or award endpoint',async()=>{
  const app=express();app.use(express.json());const admin=(q,r,n)=>{if(!q.get('x-actor'))return r.sendStatus(401);r.locals.session={twitchUserId:q.get('x-actor')};n()};installWinterfest(app,{},admin,'123','https://dropso.test');
  const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))});const base='http://127.0.0.1:'+server.address().port;
- try{for(const path of ['/admin/winterfest','/admin/winterfest/preview','/admin/winterfest.js','/api/admin/winterfest','/api/admin/winterfest/statistics','/api/admin/winterfest/tickets','/api/admin/winterfest/donations']){assert.equal((await fetch(base+path)).status,401);assert.equal((await fetch(base+path,{headers:{'x-actor':'456'}})).status,403)}const preview=await fetch(base+'/admin/winterfest/preview',{headers:{'x-actor':'123'}});assert.equal(preview.status,200);assert.match(preview.headers.get('cache-control'),/no-store/);assert.match(await preview.text(),/30 ПРИЗОВ/);assert.equal((await fetch(base+'/winterfest')).status,Date.now()>=Date.parse('2026-12-06T21:00:00Z')?200:404);assert.equal((await fetch(base+'/api/admin/winterfest/publish',{method:'POST',headers:{'x-actor':'123'}})).status,404);assert.equal((await fetch(base+'/api/admin/winterfest',{method:'POST',headers:{'x-actor':'123','Content-Type':'application/json','Origin':'https://other.test'},body:'{}'})).status,403)}finally{await new Promise(r=>server.close(r))}
+ try{for(const path of ['/admin/winterfest','/admin/winterfest/preview','/admin/winterfest.js','/api/admin/winterfest','/api/admin/winterfest/statistics','/api/admin/winterfest/tickets','/api/admin/winterfest/donations','/api/admin/winterfest/donli/profile']){assert.equal((await fetch(base+path)).status,401);assert.equal((await fetch(base+path,{headers:{'x-actor':'456'}})).status,403)}const preview=await fetch(base+'/admin/winterfest/preview',{headers:{'x-actor':'123'}});assert.equal(preview.status,200);assert.match(preview.headers.get('cache-control'),/no-store/);assert.match(await preview.text(),/30 ПРИЗОВ/);assert.equal((await fetch(base+'/winterfest')).status,Date.now()>=Date.parse('2026-12-06T21:00:00Z')?200:404);assert.equal((await fetch(base+'/api/admin/winterfest/publish',{method:'POST',headers:{'x-actor':'123'}})).status,404);assert.equal((await fetch(base+'/api/admin/winterfest',{method:'POST',headers:{'x-actor':'123','Content-Type':'application/json','Origin':'https://other.test'},body:'{}'})).status,403)}finally{await new Promise(r=>server.close(r))}
 });
 
 test('preview renders 5 knife slots and 25 additional skins, does not expose partner finances',async()=>{
@@ -124,4 +124,26 @@ test('Winterfest public page does not instruct users to use donation codes and c
 });
 test('Winterfest intake ignores legacy donation codes without changing provider event parsing',async t=>{
  t.mock.method(Date,'now',()=>Date.parse('2026-12-07T01:00:00Z'));const calls=[],db={rpc:async(name,args)=>{calls.push({name,args});return {data:true,error:null}}};await captureWinterfestDonation(db,'ihaq',{p_event:'wf-no-code-test',p_rub:100,p_donor:'alice',p_code:'11111111-1111-4111-8111-111111111111',p_at:'2026-12-07T00:00:00Z'});assert.equal(calls[0].args.p_code,null);
+});
+
+test('Winterfest confirms iHAQ using exact captured timestamp without a date input',async()=>{
+ const dom=new JSDOM(winterfestAdminHtml,{runScripts:'outside-only',url:'https://dropso.test/admin/winterfest'}),w=dom.window,d=w.document;
+ const eventAt='2026-12-07T18:25:15.481Z',calls=[],data={revision:0,ownerId:'123',prizes:Array(10).fill(null),partners:[],streamers:[],catalog:[],rules:winterfestRules,names:winterfestPrizeNames};
+ try{
+  w.confirm=()=>true;
+  w.fetch=async(path,opts)=>{if(opts?.method==='POST')calls.push(JSON.parse(opts.body));return {ok:true,json:async()=>path.includes('/donations?')?{configured:true,items:[{provider:'ihaq',event_id:'one',broadcaster:'123',donor:'alice',amount_kopecks:20000,event_at:eventAt,provider_timestamp:false,status:'pending'}],hasMore:false}:data}};
+  w.eval(winterfestJs);await new Promise(r=>setTimeout(r,25));
+  const row=d.querySelector('#wfDonationRows tr');assert(row);assert.equal(row.querySelectorAll('input[type=datetime-local]').length,0);assert.equal(row.querySelector('input').value,'alice');
+  [...row.querySelectorAll('button')].find(x=>x.textContent==='Подтвердить').click();await new Promise(r=>setTimeout(r,25));
+  assert.deepEqual(calls,[{provider:'ihaq',eventId:'one',channel:'123',action:'confirm',login:'alice',paidAt:eventAt}]);
+ }finally{w.close()}
+});
+test('Donli verifies only the documented profile, never echoes key or upstream data',async()=>{
+ const calls=[],secret='private-key-do-not-echo';
+ const transport=async(url,options)=>{calls.push({url,options});return new Response(JSON.stringify({id:'0199d2a4-5c3e-7c41-9a51-3f0e2b7c8d10',nickname:'streamer',unexpected:secret}),{status:200})};
+ assert.deepEqual(await checkWinterfestDonliProfile('',transport),{status:'not_configured'});
+ assert.deepEqual(await checkWinterfestDonliProfile(secret,transport),{status:'verified',nickname:'streamer'});
+ assert.equal(calls.length,1);assert.equal(calls[0].url,'https://donli.gg/api/integrations/profiles/me');assert.equal(calls[0].options.headers.Authorization,'Bearer '+secret);assert.equal(calls[0].options.redirect,'error');
+ assert.deepEqual(await checkWinterfestDonliProfile(secret,async()=>new Response(secret,{status:401})),{status:'unauthorized'});
+ assert.deepEqual(await checkWinterfestDonliProfile(secret,async()=>new Response(JSON.stringify({nickname:secret}),{status:200})),{status:'unavailable'});
 });
