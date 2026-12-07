@@ -149,7 +149,7 @@ func (c *client) process(job queuedSnapshot) {
 	s := job.Snapshot
 	c.mu.Lock()
 	s = ownRound(s, c.own)
-	if c.active && job.Session == c.session && s.valid() {
+	if c.active && job.Session == c.session && s.valid() && time.Now().Unix()-s.Provider.Timestamp<=25 && s.Provider.Timestamp-time.Now().Unix()<=25 {
 		copy := s
 		c.own = &copy
 	}
@@ -158,7 +158,7 @@ func (c *client) process(job queuedSnapshot) {
 		return
 	}
 	if time.Now().Unix()-s.Provider.Timestamp > 25 || s.Provider.Timestamp-time.Now().Unix() > 25 {
-		c.status = "Проверьте часы Windows: данные CS2 устарели"
+		c.status = "Данные CS2 устарели: проверяем свежие пакеты и часы Windows"
 		c.mu.Unlock()
 		return
 	}
@@ -202,8 +202,7 @@ func (c *client) process(job queuedSnapshot) {
 		c.status = "Подключение остановлено сервером. Проверьте ключ и подключитесь снова."
 	}
 	c.mu.Unlock()
-	go remote("/api/connect/stop", token, map[string]any{"session": session})
-
+	_,_=remote("/api/connect/stop", token, map[string]any{"session": session})
 }
 func secret() string { b := make([]byte, 24); rand.Read(b); return hex.EncodeToString(b) }
 func cfg(token string) string {
