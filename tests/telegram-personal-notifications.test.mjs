@@ -69,7 +69,7 @@ test('Telegram menu preserves payments and delivers claimed notices with acknowl
  return {ok:true,json:async()=>({ok:true,result:{}})};
  }});
  const m={chat:{type:'private',id:123},from:{id:123},text:'/start'};await relay.process({message:m});assert(calls.at(-1).body.reply_markup.keyboard.flat().some(x=>x.text==='🔔 Уведомления'));
- await relay.process({message:{...m,text:'🔔 Уведомления'}});assert.equal(calls.at(-1).body.reply_markup.inline_keyboard.length,5);assert(calls.at(-1).body.reply_markup.inline_keyboard.flat().some(x=>x.callback_data==='notice:all:1'));
+ await relay.process({message:{...m,text:'🔔 Уведомления'}});assert.equal(calls.at(-1).body.reply_markup.inline_keyboard.length,5);assert(calls.at(-1).body.text.includes('DROPSO\n\nВыбери'));assert(!calls.at(-1).body.text.includes('\\n'));assert(calls.at(-1).body.reply_markup.inline_keyboard.flat().some(x=>x.callback_data==='notice:all:1'));
  await relay.process({callback_query:{id:'cb',from:{id:456},message:{chat:m.chat,message_id:42},data:'notice:boss:1'}});assert(!calls.some(x=>x.body.action==='set'));
  await relay.process({callback_query:{id:'cb',from:m.from,message:{chat:m.chat,message_id:42},data:'notice:boss:1'}});assert(calls.some(x=>x.body.action==='set'&&x.body.telegramId==='123'&&x.body.enabled===true));
  assert(calls.at(-1).url.endsWith('/editMessageReplyMarkup'));assert.equal(calls.at(-1).body.message_id,42);assert(calls.at(-1).body.reply_markup.inline_keyboard.flat().some(x=>x.callback_data==='notice:boss:0'));
