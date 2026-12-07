@@ -3,7 +3,7 @@ import {createHash,timingSafeEqual} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 
 const DROPSO='https://dropso.site';
-const menuRows = [['⚡ DROPSO LITE', '💎 DROPSO PLUS'], ['🌃 Battle Pass'], ['👤 Профиль', '🎁 Бонусы', '💬 Помощь']];
+const menuRows = [['⚡ DROPSO LITE', '💎 DROPSO PLUS'], ['🌃 Battle Pass'], ['👤 Профиль', '🎁 Бонусы', '💬 Помощь'], ['🔔 Уведомления']];
 const menuCards = new Map([
  [menuRows[0][0], ['⚡ <b>DROPSO LITE</b> · 249 ⭐ за 30 дней', '50 приветственных монет при первой покупке. Оформление профиля, скидка 1% в магазине и 2% на Battle Pass. Лимит передачи монет — 100 в сутки.']],
  [menuRows[0][1], ['💎 <b>DROPSO PLUS</b> · 399 ⭐ за 30 дней', '100 приветственных монет суммарно (при переходе с LITE ещё 50). Анимированная рамка, расширенная статистика и оформление клана. Скидка 2% в магазине и 5% на Battle Pass.']],
@@ -23,7 +23,7 @@ export function createRelay({token='',webhookSecret='',relaySecret='',webhookUrl
  const health={ok:true,configured,dropsoReachable:null,telegramReachable:null,webhookReady:false,starsProtocol:'stars-v1',starsReachable:null,starsWebhookReady:false};
  async function tg(method,body={},timeout=8000){
   const response=await fetcher('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(timeout),redirect:'error'});
-  const data=await response.json();if(!response.ok||!data.ok)throw Error('telegram_api_failed');return data.result;
+  const data=await response.json();if(!response.ok||!data.ok){const e=Error('telegram_api_failed');e.status=response.status;e.telegramCode=data.error_code;throw e;}return data.result;
  }
  async function probe(){
   const probeUrl=async url=>{try{const r=await fetcher(url,{signal:AbortSignal.timeout(8000),redirect:'manual'});return Boolean(r.status)}catch{return false}};
@@ -84,8 +84,40 @@ export function createRelay({token='',webhookSecret='',relaySecret='',webhookUrl
   }
   return false;
  }
+ const noticeNames={skin:'🎁 Выигранные скины',winterfest:'❄️ Билеты WINTERFEST',boss:'👹 Готовность удара',wanted:'🎯 MOST WANTED'};
+ async function notices(action,body={}){
+  const res=await fetcher(DROPSO+'/api/telegram/notifications/relay',{method:'POST',headers:{'Content-Type':'application/json','X-Dropso-Relay-Secret':relaySecret},body:JSON.stringify({action,...body}),signal:AbortSignal.timeout(10000),redirect:'error'});
+  const data=await res.json();if(!res.ok||!data.ok)throw Error('notice_api_unavailable');return data;
+ }
+ async function noticeMenu(id,change){
+  const data=await notices(change?'set':'settings',{telegramId:String(id),...change});
+  if(!data.linked){await tg('sendMessage',{chat_id:id,text:'Сначала привяжи Telegram к аккаунту DROPSO на странице бонусов.',reply_markup:{inline_keyboard:[[{text:'Привязать аккаунт',url:DROPSO+'/bonuses'}]]}});return}
+  const keys=Object.keys(noticeNames),enabled=data.enabled||{};
+  await tg('sendMessage',{chat_id:id,text:'🔔 Персональные уведомления DROPSO\n\nВыбери, что хочешь получать. Новые события начнут приходить после включения; старые награды не рассылались.',reply_markup:{inline_keyboard:keys.map(kind=>[{text:(enabled[kind]?'✅ ':'⬜ ')+noticeNames[kind],callback_data:'notice:'+kind+':'+(enabled[kind]?'0':'1')}])}});
+ }
+ let noticeBusy=false,noticeLog=0;
+ async function pollNotices(){
+  if(!configured||noticeBusy)return;noticeBusy=true;
+  try{const data=await notices('collect');
+   for(const item of data.items||[]){
+    if(!/^[1-9][0-9]{0,15}$/.test(String(item.telegram_id))||!['/account','/winterfest','/bosses','/most-wanted'].includes(item.path)||typeof item.message!=='string')continue;
+    let result='sent';
+    try{await tg('sendMessage',{chat_id:Number(item.telegram_id),text:item.message,reply_markup:{inline_keyboard:[[{text:'Открыть DROPSO',url:DROPSO+item.path}]]}})}catch(e){result=e.status===403||e.telegramCode===403?'blocked':'retry'}
+    await notices('ack',{id:item.id,lease:item.lease,result});
+   }
+  }catch{if(Date.now()-noticeLog>300000){noticeLog=Date.now();log.warn('relay_notifications_unavailable')}}finally{noticeBusy=false}
+ }
+ async function noticeUpdate(update){
+  const m=update?.message,c=update?.callback_query;
+  if(m?.chat?.type==='private'&&!m.from?.is_bot&&idOk(m.from?.id)&&m.chat.id===m.from.id&&(m.text==='🔔 Уведомления'||/^\/notifications(?:@[A-Za-z0-9_]+)?$/.test(m.text||''))){await noticeMenu(m.chat.id);return true}
+  if(c?.message?.chat?.type==='private'&&!c.from?.is_bot&&idOk(c.from?.id)&&c.message.chat.id===c.from.id&&typeof c.data==='string'){
+   const match=/^notice:(skin|winterfest|boss|wanted):([01])$/.exec(c.data);if(match){await tg('answerCallbackQuery',{callback_query_id:c.id}).catch(()=>{});await noticeMenu(c.from.id,{kind:match[1],enabled:match[2]==='1'});return true}
+  }
+  return false
+ }
  async function process(update){
   if(await starsUpdate(update))return;
+  if(await noticeUpdate(update))return;
   const message=update?.message,callback=update?.callback_query;
   let nonce,id,chat;
   if(message?.chat?.type==='private'&&!message.from?.is_bot&&idOk(message.from?.id)&&message.chat.id===message.from.id){
@@ -119,11 +151,11 @@ export function createRelay({token='',webhookSecret='',relaySecret='',webhookUrl
   let update;try{update=JSON.parse(raw)}catch{return send(res,400,{error:'invalid_request'})}
   try{await process(update);send(res,200,{ok:true})}catch{log.warn('relay_update_failed');send(res,503,{error:'temporarily_unavailable'})}
  });
- return {server,health,setup,process,probeStars};
+ return {server,health,setup,process,probeStars,pollNotices};
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const relay=createRelay({token:process.env.TELEGRAM_BOT_TOKEN,webhookSecret:process.env.TELEGRAM_WEBHOOK_SECRET,relaySecret:process.env.DROPSO_RELAY_SECRET,webhookUrl:process.env.TELEGRAM_WEBHOOK_URL});
- relay.server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>{console.info('telegram_relay_listening');void relay.setup();if(relay.health.configured)setInterval(()=>void relay.probeStars(),300000).unref()});
+ relay.server.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>{console.info('telegram_relay_listening');void relay.setup();if(relay.health.configured){setInterval(()=>void relay.probeStars(),300000).unref();setInterval(()=>void relay.pollNotices(),30000).unref()}});
  process.on('SIGTERM',()=>relay.server.close());
 }
