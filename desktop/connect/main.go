@@ -19,7 +19,7 @@ import (
 )
 
 const site = "https://dropso.site"
-const version = "3.0.0"
+const version = "3.0.1"
 const protocolVersion = "1.0.1"
 
 type Snapshot struct {
@@ -134,22 +134,47 @@ func (c *client) detach() (string,string) {
 func (c *client) disconnect(){token,session:=c.detach();if session!=""{go remote("/api/connect/stop",token,map[string]any{"session":session})}}
 func (c *client) disconnectAndWait(){token,session:=c.detach();if session!=""{_,_=remote("/api/connect/stop",token,map[string]any{"session":session})}}
 
-// A round win can arrive while the dead owner observes a teammate.
-// Reuse only the owner's previously observed team/kills in that exact round.
+// Preserve the final round when GSI changes map.phase to intermission or
+// gameover in the same packet as the round result. Only normalize an observed
+// transition from the local player's live round; never infer a winner from a
+// scoreboard, a new map, or a spectated player's kills.
+func roundWinner(s Snapshot) bool {
+ return s.Round.WinTeam == "CT" || s.Round.WinTeam == "T"
+}
 func ownRound(s Snapshot, previous *Snapshot) Snapshot {
-	if s.Provider.SteamID != s.Player.SteamID && previous != nil && previous.valid() &&
-		s.Provider.AppID == 730 && s.Provider.SteamID == previous.Provider.SteamID &&
-		s.Map.Name == previous.Map.Name && s.Map.Mode == previous.Map.Mode &&
-		s.Map.Round == previous.Map.Round && s.Map.Phase == "live" && s.Round.Phase == "over" {
-		s.Player = previous.Player
-	}
-	return s
+ if previous == nil || !previous.valid() ||
+  (previous.Round.Phase != "live" && previous.Round.Phase != "freezetime") ||
+  s.Provider.AppID != 730 || s.Provider.SteamID != previous.Provider.SteamID ||
+  s.Map.Name != previous.Map.Name || s.Map.Mode != previous.Map.Mode ||
+  s.Map.Round < previous.Map.Round || s.Map.Round > previous.Map.Round+1 ||
+  s.Provider.Timestamp < previous.Provider.Timestamp || s.Provider.Timestamp-previous.Provider.Timestamp > 180 {
+  return s
+ }
+ terminal := s.Map.Phase == "intermission" || s.Map.Phase == "gameover"
+ if s.Map.Phase != "live" && !terminal { return s }
+ // A terminal frame can omit round.phase but still carry the explicit
+ // result. A missing winner stays pending; the server will not award it.
+ if s.Round.Phase != "over" && !(terminal && s.Round.Phase == "" && (roundWinner(s) || s.Map.Round == previous.Map.Round+1)) {
+  return s
+ }
+ if s.Provider.SteamID != s.Player.SteamID || s.Player.Team != previous.Player.Team ||
+  (terminal && s.Player.State.Kills < previous.Player.State.Kills) {
+  s.Player = previous.Player
+ }
+ // This is a final frame of the previously verified live round, not a
+ // new live round. Retain the protocol's existing live/over representation.
+ if terminal {
+  s.Map.Phase = "live"
+  s.Player.Activity = "playing"
+  s.Round.Phase = "over"
+ }
+ return s
 }
 func (c *client) process(job queuedSnapshot) {
 	s := job.Snapshot
 	c.mu.Lock()
 	s = ownRound(s, c.own)
-	if c.active && job.Session == c.session && s.valid() && time.Now().Unix()-s.Provider.Timestamp<=25 && s.Provider.Timestamp-time.Now().Unix()<=25 {
+	if c.active && job.Session == c.session && s.valid() && (s.Round.Phase != "over" || roundWinner(s)) && time.Now().Unix()-s.Provider.Timestamp<=25 && s.Provider.Timestamp-time.Now().Unix()<=25 {
 		copy := s
 		c.own = &copy
 	}
