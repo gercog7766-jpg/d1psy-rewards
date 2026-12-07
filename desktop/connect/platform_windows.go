@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -118,11 +117,13 @@ var trayHwnd uintptr
 var fontRegular, fontBold, brushBackground, brushSurface, brushInput, brushAccent, brushSecondary uintptr
 var taskBusy bool
 var startupPending = true
+var trayReady bool
+var lastRenderedStatus,lastRenderedGSI,lastRenderedSent string
 var taskResults = make(chan taskResult, 1)
 var scrollX, scrollY int
-const virtualWidth, virtualHeight = 1180, 975
+const virtualWidth, virtualHeight = 760, 420
 
-type taskResult struct { id int; success string; config *ConnectConfig; err error }
+type taskResult struct { id int; success string; err error }
 
 const wmTaskDone = 0x8002
 const wmRefreshStatus = 0x8003
@@ -172,10 +173,10 @@ func comboGet(id int) string {
 	if syscall.UTF16ToString(buf) == "Скин из каталога" { return "skin" }
 	return "coins"
 }
-func showWindow(){if mainWindow!=0{user32.NewProc("ShowWindow").Call(mainWindow,5);user32.NewProc("SetForegroundWindow").Call(mainWindow)}}
+func showWindow(){if mainWindow!=0{user32.NewProc("ShowWindow").Call(mainWindow,9);user32.NewProc("SetForegroundWindow").Call(mainWindow)}}
 func showExistingWindow() bool { h,_,_:=user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(wide("DropsoConnectMainWindow"))),0);if h==0{return false};user32.NewProc("ShowWindowAsync").Call(h,9);user32.NewProc("SetForegroundWindow").Call(h);return true }
 func showStartupError(s string){user32.NewProc("MessageBoxW").Call(0,uintptr(unsafe.Pointer(wide(s))),uintptr(unsafe.Pointer(wide("Dropso Connect"))),0x10)}
-func nativeStatus(s string){setText(idStatus,s)}
+func nativeStatus(s string){if s!=lastRenderedStatus{lastRenderedStatus=s;setText(idStatus,s)}}
 func setCue(id int, text string) { if h := controls[id]; h != 0 { user32.NewProc("SendMessageW").Call(h, 0x1501, 1, uintptr(unsafe.Pointer(wide(text)))) } }
 func button(parent uintptr, id int, label string, primary bool, x, y, w, h int) uintptr {
 	style := uint32(0x00008000)
@@ -183,93 +184,46 @@ func button(parent uintptr, id int, label string, primary bool, x, y, w, h int) 
 	return control(parent, id, "BUTTON", label, style, x, y, w, h)
 }
 func createMainControls(hwnd uintptr) {
-	textControl(hwnd, 1, "Dropso Connect", 24, 18, 430, 38, true)
-	textControl(hwnd, 2, "Управление CS2-дропами · настройки сохраняются в твоём аккаунте Dropso", 25, 55, 880, 24, false)
-	textControl(hwnd, 3, "COUNTER-STRIKE 2", 24, 103, 300, 22, true)
-	textControl(hwnd, 4, "Папка игры", 24, 131, 150, 20, false)
-	control(hwnd, idPath, "EDIT", "", 0x00800000|0x00000080, 24, 154, 830, 36)
-	setCue(idPath,"Определяем папку CS2…")
-	button(hwnd, idInstall, "Сохранить путь и настроить CS2", true, 875, 154, 265, 36)
-	user32.NewProc("EnableWindow").Call(controls[idInstall],0)
-
-	textControl(hwnd, 5, "ПОДКЛЮЧЕНИЕ DROPso", 24, 216, 300, 22, true)
-	textControl(hwnd, 6, "Ключ подключения", 24, 244, 230, 20, false)
-	control(hwnd, idToken, "EDIT", "", 0x00800000|0x00000080|0x00000020, 24, 267, 830, 38)
-	button(hwnd, idLoad, "Загрузить настройки", false, 875, 267, 265, 38)
-	setCue(idToken, "Вставь сюда ключ, созданный в Админка → Dropso Connect")
-	textControl(hwnd, 7, "Ключ действует 24 часа. Его нужно создать в админке и вставить сюда перед подключением.", 24, 311, 920, 20, false)
-
-	textControl(hwnd, 8, "СОБЫТИЯ И НАГРАДЫ", 24, 355, 360, 24, true)
-	textControl(hwnd, 9, "Для каждого события отдельно выбери награду и диапазон.", 24, 382, 760, 20, false)
-	textControl(hwnd, 10, "СОБЫТИЕ", 24, 419, 230, 22, true)
-	textControl(hwnd, 11, "НАГРАДА", 270, 419, 190, 22, true)
-	textControl(hwnd, 12, "МОНЕТЫ ОТ", 480, 419, 100, 22, true)
-	textControl(hwnd, 13, "МОНЕТЫ ДО", 590, 419, 100, 22, true)
-	textControl(hwnd, 14, "СКИН ОТ", 700, 419, 100, 22, true)
-	textControl(hwnd, 15, "СКИН ДО", 810, 419, 100, 22, true)
-	for i, label := range rowLabels {
-		y := 448 + i*46
-		control(hwnd, idEventBase+i, "BUTTON", label, 0x00000003|0x00010000, 24, y, 230, 34)
-		h := control(hwnd, idTypeBase+i, "COMBOBOX", "", 0x00000003|0x00200000, 270, y, 190, 240)
-		user32.NewProc("SendMessageW").Call(h, 0x0143, 0, uintptr(unsafe.Pointer(wide("Монеты"))))
-		user32.NewProc("SendMessageW").Call(h, 0x0143, 0, uintptr(unsafe.Pointer(wide("Скин из каталога"))))
-		comboSet(idTypeBase+i, "coins")
-		control(hwnd, idCoinMinBase+i, "EDIT", "5", 0x00800000|0x00000080|0x00002000, 480, y, 95, 34)
-		control(hwnd, idCoinMaxBase+i, "EDIT", "5", 0x00800000|0x00000080|0x00002000, 590, y, 95, 34)
-		control(hwnd, idSkinMinBase+i, "EDIT", "2", 0x00800000|0x00000080|0x00002000, 700, y, 95, 34)
-		control(hwnd, idSkinMaxBase+i, "EDIT", "20", 0x00800000|0x00000080|0x00002000, 810, y, 95, 34)
-	}
-
-	textControl(hwnd, 16, "Активность чата, секунд", 24, 737, 220, 20, false)
-	control(hwnd, idLookback, "EDIT", "300", 0x00800000|0x00000080|0x00002000, 24, 760, 130, 34)
-	button(hwnd, idSave, "Сохранить события", false, 180, 760, 205, 38)
-	button(hwnd, idConnect, "Подключить перед стримом", true, 405, 760, 255, 38)
-	button(hwnd, idDisconnect, "Отключить", false, 680, 760, 150, 38)
-	control(hwnd, idAuto, "BUTTON", "Запускать Dropso Connect вместе с Windows", 0x00000003|0x00010000, 24, 814, 400, 30)
-	user32.NewProc("EnableWindow").Call(controls[idAuto],0)
-	textControl(hwnd, 17, "OBS  ·  dropso.site/obs/connect", 24, 862, 600, 24, true)
-	button(hwnd, idCopyObs, "Копировать ссылку OBS", false, 875, 856, 265, 38)
-	initialStatus := "Отключено · вставь ключ подключения, затем нажми «Загрузить настройки»."
-	if startupError != "" { initialStatus = startupError }
-	control(hwnd, idStatus, "STATIC", initialStatus, 0, 24, 906, 1116, 34)
-	control(hwnd, idLast, "STATIC", "", 0, 24, 941, 1116, 24)
+ textControl(hwnd,1,"DROPSO CONNECT 3.0",20,16,700,34,true)
+ textControl(hwnd,2,"CS2 · фоновый клиент. Награды и правила на сайте.",20,53,700,26,false)
+ textControl(hwnd,3,"Папка Counter-Strike 2",20,92,700,24,true)
+ control(hwnd,idPath,"EDIT","",0x00800000|0x00000080,20,120,490,34)
+ button(hwnd,idInstall,"Настроить CS2",true,526,120,210,34)
+ user32.NewProc("EnableWindow").Call(controls[idInstall],0)
+ setCue(idPath,"Поиск Steam…")
+ textControl(hwnd,4,"Ключ подключения (24 часа)",20,169,700,24,true)
+ control(hwnd,idToken,"EDIT","",0x00800000|0x00000080|0x00000020,20,198,490,34)
+ button(hwnd,idConnect,"Подключить",true,526,198,210,34)
+ setCue(idToken,"Ключ из админки Dropso")
+ button(hwnd,idLoad,"Настройки в браузере",false,20,249,230,38)
+ button(hwnd,idDisconnect,"Отключить",false,262,249,146,38)
+ button(hwnd,idCopyObs,"Свернуть в трей",false,420,249,316,38)
+ control(hwnd,idAuto,"BUTTON","Запускать вместе с Windows (в трее)",0x00000003|0x00010000,20,302,700,30)
+ user32.NewProc("EnableWindow").Call(controls[idAuto],0)
+ control(hwnd,idStatus,"STATIC","Отключено. Настройте игру и вставьте ключ.",0,20,345,716,42)
+ control(hwnd,idLast,"STATIC","CS2: нет данных · Dropso: нет отправок",0,20,391,716,25)
 }
-func configFromControls()ConnectConfig{events:=map[string]EventRule{};enabled:=false;for i,key:=range rowIDs{a,_:=strconv.Atoi(getText(idCoinMinBase+i));b,_:=strconv.Atoi(getText(idCoinMaxBase+i));lo,_:=strconv.Atoi(getText(idSkinMinBase+i));hi,_:=strconv.Atoi(getText(idSkinMaxBase+i));on:=checked(idEventBase+i);enabled=enabled||on;events[key]=EventRule{Enabled:on,Type:comboGet(idTypeBase+i),CoinMin:a,CoinMax:b,Min:lo,Max:hi}};look,_:=strconv.Atoi(getText(idLookback));return ConnectConfig{Enabled:enabled,Events:events,Modes:[]string{"competitive","scrimcomp2v2","casual","deathmatch","gungameprogressive"},Cooldown:0,Lookback:look,MinViewers:1,MaxAwards:1000,Budget:1000000,TradeRequired:false,ExcludePrevious:false}}
-func applyConfig(cfg ConnectConfig){for i,key:=range rowIDs{r:=cfg.Events[key];setChecked(idEventBase+i,r.Enabled);comboSet(idTypeBase+i,r.Type);setText(idCoinMinBase+i,strconv.Itoa(r.CoinMin));setText(idCoinMaxBase+i,strconv.Itoa(r.CoinMax));setText(idSkinMinBase+i,strconv.Itoa(r.Min));setText(idSkinMaxBase+i,strconv.Itoa(r.Max))};setText(idLookback,strconv.Itoa(cfg.Lookback))}
-func copyText(s string){opened,_,_:=user32.NewProc("OpenClipboard").Call(mainWindow);if opened==0{return};defer user32.NewProc("CloseClipboard").Call();user32.NewProc("EmptyClipboard").Call();data:=append(syscall.StringToUTF16(s),0);mem,_,_:=kernel32.NewProc("GlobalAlloc").Call(0x0002,uintptr(len(data)*2));ptr,_,_:=kernel32.NewProc("GlobalLock").Call(mem);if ptr==0{return};copy((*[1<<20]uint16)(unsafe.Pointer(ptr))[:len(data)],data);kernel32.NewProc("GlobalUnlock").Call(mem);user32.NewProc("SetClipboardData").Call(13,mem)}
-func runTask(id int, success string, fn func() (*ConnectConfig, error)) {
-	if taskBusy { return }
-	taskBusy = true
-	for _, buttonID := range []int{idInstall, idLoad, idSave, idConnect, idAuto} { user32.NewProc("EnableWindow").Call(controls[buttonID], 0) }
-	setAppStatus("Выполняю запрос… окно остаётся доступным.")
-	go func() { cfg, err := fn(); taskResults <- taskResult{id: id, success: success, config: cfg, err: err}; user32.NewProc("PostMessageW").Call(mainWindow, wmTaskDone, 0, 0) }()
+func runTask(id int, success string, fn func() error) {
+ if taskBusy{return};taskBusy=true
+ for _, b:=range []int{idInstall,idConnect,idDisconnect,idAuto}{user32.NewProc("EnableWindow").Call(controls[b],0)}
+ nativeStatus("Выполняется запрос…")
+ go func(){err:=fn();taskResults<-taskResult{id:id,success:success,err:err};user32.NewProc("PostMessageW").Call(mainWindow,wmTaskDone,0,0)}()
 }
-func handleCommand(id int) {
-	token := strings.TrimSpace(getText(idToken))
-	switch id {
-	case idInstall:
-		path := getText(idPath)
-		runTask(id, "CS2 настроена. Если игра запущена — перезапусти её.", func() (*ConnectConfig, error) { return nil, installGame(path) })
-	case idLoad:
-		runTask(id, "Настройки загружены из Dropso.", func() (*ConnectConfig, error) { cfg, err := loadConnectConfig(token); return &cfg, err })
-	case idSave:
-		cfg := configFromControls()
-		runTask(id, "События сохранены.", func() (*ConnectConfig, error) { return nil, saveConnectConfig(token, cfg) })
-	case idConnect:
-		runTask(id, "Подключено. Можно запускать CS2.", func() (*ConnectConfig, error) { return nil, connectWithKey(token) })
-	case idDisconnect:
-		disconnectClient(); nativeStatus("Подключение остановлено.")
-	case idAuto:
-		enabled := checked(idAuto)
-		runTask(id, "Настройка автозапуска сохранена.", func() (*ConnectConfig, error) { return nil, autostart(enabled) })
-	case idCopyObs:
-		copyText("https://dropso.site/obs/connect"); nativeStatus("Ссылка OBS скопирована.")
-	}
+func hideToTray(){if trayReady{user32.NewProc("ShowWindow").Call(mainWindow,0)}else{user32.NewProc("ShowWindow").Call(mainWindow,6)}}
+func handleCommand(id int){
+ switch id {
+ case idLoad: openBrowser(site+"/admin/connect")
+ case idCopyObs: hideToTray()
+ case idInstall: path:=getText(idPath);runTask(id,"CS2 настроена. После первого запуска 3.0 перезапусти игру.",func()error{return installGame(path)})
+ case idConnect: token:=strings.TrimSpace(getText(idToken));runTask(id,"Подключено. Ожидаем CS2.",func()error{return connectWithKey(token)})
+ case idDisconnect: if !taskBusy{disconnectClient();nativeStatus("Подключение остановлено.")}
+ case idAuto: enabled:=checked(idAuto);runTask(id,"Автозапуск обновлён.",func()error{return autostart(enabled)})
+ }
 }
-func refreshStatus() {
-	c.mu.Lock(); status, last := c.status, c.last; c.mu.Unlock()
-	if status != "" && !taskBusy { nativeStatus(status) }
-	if last != "" { setText(idLast, "Последние данные CS2: "+last) }
+func refreshStatus(){
+ c.mu.Lock();status,last,gsi:=c.status,c.last,c.lastGSI;c.mu.Unlock()
+ if !taskBusy&&status!=""{nativeStatus(status)}
+ if gsi!=lastRenderedGSI||last!=lastRenderedSent{lastRenderedGSI,lastRenderedSent=gsi,last;if gsi==""{gsi="нет данных"};if last==""{last="нет отправок"};setText(idLast,"CS2: "+gsi+" · Dropso: "+last)}
 }
 func setControlColors(hdc, hwnd uintptr, which uint32) uintptr {
 	if which == 0x0133 { // edit controls
@@ -296,9 +250,9 @@ func finishTask() {
 	var result taskResult
 	select { case result = <-taskResults: default: return }
 	taskBusy = false
-	for _, buttonID := range []int{idInstall, idLoad, idSave, idConnect, idAuto} { if startupPending && (buttonID==idInstall || buttonID==idAuto) {continue};user32.NewProc("EnableWindow").Call(controls[buttonID], 1) }
+	for _, buttonID := range []int{idInstall,idConnect,idDisconnect,idAuto} { if startupPending && (buttonID==idInstall || buttonID==idAuto) {continue};user32.NewProc("EnableWindow").Call(controls[buttonID], 1) }
 	if result.err != nil { setAppStatus(result.err.Error()); return }
-	if result.config != nil { applyConfig(*result.config) }
+	if result.id==idConnect {setText(idToken,"")}
 	setAppStatus(result.success)
 }
 func setAppStatus(s string) { c.mu.Lock(); c.status = s; c.mu.Unlock(); nativeStatus(s) }
@@ -369,7 +323,11 @@ func windowProcedure(hwnd uintptr, m uint32, wp, lp uintptr) uintptr {
 	case wmRefreshStatus, 0x0113:
 		refreshStatus(); return 0
 	case 0x0010:
-		user32.NewProc("ShowWindow").Call(hwnd, 0); return 0
+        hideToTray(); return 0
+    case 0x0112:
+        if wp&0xfff0==0xf020 {hideToTray();return 0}
+	case 0x8005:
+        user32.NewProc("DestroyWindow").Call(hwnd);return 0
 	case 0x0002:
 		user32.NewProc("KillTimer").Call(hwnd, 1)
 		user32.NewProc("PostQuitMessage").Call(0); return 0
@@ -398,12 +356,12 @@ func runTray(open, exit func()) {
 	cl.Instance=moduleInstance
 	cl.Cursor,_,_=user32.NewProc("LoadCursorW").Call(0,32512)
 	if atom,_,_:=user32.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&cl)));atom==0 {showStartupError("Не удалось зарегистрировать окно Dropso Connect.");return}
-	width, height := 1220, 1000
+	width, height := 800, 490
 	screenW, _, _ := user32.NewProc("GetSystemMetrics").Call(0)
 	screenH, _, _ := user32.NewProc("GetSystemMetrics").Call(1)
 	if int(screenW) < width+60 { width = int(screenW)-60 }
 	if int(screenH) < height+100 { height = int(screenH)-100 }
-	if width < 800 { width = 800 }; if height < 620 { height = 620 }
+	if width < 520 { width = 520 }; if height < 360 { height = 360 }
 	hwnd, _, _ := user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(windowClass)), uintptr(unsafe.Pointer(wide("Dropso Connect "+version))), 0x00ff0000, 30, 30, uintptr(width), uintptr(height), 0, 0, moduleInstance, 0)
 	if hwnd==0 {showStartupError("Не удалось создать окно Dropso Connect.");return}
 	mainWindow = hwnd
@@ -416,7 +374,7 @@ func runTray(open, exit func()) {
 			if lp == 0x202 || lp == 0x203 { open() }
 			if lp == 0x205 {
 				menu, _, _ := user32.NewProc("CreatePopupMenu").Call()
-				for _, x := range []struct { id uintptr; label string }{{1, "Открыть Dropso Connect"}, {2, "Отключить"}, {3, "Выход"}} {
+				for _, x := range []struct { id uintptr; label string }{{1, "Открыть Dropso Connect"}, {4, "Настройки в браузере"}, {2, "Отключить"}, {3, "Выход"}} {
 					t := wide(x.label); user32.NewProc("AppendMenuW").Call(menu, 0, x.id, uintptr(unsafe.Pointer(t)))
 				}
 				var p point
@@ -424,7 +382,7 @@ func runTray(open, exit func()) {
 				user32.NewProc("SetForegroundWindow").Call(w)
 				id, _, _ := user32.NewProc("TrackPopupMenu").Call(menu, 0x100, uintptr(p.X), uintptr(p.Y), 0, w, 0)
 				user32.NewProc("DestroyMenu").Call(menu)
-				switch id { case 1: open(); case 2: disconnectClient(); nativeStatus("Подключение остановлено."); case 3: exit() }
+				switch id { case 1: open(); case 2: if !taskBusy{disconnectClient(); nativeStatus("Подключение остановлено.")}; case 3: if !taskBusy{taskBusy=true;nativeStatus("Завершаем подключение…");go func(){exit();user32.NewProc("PostMessageW").Call(mainWindow,0x8005,0,0)}()}; case 4: openBrowser(site+"/admin/connect") }
 			}
 			return 0
 		}
@@ -442,9 +400,11 @@ func runTray(open, exit func()) {
 	n := notify{Wnd: trayHwnd, ID: 1, Flags: 7, Callback: 0x8001, Icon: icon}
 	n.Size = uint32(unsafe.Sizeof(n))
 	copy(n.Tip[:], syscall.StringToUTF16("Dropso Connect "+version+" · CS2"))
-	shell32.NewProc("Shell_NotifyIconW").Call(0, uintptr(unsafe.Pointer(&n)))
+	added,_,_:=shell32.NewProc("Shell_NotifyIconW").Call(0, uintptr(unsafe.Pointer(&n)))
+ trayReady=added!=0
+ if !trayReady{showWindow();nativeStatus("Не удалось создать значок трея. Окно будет сворачиваться в панель задач.")}
 	defer shell32.NewProc("Shell_NotifyIconW").Call(2, uintptr(unsafe.Pointer(&n)))
-	if len(os.Args) > 1 && os.Args[1] == "--startup" { user32.NewProc("ShowWindow").Call(mainWindow, 0) }
+	if trayReady && len(os.Args) > 1 && os.Args[1] == "--startup" { user32.NewProc("ShowWindow").Call(mainWindow, 0) }
 	var m msg
 	for {
 		r, _, _ := user32.NewProc("GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
