@@ -25,7 +25,7 @@ returns jsonb language plpgsql set search_path='' as $$
 declare outcome jsonb;
 begin
  -- Only the actual organizer may review an enabled approved partner's record.
- if not public.rewards_winterfest_partner_allowed(p_actor,p_channel) then raise exception 'invalid_review';end if;
+ if p_actor is null or p_channel is null or p_actor=p_channel or not exists(select 1 from public.rewards_streamers s where s.twitch_broadcaster_id=p_actor and s.is_primary and s.enabled) or (p_action is distinct from 'reject' and not public.rewards_winterfest_partner_allowed(p_actor,p_channel)) then raise exception 'invalid_review';end if;
  -- Reuse the existing timestamp, stream-window, identity and settlement checks.
  outcome:=public.rewards_winterfest_donation_review(p_provider,p_event,p_channel,p_channel,p_action,p_login,p_paid_at);
  update public.rewards_winterfest_donations set reviewed_by=p_actor where provider=p_provider and event_id=p_event and broadcaster=p_channel;
