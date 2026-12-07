@@ -61,11 +61,11 @@ jobs:
             if (![NativeConnectSmoke]::IsWindowVisible($hwnd)) { throw 'Second launch did not restore hidden window' }
           } finally { Stop-Process -Id $program.Id -ErrorAction SilentlyContinue }
       - name: Package the admin download
-        if: github.event_name == 'push'
         shell: pwsh
         run: |
           Copy-Item desktop/connect/DropsoConnect.exe public/downloads/DropsoConnect.exe
           python scripts/connect/package.py
+          python -c "import gzip,hashlib,json; d=json.load(open('public/downloads/DropsoConnect.json',encoding='utf-8')); b=gzip.open('public/downloads/DropsoConnect.exe.gz','rb').read(); assert len(b)==d['size'] and hashlib.sha256(b).hexdigest()==d['sha256']"
       - name: Publish the packaged download
         if: github.event_name == 'push'
         shell: bash
