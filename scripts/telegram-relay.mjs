@@ -135,7 +135,7 @@ export function createRelay({token='',webhookSecret='',relaySecret='',webhookUrl
    if(messageId){
     await tg('editMessageReplyMarkup',{chat_id:id,message_id:messageId,reply_markup}).catch(e=>{if(e.telegramCode!==400)throw e});
    }else{
-    await tg('sendMessage',{chat_id:id,text:'🔔 Персональные уведомления DROPSO\\n\\nВыбери нужные уведомления. Настройки сохраняются сразу после нажатия. Можно включить или отключить всё одной кнопкой.',reply_markup});
+    await tg('sendMessage',{chat_id:id,text:'🔔 Персональные уведомления DROPSO\n\nВыбери нужные уведомления. Настройки сохраняются сразу после нажатия. Можно включить или отключить всё одной кнопкой.',reply_markup});
    }
   });
   noticeTasks.set(id,task);
