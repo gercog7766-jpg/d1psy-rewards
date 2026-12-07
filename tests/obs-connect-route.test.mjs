@@ -21,6 +21,10 @@ test('OBS Connect page is registered and serves the transparent winner overlay',
    assert(html.includes('connectWinner'));
    assert(html.includes('connectEvent'));
    assert(html.includes('connectPrize'));
+   assert.match(html,/\.box\{position:relative;width:290px/);
+   assert.match(html,/transform:rotate\(-2\.5deg\)/);
+   assert.match(html,/id="connectPrize"[\s\S]*?id="connectWinner"[\s\S]*?id="connectEvent"/);
+   assert(html.includes('Получил:'));assert(html.includes('За:'));
    assert(html.includes('/api/public/connect/state'));
    assert((response.headers.get('cache-control')||'').includes('no-store'));
    const dom=new JSDOM(html,{url:'https://dropso.site/obs/connect',runScripts:'outside-only'}),w=dom.window,d=w.document;const timeouts=[];let tick;
