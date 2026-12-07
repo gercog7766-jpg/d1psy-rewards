@@ -20,7 +20,7 @@ export function wantedNoticeMilestone(tasks:{id:string;target:number}[],metrics:
  return ratio===1?100:Math.min(75,Math.floor(ratio*4)*25);
 }
 export function installTelegramPersonalNotifications(app:Express,db:SupabaseClient,tickets:Tickets){
- let running=false;
+ let running=false,lastLog=0;
  const secret=process.env.BONUS_TELEGRAM_RELAY_SECRET||'';
  async function rpc(name:string,args:Record<string,unknown>={}){
   const r=await db.rpc(name,args);if(r.error)throw Error(r.error.code||'notice_rpc_failed');return r.data;
@@ -75,6 +75,11 @@ export function installTelegramPersonalNotifications(app:Express,db:SupabaseClie
    finally{const result=await db.from('rewards_tg_notice_preferences').update({checked_at:new Date().toISOString()}).eq('user_id',uid);if(result.error)console.warn('tg_notice_cursor_failed')}
   }
  }
+ async function tick(){
+  if(running)return;running=true;
+  try{await collect()}catch{if(Date.now()-lastLog>300000){lastLog=Date.now();console.warn('tg_notice_collection_unavailable')}}finally{running=false}
+ }
+ if(secret.length>=32&&process.env.REWARDS_ENGINE_ENABLED!=='false'){const timer=setInterval(()=>void tick(),30000);timer.unref()}
  app.post('/api/telegram/notifications/relay',async(q,r)=>{
   r.set('Cache-Control','private,no-store');
   const supplied=q.get('X-Dropso-Relay-Secret')||'';
@@ -85,9 +90,7 @@ export function installTelegramPersonalNotifications(app:Express,db:SupabaseClie
   try{
    if(d.action==='settings'||d.action==='set'){const state=await rpc('rewards_tg_notice_settings',{p_telegram:d.telegramId,p_kind:d.action==='set'?d.kind:null,p_enabled:d.action==='set'?d.enabled:null});return void r.json({ok:true,...state})}
    if(d.action==='ack'){const ok=await rpc('rewards_tg_notice_ack',{p_id:d.id,p_lease:d.lease,p_result:d.result});return void r.json({ok})}
-   if(running)return void r.json({ok:true,items:[]});
-   running=true;
-   try{await collect();r.json({ok:true,items:await rpc('rewards_tg_notice_claim')})}finally{running=false}
+   r.json({ok:true,items:await rpc('rewards_tg_notice_claim')});
   }catch{r.status(503).json({error:'notifications_unavailable'})}
  });
 }
