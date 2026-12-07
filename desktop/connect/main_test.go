@@ -96,6 +96,7 @@ func TestSpectatorCannotSupplyKillsButOwnerCanWinAfterDeath(t *testing.T) {
 	owner := sample()
 	owner.Map.Mode = "competitive"
 	owner.Map.Round = 5
+	owner.Round.Phase = "live"
 	owner.Player.State.Kills = 2
 	observed := owner
 	observed.Player.SteamID = "76561198000000002"
@@ -110,8 +111,12 @@ func TestSpectatorCannotSupplyKillsButOwnerCanWinAfterDeath(t *testing.T) {
 		t.Fatal("lost own identity or used spectator kills")
 	}
 	observed.Map.Round++
+	if result := ownRound(observed, &owner); !result.valid() || result.Player.State.Kills != 2 {
+		t.Fatal("lost owner's result when round counter increments")
+	}
+	observed.Map.Round++
 	if ownRound(observed, &owner).valid() {
-		t.Fatal("cached owner crossed rounds")
+		t.Fatal("cached owner crossed more than one round")
 	}
 }
 
@@ -143,4 +148,71 @@ func TestTemporaryServerFailureKeepsSessionAndRetriesSameSequence(t *testing.T){
  x.process(queuedSnapshot{s,"test"});if !x.active||x.session!="test"||calls!=2||seqs[0]!=seqs[1]{t.Fatal("transient failure closed session or duplicated sequence")}
  x.process(queuedSnapshot{s,"test"});if !x.active||x.last==""||seqs[2]!=2{t.Fatal("did not recover")}
  x.process(queuedSnapshot{s,"test"});if x.active||x.session!=""{t.Fatal("server stop ignored")}
+}
+
+func TestTerminalRoundTransitions(t *testing.T) {
+ owner:=sample()
+ owner.Map.Mode="competitive"
+ owner.Map.Round=11
+ owner.Round.Phase="live"
+ owner.Provider.Timestamp=100
+ owner.Player.State.Kills=3
+ for _,phase:=range []string{"intermission","gameover"} {
+  t.Run(phase,func(t *testing.T){
+   end:=owner
+   end.Map.Phase=phase
+   end.Map.Round++
+   end.Provider.Timestamp++
+   end.Round.Phase="over"
+   end.Round.WinTeam="CT"
+   end.Player.State.Kills=4
+   end.Player.Activity="menu"
+   normalized:=ownRound(end,&owner)
+   if !normalized.valid() || normalized.Round.Phase!="over" || normalized.Round.WinTeam!="CT" || normalized.Player.State.Kills!=4 || normalized.Map.Round!=12 {t.Fatal("terminal result lost",normalized)}
+   // Team swap or spectator must not substitute another player's kills.
+   end.Player.Team="T"
+   end.Player.State.Kills=0
+   end.Player.SteamID="76561198000000002"
+   normalized=ownRound(end,&owner)
+   if !normalized.valid() || normalized.Player.Team!="CT" || normalized.Player.State.Kills!=3 {t.Fatal("terminal spectator/side change not normalized",normalized)}
+   // No trustworthy prior live round: no terminal reward frame.
+   if ownRound(end,nil).valid(){t.Fatal("unobserved terminal accepted")}
+   stale:=owner;stale.Provider.Timestamp=-1000
+   if ownRound(end,&stale).valid(){t.Fatal("stale live round reused")}
+   ended:=owner;ended.Round.Phase="over"
+   if ownRound(end,&ended).valid(){t.Fatal("completed round reused")}
+   wrong:=end;wrong.Map.Round+=2
+   if ownRound(wrong,&owner).valid(){t.Fatal("unrelated round accepted")}
+   wrong=end;wrong.Map.Name="de_nuke"
+   if ownRound(wrong,&owner).valid(){t.Fatal("cross-map result accepted")}
+   wrong=end;wrong.Map.Phase="warmup"
+   if ownRound(wrong,&owner).valid(){t.Fatal("warmup accepted")}
+   // Explicit winner is still required by the server.
+   end.Round.WinTeam=""
+   pending:=ownRound(end,&owner)
+   if !pending.valid() || pending.Round.WinTeam!="" || pending.Round.Phase!="over" {t.Fatal("pending frame fabricated winner or lost result")}
+   end.Round.WinTeam="T"
+   end.Round.Phase=""
+   final:=ownRound(end,&owner)
+   if !final.valid() || final.Round.Phase!="over" || final.Round.WinTeam!="T" {t.Fatal("explicit terminal winner lost")}
+  })
+ }
+}
+
+func TestTerminalPendingWinnerKeepsLiveBaseline(t *testing.T){
+ old:=httpClient;t.Cleanup(func(){httpClient=old})
+ var packets []map[string]any
+ httpClient=&http.Client{Transport:fakeTransport(func(r *http.Request)(*http.Response,error){
+  var data map[string]any;_ = json.NewDecoder(r.Body).Decode(&data);packets=append(packets,data)
+  return &http.Response{StatusCode:200,Body:io.NopCloser(strings.NewReader("{}"))},nil
+ })}
+ x:=client{active:true,session:"test",token:"token"}
+ owner:=sample();owner.Round.Phase="live";owner.Map.Mode="competitive";owner.Map.Round=11;owner.Provider.Timestamp=time.Now().Unix();owner.Player.State.Kills=3
+ x.process(queuedSnapshot{owner,"test"})
+ end:=owner;end.Map.Phase="intermission";end.Map.Round=12;end.Round.Phase="over";end.Player.SteamID="76561198000000002";end.Player.State.Kills=9
+ x.process(queuedSnapshot{end,"test"})
+ if x.own==nil||x.own.Round.Phase!="live"{t.Fatal("pending frame erased live baseline")}
+ end.Round.WinTeam="CT"
+ x.process(queuedSnapshot{end,"test"})
+ if len(packets)!=3||packets[1]["winner"]!=""||packets[2]["winner"]!="CT"||packets[2]["kills"]!=float64(3)||packets[2]["live"]!=true{t.Fatal("terminal transition did not reach server",packets)}
 }
