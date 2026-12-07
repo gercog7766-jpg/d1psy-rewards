@@ -1,4 +1,4 @@
-# Dropso Connect 3.0.1
+# Dropso Connect 3.0.2
 
 Owner-only CS2 integration at `/admin/connect`. The Windows x64 executable is downloaded from the authenticated admin page; the page displays the actual packaged manifest version. All reward rules, ranges, modes, chat lookback and limits are managed in the browser, not in the Windows program.
 
@@ -19,3 +19,9 @@ Verified Twitch EventSub messages are recorded before normal giveaway channel ro
 With Go 1.25.4 available, `scripts/connect/build.sh` runs desktop unit tests, cross-compiles the Windows GUI executable, and regenerates the reproducible gzip plus manifest from the application version. Commit the gzip and manifest, not the uncompressed intermediate `.exe`. The Windows GitHub Actions job tests native code and smoke-starts the actual Windows application, checks that a visible responsive window appears, that a second launch exits and restores the first, and denies unauthenticated panel/GSI requests. Server/PGlite/UI tests run in the normal deploy gate. Actual CS2 and the owner's interactive desktop must still be checked on the owner's PC; a synthetic smoke check cannot prove live-game integration.
 
 Apply `dropso_connect` and the later `connect_program_config` migration before deploying the server. The legacy program configuration API remains compatible with existing clients, but 3.0 does not use it to edit rules. It only adds private service-role tables/functions and starts disabled. No existing giveaway settings or wallet balances change. Database APIs are security invoker with a fixed empty search path, RLS on all new tables, and no anon/authenticated grants. Keep historical sessions and awards for audit; later retention work can remove old chat rows without deleting awards.
+
+## Round troubleshooting (3.0.2)
+
+A direct transition from an observed live round to the next completed-round counter with freezetime and an explicit winning team is normalized into the existing round-over protocol, including the final round of a match. Missing winners are never inferred. If the player is spectating or the next freeze packet resets round kills, the last verified local-player count is retained; this cannot reconstruct unobserved kills.
+
+The local worker stores sanitized raw and normalized frames and submission results in `%APPDATA%/DropsoConnect/telemetry.jsonl` and one rotated `.previous` file (about 2 MiB each). The trace excludes Steam IDs, authorization secrets and spectator kill counts. It contains map, phase, round, own-player indicator, known kills and result, sequence and submission status. A trace records only processed frames, not packets lost before the client or dropped from the worker queue. No server API or new database migration is required for 3.0.2.
