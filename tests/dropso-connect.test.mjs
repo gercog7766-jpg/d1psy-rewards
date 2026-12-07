@@ -19,6 +19,7 @@ async function fixture(configure=true){
  const exclusion=await readFile(new URL('../supabase/migrations/20261114114824_exclude_admins_from_stream_drops.sql',import.meta.url),'utf8');
  await db.exec(`set check_function_bodies=off; ${exclusion} reset check_function_bodies;`);
  await db.exec(await readFile(new URL('../supabase/migrations/20261207150000_connect_exact_round_rewards.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261207190000_connect_round_boundary_fix.sql',import.meta.url),'utf8'));
  await db.exec('set role service_role');
  const call=async(fn,args)=>(await db.query('select '+fn+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') d',args.map(v=>v&&typeof v==='object'?JSON.stringify(v):v))).rows[0].d;
  const admin=(action,body={})=>call('rewards_connect_admin',['100',action,body]);
@@ -103,4 +104,18 @@ test('Connect OBS returns only recent awarded events with reward details and no 
  const app=express();installDropsoConnect(app,(_q,_r,n)=>n(),db);const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const url='http://127.0.0.1:'+server.address().port+'/api/public/connect/state';
  try{const response=await fetch(url),d=await response.json();assert.equal(d.visible,true);assert.equal(d.items.length,2);const skin=d.items.find(x=>x.id===a),money=d.items.find(x=>x.id===b);assert.equal(skin.image,'https://dropso.site/skin.webp');assert.equal(skin.prize,'Test skin');assert.equal(money.rewardType,'coins');assert.equal(money.prize,'5 монет');assert(!JSON.stringify(d).includes(win));assert(!JSON.stringify(d).includes(coin));tables.rewards_connect_sessions[0].last_seen=new Date(Date.now()-60000).toISOString();assert.equal((await(await fetch(url)).json()).visible,false);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+});
+
+test('CS2 increments map.round on round over, then starts next round at same count',async()=>{
+ const f=await fixture();try{const {session,ingest,chat,admin,db}=f;await admin('configure',{config:{...config,events:{...config.events,kill3:rule(true),kill4:rule(true),win:rule(true,'coins')}}});
+ let seq=0;const at=Math.floor(Date.now()/1000)-15;const frame=(round,kills,phase,winner='',offset=0)=>snapshot(session,++seq,kills,{round,phase,winner,at:at+offset});
+ await ingest(frame(0,0,'live','',0));await chat();await ingest(frame(0,2,'live','',1));await ingest(frame(0,3,'live','',2));assert.equal((await admin('state')).session.awards,0);
+ await ingest(frame(1,3,'over','CT',3));let d=await admin('state');assert.equal(d.session.awards,2);assert.equal(d.session.kills,3);assert.equal(d.session.wins,1);
+ await ingest(frame(1,3,'over','CT',4));assert.equal((await admin('state')).session.awards,2);
+ await ingest(frame(1,0,'freezetime','',5));await ingest(frame(1,0,'live','',6));await chat();await ingest(frame(1,4,'live','',7));assert.equal((await admin('state')).session.awards,2);
+ await ingest(frame(2,4,'over','',8));assert.equal((await admin('state')).session.awards,2);
+ await ingest(frame(2,4,'over','T',9));d=await admin('state');assert.equal(d.session.awards,3);assert.equal(d.session.kills,7);assert.equal(d.session.wins,1);
+ await ingest(frame(2,4,'live','',10));await ingest(frame(2,4,'over','T',11));d=await admin('state');assert.equal(d.session.awards,3);assert.deepEqual(d.history.map(x=>x.kind).sort(),['kill3','kill4','win']);assert.equal((await db.query('select count(*) n from rewards_coin_transactions')).rows[0].n,3);
+ assert(d.session.event_state._round_trace.some(x=>x.finished));assert(d.session.event_state._round_trace.length<=12);
+ }finally{await f.db.close()}
 });
