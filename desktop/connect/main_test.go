@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+ "io"
+ "net/http"
+ "time"
 	"os"
 	"path/filepath"
 	"strings"
@@ -110,4 +113,34 @@ func TestSpectatorCannotSupplyKillsButOwnerCanWinAfterDeath(t *testing.T) {
 	if ownRound(observed, &owner).valid() {
 		t.Fatal("cached owner crossed rounds")
 	}
+}
+
+func TestQueueDropsUnchangedFramesAndNeverBlocks(t *testing.T) {
+ x:=client{active:true,session:"test",queue:make(chan queuedSnapshot,2)}
+ s:=sample();s.Provider.Timestamp=time.Now().Unix()
+ if !x.enqueue(s)||!x.enqueue(s)||len(x.queue)!=1{t.Fatal("unchanged packets queued")}
+ s.Player.State.Kills=1;x.enqueue(s)
+ s.Player.State.Kills=2;if !x.enqueue(s)||len(x.queue)!=2{t.Fatal("queue blocked")}
+ if (<-x.queue).Snapshot.Player.State.Kills!=1||(<-x.queue).Snapshot.Player.State.Kills!=2{t.Fatal("latest changes were not retained")}
+ x.active=false;if !x.enqueue(s)||len(x.queue)!=0||x.lastGSI==""{t.Fatal("disconnected diagnostics failed")}
+}
+func TestLocalSecretPersistsWithoutSavingAccountKey(t *testing.T){
+ root:=t.TempDir();t.Setenv("APPDATA",root);t.Setenv("XDG_CONFIG_HOME",root)
+ a,b:=localSecret(),localSecret();if len(a)!=48||a!=b{t.Fatal("local GSI token not stable")}
+}
+type fakeTransport func(*http.Request)(*http.Response,error)
+func (f fakeTransport) RoundTrip(r *http.Request)(*http.Response,error){return f(r)}
+func TestTemporaryServerFailureKeepsSessionAndRetriesSameSequence(t *testing.T){
+ old:=httpClient;t.Cleanup(func(){httpClient=old})
+ codes:=[]int{503,503,200,409};seqs:=[]float64{};calls:=0
+ httpClient=&http.Client{Transport:fakeTransport(func(r *http.Request)(*http.Response,error){
+ if r.URL.Path!="/api/connect/snapshot"{return &http.Response{StatusCode:200,Body:io.NopCloser(strings.NewReader("{}"))},nil}
+ var data map[string]any;_ = json.NewDecoder(r.Body).Decode(&data);seqs=append(seqs,data["seq"].(float64))
+ code:=codes[calls];calls++;body:="{}";if code==503{body="{\"error\":\"connect_unavailable\"}"};if code==409{body="{\"error\":\"session_closed\"}"}
+ return &http.Response{StatusCode:code,Body:io.NopCloser(strings.NewReader(body))},nil
+ })}
+ x:=client{active:true,session:"test",token:"token"};s:=sample();s.Provider.Timestamp=time.Now().Unix()
+ x.process(queuedSnapshot{s,"test"});if !x.active||x.session!="test"||calls!=2||seqs[0]!=seqs[1]{t.Fatal("transient failure closed session or duplicated sequence")}
+ x.process(queuedSnapshot{s,"test"});if !x.active||x.last==""||seqs[2]!=2{t.Fatal("did not recover")}
+ x.process(queuedSnapshot{s,"test"});if x.active||x.session!=""{t.Fatal("server stop ignored")}
 }
