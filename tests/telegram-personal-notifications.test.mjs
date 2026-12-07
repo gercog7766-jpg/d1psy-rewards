@@ -82,3 +82,43 @@ test('Telegram menu preserves payments and delivers claimed notices with acknowl
 
  await relay.pollNotices();assert(calls.some(x=>x.url.endsWith('/sendMessage')&&x.body.text==='Notice'&&x.body.chat_id===123));assert(calls.some(x=>x.body.action==='ack'&&x.body.id===id&&x.body.lease===lease&&x.body.result==='sent'));
 });
+
+test('reward notifications allow only requested sources and never replay previous grants',async()=>{
+ const db=new PGlite(),uid=randomUUID(),other=randomUUID(),prize=randomUUID();
+ try{
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create table rewards_users(id uuid primary key,banned boolean default false,participation_restricted boolean default false);
+ create table rewards_bonus_telegram_links(user_id uuid primary key references rewards_users,telegram_id text unique);
+ create table rewards_prizes(id uuid primary key,name text);
+ create table rewards_wins(id uuid primary key,user_id uuid,prize_id uuid,round_id uuid,source_type text,won_at timestamptz);
+ create table rewards_coin_transactions(id uuid primary key,user_id uuid,amount int,transaction_type text,note text,created_at timestamptz);
+ create table rewards_connect_awards(id uuid primary key,win_id uuid,coin_id uuid,winner uuid,kind text,status text);
+ create table rewards_admin_shop_grants(win_id uuid,user_id uuid);
+ create table rewards_boss_runs(id uuid primary key,status text,hidden boolean);
+ create table rewards_boss_cooldowns(run_id uuid,user_id uuid,remaining_seconds bigint,last_attack_at timestamptz);
+ create function rewards_boss_presence_eligible(uuid) returns boolean language sql as 'select true';
+ grant select,insert,update on all tables in schema public to service_role;`);
+ await db.query('insert into rewards_users(id) values($1),($2)',[uid,other]);await db.query("insert into rewards_bonus_telegram_links values($1,'123'),($2,'456')",[uid,other]);await db.query("insert into rewards_prizes values($1,'Skin')",[prize]);
+ await db.exec(await readFile(new URL('../supabase/migrations/20261207180000_telegram_personal_notifications.sql',import.meta.url),'utf8'));
+ await db.query("select rewards_tg_notice_settings('123','skin',true)");
+ const skin=async(source,round=null,user=uid,old=false)=>{const id=randomUUID();await db.query("insert into rewards_wins values($1,$2,$3,$4,$5,now()-case when $6::boolean then interval '1 minute' else interval '0' end)",[id,user,prize,round,source,old]);return id};
+ const coin=async(note,amount=5,type='adjustment',user=uid,old=false)=>{const id=randomUUID();await db.query("insert into rewards_coin_transactions values($1,$2,$3,$4,$5,now()-case when $6::boolean then interval '1 minute' else interval '0' end)",[id,user,amount,type,note,old]);return id};
+ const receipt=async(w,c,kind,status='awarded',user=uid)=>db.query('insert into rewards_connect_awards values($1,$2,$3,$4,$5,$6)',[randomUUID(),w,c,user,kind,status]);
+ const oldGrant=await skin(null);await db.query('insert into rewards_admin_shop_grants values($1,$2)',[oldGrant,uid]);const oldCoin=await coin('Начисление администратором');const previouslySent=await skin('streamer');await db.query("select rewards_tg_notice_collect_skins()");await db.query("update rewards_tg_notice_outbox set finished_at=now()");
+ const migration=await readFile(new URL('../supabase/migrations/20261207193000_telegram_reward_notice_scope.sql',import.meta.url),'utf8');await db.exec(migration);await db.exec(migration);
+ await db.exec('set role service_role');
+ const ordinary=await skin(null,randomUUID()),wanted=await skin('most_wanted'),kill=await skin('streamer'),win=await skin('streamer'),gift=await skin(null);
+ await receipt(kill,null,'kill3');await receipt(win,null,'win');await db.query('insert into rewards_admin_shop_grants values($1,$2)',[gift,uid]);
+ const chat=await coin('LIVE REWARDS · чат · 123'),winCoin=await coin('Dropso Connect · win · session'),admin=await coin('Начисление администратором',10);await receipt(null,winCoin,'win');
+ for(const src of ['upgrade','contract','shop','market','promo_upgrade'])await skin(src);
+ await skin('streamer',null,other);await coin('Начисление администратором',-5);await coin('Списание администратором',5);await coin('LIVE REWARDS · эфир · 123');await coin('LIVE STREAK · 3');await coin('Начисление администратором',5,'shop_purchase');await coin('LIVE REWARDS · чат · 123',5,'adjustment',other);
+ const killCoin=await coin('Dropso Connect · kill2 · session');await receipt(null,killCoin,'kill2');const failedCoin=await coin('Dropso Connect · win · session');await receipt(null,failedCoin,'win','cooldown');await coin('Начисление администратором',5,'adjustment',uid,true);
+ await db.query('select rewards_tg_notice_collect_skins()');await db.query('select rewards_tg_notice_collect_skins()');
+ const rows=(await db.query('select event_key,message from rewards_tg_notice_outbox where finished_at is null order by event_key')).rows;
+ assert.deepEqual(rows.map(x=>x.event_key).sort(),[ordinary,wanted,kill,win,gift,'coin:'+chat,'coin:'+winCoin,'coin:'+admin].sort());
+ const msg=key=>rows.find(x=>x.event_key===key).message;
+ assert(msg(kill).includes('3 убийства'));assert(msg(win).includes('победа в раунде'));assert(msg(wanted).includes('MOST WANTED'));assert(msg(gift).includes('администратором'));assert(msg('coin:'+chat).includes('чате'));assert(msg('coin:'+admin).includes('10 монет'));
+ assert(!rows.some(x=>x.event_key===oldGrant||x.event_key==='coin:'+oldCoin||x.event_key===previouslySent));
+ await db.exec('reset role;set role anon');await assert.rejects(db.query('select rewards_tg_notice_collect_skins()'),/permission denied/);
+ }finally{await db.close()}
+});

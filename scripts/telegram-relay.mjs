@@ -101,7 +101,7 @@ export function createRelay({token='',webhookSecret='',relaySecret='',webhookUrl
   }
   return false;
  }
- const noticeNames={skin:'🎁 Выигранные скины',winterfest:'❄️ Билеты WINTERFEST',boss:'👹 Готовность удара',wanted:'🎯 MOST WANTED'};
+ const noticeNames={skin:'🎁 Полученные скины и монеты',winterfest:'❄️ Билеты WINTERFEST',boss:'👹 Готовность удара',wanted:'🎯 MOST WANTED'};
  async function notices(action,body={}){
   const res=await fetcher(DROPSO+'/api/telegram/notifications/relay',{method:'POST',headers:{'Content-Type':'application/json','X-Dropso-Relay-Secret':relaySecret},body:JSON.stringify({action,...body}),signal:AbortSignal.timeout(10000),redirect:'error'});
   const data=await res.json();if(!res.ok||!data.ok)throw Error('notice_api_unavailable');return data;
