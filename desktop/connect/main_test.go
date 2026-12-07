@@ -216,3 +216,55 @@ func TestTerminalPendingWinnerKeepsLiveBaseline(t *testing.T){
  x.process(queuedSnapshot{end,"test"})
  if len(packets)!=3||packets[1]["winner"]!=""||packets[2]["winner"]!="CT"||packets[2]["kills"]!=float64(4)||packets[2]["live"]!=true{t.Fatal("terminal transition did not reach server",packets)}
 }
+
+func TestAdvancedFreezetimeResultFromStreamTrace(t *testing.T) {
+ owner:=sample()
+ owner.Map.Mode="competitive"
+ owner.Map.Round=21
+ owner.Round.Phase="live"
+ owner.Provider.Timestamp=1796670286
+ owner.Player.State.Kills=2
+ end:=owner
+ end.Map.Round=22
+ end.Map.Phase="gameover"
+ end.Round.Phase="freezetime"
+ end.Round.WinTeam="T"
+ end.Provider.Timestamp++
+ end.Player.Activity="menu"
+ got:=ownRound(end,&owner)
+ if !got.valid() || got.Round.Phase!="over" || got.Round.WinTeam!="T" || got.Player.State.Kills!=2 || got.Map.Round!=22 || got.Player.Team!="CT" { t.Fatal("lost real two-kill end frame",got) }
+ // A normal round transition can retain the result after the end phase.
+ end.Map.Phase="live"
+ end.Player.Activity="playing"
+ if got:=ownRound(end,&owner);!got.valid()||got.Round.Phase!="over"{t.Fatal("explicit advanced live-map result discarded",got)}
+ // A fresh freeze frame without a winner does not create an award.
+ end.Round.WinTeam=""
+ if got:=ownRound(end,&owner);got.Round.Phase!="freezetime"{t.Fatal("inferred a missing winner",got)}
+ end.Round.WinTeam="T"
+ end.Map.Round=21
+ if got:=ownRound(end,&owner);got.Round.Phase!="freezetime"{t.Fatal("same-count freeze incorrectly closed round",got)}
+ end.Map.Round=23
+ if got:=ownRound(end,&owner);got.Round.Phase!="freezetime"{t.Fatal("crossed more than one round",got)}
+ end.Map.Round=22
+ prior:=owner;prior.Round.Phase="over"
+ if got:=ownRound(end,&prior);got.Round.Phase!="freezetime"{t.Fatal("duplicate completion accepted",got)}
+ end.Map.Phase="warmup"
+ if got:=ownRound(end,&owner);got.Round.Phase!="freezetime"{t.Fatal("warmup accepted",got)}
+}
+
+func TestTraceRedactsIdentityAndLocalSecret(t *testing.T){
+ path:=filepath.Join(t.TempDir(),"telemetry.jsonl")
+ owner:=sample()
+ owner.Player.State.Kills=2
+ owner.Auth.Token="PRIVATE_LOCAL_SECRET"
+ spectator:=owner
+ spectator.Player.SteamID="76561198000000002"
+ spectator.Player.State.Kills=99
+ appendTrace(path,map[string]any{"raw":traceFrame(spectator),"sent":traceFrame(owner),"seq":3,"status":"accepted"})
+ data,e:=os.ReadFile(path);if e!=nil{t.Fatal(e)}
+ for _,secret:=range []string{owner.Provider.SteamID,spectator.Player.SteamID,owner.Auth.Token}{if strings.Contains(string(data),secret){t.Fatal("trace exposed private identifier")}}
+ var frame map[string]any
+ if e=json.Unmarshal(data,&frame);e!=nil{t.Fatal(e)}
+ raw:=frame["raw"].(map[string]any);sent:=frame["sent"].(map[string]any)
+ if raw["kills"]!=nil||raw["own"]!=false||sent["kills"]!=float64(2)||sent["own"]!=true{t.Fatal("trace confused spectator with owner",frame)}
+}
