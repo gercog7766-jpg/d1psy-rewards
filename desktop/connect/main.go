@@ -19,7 +19,7 @@ import (
 )
 
 const site = "https://dropso.site"
-const version = "2.0.3"
+const version = "3.0.0"
 const protocolVersion = "1.0.1"
 
 type Snapshot struct {
@@ -99,10 +99,14 @@ type client struct {
 	own                          *Snapshot
 	queue                        chan queuedSnapshot
 	local                        string
+	lastGSI                      string
 }
 
-var c = client{status: "Отключено. Подключитесь перед стримом.", queue: make(chan queuedSnapshot, 256)}
+var c = client{status: "Отключено. Подключитесь перед стримом.", queue: make(chan queuedSnapshot, 24)}
 var startupError string
+var httpClient = &http.Client{Timeout: 4*time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {return http.ErrUseLastResponse}}
+type remoteError struct{ code, message string; retry bool }
+func (e *remoteError) Error() string {return e.message}
 
 func remoteMethod(method,path,token string,body any) (map[string]any, error) {
 	var raw io.Reader
@@ -113,15 +117,17 @@ func remoteMethod(method,path,token string,body any) (map[string]any, error) {
 	}
 	if body!=nil { req.Header.Set("Content-Type", "application/json") }
 	req.Header.Set("Authorization", "Bearer "+token)
-	r, e := (&http.Client{Timeout: 8 * time.Second}).Do(req)
+	r, e := httpClient.Do(req)
 	if e != nil {
-		return nil, fmt.Errorf("Нет связи с Dropso")
+		return nil, &remoteError{"network","Нет связи с Dropso. Проверяем подключение…",true}
 	}
 	defer r.Body.Close()
 	var data map[string]any
-	json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&data)
+	decodeErr := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&data)
 	if r.StatusCode != 200 {
 		switch data["error"] {
+		case "session_closed": return nil, &remoteError{"session_closed","Сессия остановлена в браузере. Подключитесь снова.",false}
+		case "stale_snapshot": return nil, &remoteError{"stale_snapshot","Пакет CS2 устарел. Ожидаем свежие данные.",false}
 		case "invalid_key":
 			return nil, fmt.Errorf("Ключ не подошёл или истёк. Создай новый в админке и вставь его сюда.")
 		case "owner_required":
@@ -131,14 +137,15 @@ func remoteMethod(method,path,token string,body any) (map[string]any, error) {
 		case "connect_unavailable":
 			return nil, fmt.Errorf("Dropso временно не отвечает. Попробуй ещё раз через минуту.")
 		}
-		return nil, fmt.Errorf("Ошибка Dropso (%d). Попробуй ещё раз.", r.StatusCode)
+		return nil, &remoteError{"http",fmt.Sprintf("Ошибка Dropso (%d).",r.StatusCode),r.StatusCode>=500||r.StatusCode==429}
 	}
+	if decodeErr != nil || data == nil {return nil, &remoteError{"response","Некорректный ответ Dropso.",true}}
 	return data, nil
 }
 func remote(path, token string, body any) (map[string]any, error) { return remoteMethod("POST",path,token,body) }
 func loadConnectConfig(token string)(ConnectConfig,error){d,e:=remoteMethod("GET","/api/connect/config",token,nil);if e!=nil{return ConnectConfig{},e};b,e:=json.Marshal(d);if e!=nil{return ConnectConfig{},e};var out remoteConfigResponse;if e=json.Unmarshal(b,&out);e!=nil{return ConnectConfig{},e};return out.Config,nil}
 func saveConnectConfig(token string,cfg ConnectConfig)error{_,e:=remote("/api/connect/config",token,map[string]any{"config":cfg});return e}
-func connectWithKey(token string)error{token=strings.TrimSpace(token);if len(token)!=43{return fmt.Errorf("Вставьте ключ подключения из админки Dropso")};c.disconnect();d,e:=remote("/api/connect/start",token,map[string]any{"version":protocolVersion});if e!=nil{return e};c.mu.Lock();c.token=token;c.session,_=d["session"].(string);c.seq=0;c.active=true;c.status="Подключено. Ожидаем CS2 (запустите игру после настройки).";c.mu.Unlock();return nil}
+func connectWithKey(token string)error{token=strings.TrimSpace(token);if len(token)!=43{return fmt.Errorf("Вставьте ключ подключения из админки Dropso")};c.disconnect();d,e:=remote("/api/connect/start",token,map[string]any{"version":protocolVersion});if e!=nil{return e};session,ok:=d["session"].(string);if !ok||session==""{return fmt.Errorf("Сервер не вернул сессию")};c.mu.Lock();c.token=token;c.session=session;c.last="";c.seq=0;c.active=true;c.status="Подключено. Ожидаем CS2 (запустите игру после настройки).";c.mu.Unlock();return nil}
 func disconnectClient(){c.disconnect()}
 func installGame(path string)error{return install(path,c.local)}
 func (c *client) disconnect() {
@@ -188,7 +195,7 @@ func (c *client) process(job queuedSnapshot) {
 	c.mu.Unlock()
 	body := s.wire(seq)
 	body["session"] = session
-	for attempts := 0; attempts < 3; attempts++ {
+	for attempts := 0; attempts < 2; attempts++ {
 		c.mu.Lock()
 		active := c.active && c.session == session
 		c.mu.Unlock()
@@ -209,16 +216,18 @@ func (c *client) process(job queuedSnapshot) {
 		}
 		c.status = err.Error()
 		c.mu.Unlock()
-		if time.Now().Unix()-s.Provider.Timestamp > 25 {
-			break
-		}
+		if re,ok:=err.(*remoteError);ok {
+            if re.code=="stale_snapshot" {return}
+            if re.retry {if attempts==0 && time.Now().Unix()-s.Provider.Timestamp<15 {time.Sleep(350*time.Millisecond);continue};return}
+        }
+        break
 	}
 	c.mu.Lock()
 	if c.session == session {
 		c.active = false
 		c.session = ""
 		c.token = ""
-		c.status = "Связь потеряна. Подключитесь вручную перед продолжением."
+		c.status = "Подключение остановлено сервером. Проверьте ключ и подключитесь снова."
 	}
 	c.mu.Unlock()
 	go remote("/api/connect/stop", token, map[string]any{"session": session})
@@ -272,8 +281,25 @@ func detect() string {
 	}
 	return ""
 }
+func localSecret() string {
+ p:=filepath.Join(filepath.Dir(savedPath()),"gsi-token.txt")
+ if b,e:=os.ReadFile(p);e==nil && regexp.MustCompile("^[a-f0-9]{48}$").Match(b){return string(b)}
+ token:=secret()
+ if os.MkdirAll(filepath.Dir(p),0700)==nil { _=os.WriteFile(p,[]byte(token),0600) }
+ return token
+}
+// Keep order for meaningful transitions; drop stale/backlogged data rather than
+// spending seconds processing a burst. The server remains the source of truth.
+func (c *client) enqueue(s Snapshot) bool {
+ c.mu.Lock()
+ c.lastGSI=time.Now().Format("15:04:05")
+ session,active:=c.session,c.active
+ c.mu.Unlock()
+ if !active {return true}
+ select{case c.queue<-queuedSnapshot{s,session}:return true;default:return false}
+}
 func main() {
-	c.local = secret()
+	c.local = localSecret()
 	listener, e := net.Listen("tcp", "127.0.0.1:28743")
 	if e != nil {
 		if showExistingWindow() { return }
@@ -297,17 +323,9 @@ func main() {
 			http.Error(w, "invalid", 403)
 			return
 		}
-		c.mu.Lock()
-		session := c.session
-		c.mu.Unlock()
-		select {
-		case c.queue <- queuedSnapshot{s, session}:
-			w.WriteHeader(204)
-		default:
-			http.Error(w, "busy", 503)
-		}
+		if c.enqueue(s){w.WriteHeader(204)}else{http.Error(w,"busy",503)}
 	})
-	mux.HandleFunc("/", func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Frame-Options","DENY");if r.URL.Path!="/"{http.NotFound(w,r);return};http.Error(w,"Настройки доступны в окне Dropso Connect для Windows.",http.StatusForbidden)})
+	mux.HandleFunc("/", func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Frame-Options","DENY");if r.URL.Path!="/"{http.NotFound(w,r);return};http.Error(w,"Настройки наград доступны на https://dropso.site/admin/connect.",http.StatusForbidden)})
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 40 * time.Second, MaxHeaderBytes: 8192}
 	go server.Serve(listener)
 	runTray(func() { showWindow() }, func() { c.disconnect(); os.Exit(0) })
