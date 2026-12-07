@@ -89,11 +89,40 @@ export function createRelay({token='',webhookSecret='',relaySecret='',webhookUrl
   const res=await fetcher(DROPSO+'/api/telegram/notifications/relay',{method:'POST',headers:{'Content-Type':'application/json','X-Dropso-Relay-Secret':relaySecret},body:JSON.stringify({action,...body}),signal:AbortSignal.timeout(10000),redirect:'error'});
   const data=await res.json();if(!res.ok||!data.ok)throw Error('notice_api_unavailable');return data;
  }
- async function noticeMenu(id,change){
-  const data=await notices(change?'set':'settings',{telegramId:String(id),...change});
-  if(!data.linked){await tg('sendMessage',{chat_id:id,text:'Сначала привяжи Telegram к аккаунту DROPSO на странице бонусов.',reply_markup:{inline_keyboard:[[{text:'Привязать аккаунт',url:DROPSO+'/bonuses'}]]}});return}
-  const keys=Object.keys(noticeNames),enabled=data.enabled||{};
-  await tg('sendMessage',{chat_id:id,text:'🔔 Персональные уведомления DROPSO\n\nВыбери, что хочешь получать. Новые события начнут приходить после включения; старые награды не рассылались.',reply_markup:{inline_keyboard:keys.map(kind=>[{text:(enabled[kind]?'✅ ':'⬜ ')+noticeNames[kind],callback_data:'notice:'+kind+':'+(enabled[kind]?'0':'1')}])}});
+ const noticeTasks=new Map();
+ function noticeMarkup(enabled){
+  const keys=Object.keys(noticeNames),all=keys.every(k=>!!enabled[k]),any=keys.some(k=>!!enabled[k]);
+  const rows=keys.map(kind=>[{text:(enabled[kind]?'✅ ':'⬜ ')+noticeNames[kind],callback_data:'notice:'+kind+':'+(enabled[kind]?'0':'1')}]);
+  if(!all)rows.push([{text:'✅ Включить всё',callback_data:'notice:all:1'}]);
+  if(any)rows.push([{text:'⬜ Отключить всё',callback_data:'notice:all:0'}]);
+  return {inline_keyboard:rows};
+ }
+ async function noticeMenu(id,change,messageId){
+  const previous=noticeTasks.get(id)||Promise.resolve();
+  const task=previous.catch(()=>{}).then(async()=>{
+   let data=await notices('settings',{telegramId:String(id)});
+   if(!data.linked){
+    const body={chat_id:id,text:'Сначала привяжи Telegram к аккаунту DROPSO на странице бонусов.',reply_markup:{inline_keyboard:[[{text:'Привязать аккаунт',url:DROPSO+'/bonuses'}]]}};
+    if(messageId)await tg('editMessageText',{...body,message_id:messageId});else await tg('sendMessage',body);
+    return;
+   }
+   if(change){
+    const keys=change.kind==='all'?Object.keys(noticeNames):[change.kind];
+    // Reuse the existing per-category API. Do not reset timestamps for already enabled categories.
+    for(const kind of keys)if(!!data.enabled?.[kind]!==change.enabled){
+     data=await notices('set',{telegramId:String(id),kind,enabled:change.enabled});
+     if(!data.linked)break;
+    }
+   }
+   const reply_markup=noticeMarkup(data.enabled||{});
+   if(messageId){
+    await tg('editMessageReplyMarkup',{chat_id:id,message_id:messageId,reply_markup}).catch(e=>{if(e.telegramCode!==400)throw e});
+   }else{
+    await tg('sendMessage',{chat_id:id,text:'🔔 Персональные уведомления DROPSO\\n\\nВыбери нужные уведомления. Настройки сохраняются сразу после нажатия. Можно включить или отключить всё одной кнопкой.',reply_markup});
+   }
+  });
+  noticeTasks.set(id,task);
+  try{await task}finally{if(noticeTasks.get(id)===task)noticeTasks.delete(id)}
  }
  let noticeBusy=false,noticeLog=0;
  async function pollNotices(){
@@ -111,7 +140,7 @@ export function createRelay({token='',webhookSecret='',relaySecret='',webhookUrl
   const m=update?.message,c=update?.callback_query;
   if(m?.chat?.type==='private'&&!m.from?.is_bot&&idOk(m.from?.id)&&m.chat.id===m.from.id&&(m.text==='🔔 Уведомления'||/^\/notifications(?:@[A-Za-z0-9_]+)?$/.test(m.text||''))){await noticeMenu(m.chat.id);return true}
   if(c?.message?.chat?.type==='private'&&!c.from?.is_bot&&idOk(c.from?.id)&&c.message.chat.id===c.from.id&&typeof c.data==='string'){
-   const match=/^notice:(skin|winterfest|boss|wanted):([01])$/.exec(c.data);if(match){await tg('answerCallbackQuery',{callback_query_id:c.id}).catch(()=>{});await noticeMenu(c.from.id,{kind:match[1],enabled:match[2]==='1'});return true}
+   const match=/^notice:(skin|winterfest|boss|wanted|all):([01])$/.exec(c.data);if(match){await tg('answerCallbackQuery',{callback_query_id:c.id}).catch(()=>{});if(Number.isSafeInteger(c.message.message_id)&&c.message.message_id>0)await noticeMenu(c.from.id,{kind:match[1],enabled:match[2]==='1'},c.message.message_id);return true}
   }
   return false
  }
