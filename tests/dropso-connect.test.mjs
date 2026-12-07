@@ -93,3 +93,14 @@ test('Dropso Connect excludes admins before entry and after promotion',async()=>
   assert.equal((await db.query('select count(*) n from rewards_coin_transactions')).rows[0].n,0);
  }finally{await f.db.close()}
 });
+
+test('Connect OBS returns only recent awarded events with reward details and no internal identifiers',async()=>{
+ const now=new Date().toISOString(),win=randomUUID(),coin=randomUUID(),session=randomUUID(),a=randomUUID(),b=randomUUID();const tables={
+ rewards_connect_settings:[{enabled:true,config,broadcaster:'100'}],rewards_connect_sessions:[{id:session,last_seen:now,ended_at:null,broadcaster:'100'}],
+ rewards_connect_awards:[{id:a,kind:'kill2',winner_name:'Alice',created_at:now,prize_name:'Test skin',win_id:win,coin_id:null,cost:10,session_id:session,status:'awarded'},{id:b,kind:'win',winner_name:'Bob',created_at:now,prize_name:'5 монет',win_id:null,coin_id:coin,cost:5,session_id:session,status:'awarded'},{id:randomUUID(),kind:'kill1',winner_name:'Ignored',created_at:now,session_id:session,status:'cooldown'},{id:randomUUID(),kind:'kill1',winner_name:'Old',created_at:new Date(Date.now()-60000).toISOString(),session_id:session,status:'awarded'}],
+ rewards_wins:[{id:win,rewards_prizes:{image_url:'https://dropso.site/skin.webp'}}]};
+ const db={from(name){let rows=tables[name].slice();const q={select(){return q},eq(k,v){rows=rows.filter(x=>x[k]===v);return q},is(k,v){return q.eq(k,v)},gte(k,v){rows=rows.filter(x=>x[k]>=v);return q},in(k,vs){rows=rows.filter(x=>vs.includes(x[k]));return q},order(){return q},limit(n){rows=rows.slice(0,n);return q},maybeSingle:async()=>({data:rows[0]||null,error:null}),then(resolve){return Promise.resolve({data:rows,error:null}).then(resolve)}};return q}};
+ const app=express();installDropsoConnect(app,(_q,_r,n)=>n(),db);const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const url='http://127.0.0.1:'+server.address().port+'/api/public/connect/state';
+ try{const response=await fetch(url),d=await response.json();assert.equal(d.visible,true);assert.equal(d.items.length,2);const skin=d.items.find(x=>x.id===a),money=d.items.find(x=>x.id===b);assert.equal(skin.image,'https://dropso.site/skin.webp');assert.equal(skin.prize,'Test skin');assert.equal(money.rewardType,'coins');assert.equal(money.prize,'5 монет');assert(!JSON.stringify(d).includes(win));assert(!JSON.stringify(d).includes(coin));tables.rewards_connect_sessions[0].last_seen=new Date(Date.now()-60000).toISOString();assert.equal((await(await fetch(url)).json()).visible,false);
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+});
