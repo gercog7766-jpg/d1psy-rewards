@@ -5,6 +5,9 @@ on:
   pull_request:
     paths:
       - 'src/winterfest*'
+      - 'src/live-boss-donli.ts'
+      - 'tests/donli.test.mjs'
+      - 'supabase/migrations/*donli*'
       - 'src/home-hotfix.ts'
       - '.github/workflows/winterfest-production.yml'
 permissions:
