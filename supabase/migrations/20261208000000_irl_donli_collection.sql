@@ -16,7 +16,7 @@ create table public.rewards_irl_donations(
  event_id uuid primary key,
  streamer_id uuid not null,
  paid_at timestamptz not null,
- amount_kopecks bigint not null check(amount_kopecks between 50 and 1000000000),
+ amount_kopecks bigint not null check(amount_kopecks between 1 and 1000000000),
  donor_name text not null check(length(donor_name)<=100)
 );
 alter table public.rewards_irl_event enable row level security;
@@ -49,7 +49,7 @@ create function public.rewards_irl_capture(p_event uuid,p_streamer uuid,p_paid_a
 language plpgsql set search_path='' as $$
 declare r public.rewards_irl_event;
 begin
- if p_event is null or p_streamer is null or p_paid_at is null or p_amount is null or p_amount not between 50 and 1000000000 or p_paid_at>clock_timestamp() then raise exception 'invalid_payment';end if;
+ if p_event is null or p_streamer is null or p_paid_at is null or p_amount is null or p_amount not between 1 and 1000000000 or p_paid_at>clock_timestamp() then raise exception 'invalid_payment';end if;
  select * into r from public.rewards_irl_event where id for update;
  if not found or r.started_at is null or r.streamer_id<>p_streamer or p_paid_at<r.started_at or (r.closed_at is not null and p_paid_at>=r.closed_at) then return false;end if;
  insert into public.rewards_irl_donations(event_id,streamer_id,paid_at,amount_kopecks,donor_name)
