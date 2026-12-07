@@ -22,6 +22,20 @@ export function winterfestPartnerCards(ownerId:string,partners:z.infer<typeof pa
  const allowed=new Set([ownerId,...partners.filter(p=>p.enabled).map(p=>p.id)]);
  return [...allowed].flatMap(id=>{const channel=channels.find(c=>c.id===id),u=users.find(a=>a.twitch_user_id===id),l=live.find(a=>a.broadcaster===id);if(!channel&&id!==ownerId)return [];const login=channel?.login||u?.twitch_login||'';if(!/^[a-zA-Z0-9_]{1,25}$/.test(login))return [];const stamp=l?Date.parse(l.observed_at):0,online=l&&stamp<=now+30000&&now-stamp<360000?l.live:null;return [{id,login,name:u?.twitch_display_name||login,avatar:u?.twitch_avatar_url||'',online,organizer:id===ownerId}]}).sort((a,b)=>Number(b.online===true)-Number(a.online===true)||Number(b.organizer)-Number(a.organizer)||a.login.localeCompare(b.login));
 }
+// Documented Donli profile endpoint only. Never return credentials or upstream bodies.
+export async function checkWinterfestDonliProfile(key=process.env.DONLI_API_KEY||'',fetcher:typeof fetch=fetch){
+ key=key.trim();
+ if(!key)return {status:'not_configured' as const};
+ if(key.length>4096||/[\r\n]/.test(key))return {status:'unauthorized' as const};
+ try{
+  const result=await fetcher('https://donli.gg/api/integrations/profiles/me',{headers:{Authorization:'Bearer '+key,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(8000)});
+  if(result.status===401||result.status===403)return {status:'unauthorized' as const};
+  if(!result.ok)return {status:'unavailable' as const};
+  const data=z.object({id:z.string().uuid(),nickname:z.string().min(1).max(200)}).safeParse(await result.json());
+  if(!data.success)return {status:'unavailable' as const};
+  return {status:'verified' as const,nickname:data.data.nickname};
+ }catch{return {status:'unavailable' as const}}
+}
 export function installWinterfest(app:Express,db:SupabaseClient,admin:RequestHandler,ownerId:string,origin:string,user?:RequestHandler){
  const owner:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');if(!ownerId||String(r.locals.session?.twitchUserId)!==ownerId)return void r.sendStatus(403);n()};
  const api='/api/admin/winterfest',store='rewards_s2_test_profiles',actor='winterfest:2026:'+ownerId;
@@ -95,6 +109,7 @@ export function installWinterfest(app:Express,db:SupabaseClient,admin:RequestHan
  }
  async function ticketSnapshot(){if(!totalsCache||Date.now()-totalsCache.at>=60000){if(!totalsPending)totalsPending=calculateTotals().then(x=>totalsCache=x).finally(()=>{totalsPending=undefined});await totalsPending}return totalsCache!}
  app.get('/api/winterfest/totals',published,async(_q,r)=>{try{const {tickets,participants,at}=await ticketSnapshot();r.json({tickets,participants,at})}catch{r.status(503).json({error:'totals_unavailable'})}});
+ app.get(api+'/donli/profile',admin,owner,async(_q,r)=>{r.json(await checkWinterfestDonliProfile())});
  app.get(api+'/donations',admin,owner,async(q,r)=>{const page=Number(q.query.page??0),status=typeof q.query.status==='string'?q.query.status:'pending',channel=typeof q.query.channel==='string'?q.query.channel:'';if((channel&&!/^\d{1,30}$/.test(channel))||!Number.isSafeInteger(page)||page<0||page>100000||!['pending','confirmed','rejected','all'].includes(status))return void r.status(400).json({error:'invalid_search'});try{let query=db.from('rewards_winterfest_donations').select('provider,event_id,broadcaster,donor,amount_kopecks,event_at,provider_timestamp,claimed_user_id,status,user_id,paid_at,stream_id,rewards_users(twitch_login)');if(channel)query=query.eq('broadcaster',channel);if(status!=='all')query=query.eq('status',status);const result=await query.order('event_at',{ascending:false}).order('provider').order('event_id').range(page*50,page*50+50);if(result.error){if(missingDonations(result.error))return void r.json({configured:false,items:[],hasMore:false});throw Error()}const items=(result.data||[]).slice(0,50).map(({claimed_user_id,user_id,rewards_users,...row}:any)=>({...row,hasCode:!!claimed_user_id,login:rewards_users?.twitch_login||null}));r.json({configured:true,items,hasMore:(result.data||[]).length>50})}catch{r.status(503).json({error:'donations_unavailable'})}});
  const donationReview=z.object({provider:z.enum(['donationalerts','ihaq']),eventId:z.string().min(1).max(100),channel:z.string().regex(/^\d{1,30}$/).optional(),action:z.enum(['confirm','reject']),login:z.string().regex(/^[A-Za-z0-9_]{0,25}$/).default(''),paidAt:z.string().datetime({offset:true}).nullable().default(null)}).strict().refine(d=>d.action==='reject'||d.login.length>0);
  app.post(api+'/donations/review',admin,owner,guard,async(q,r)=>{const parsed=donationReview.safeParse(q.body);if(!parsed.success)return void r.status(400).json({error:'invalid_review'});const d=parsed.data,channel=d.channel||ownerId;try{const {data,error}=await db.rpc(channel===ownerId?'rewards_winterfest_donation_review':'rewards_winterfest_partner_donation_review',{p_provider:d.provider,p_event:d.eventId,p_channel:channel,p_actor:String(r.locals.session.twitchUserId),p_action:d.action,p_login:d.login,p_paid_at:d.paidAt});if(error)return void r.status(409).json({error:['stream_not_verified','invalid_payment_time','unknown_user','invalid_donation_code','donation_code_mismatch','donation_not_pending','donation_not_found','invalid_review'].includes(error.message)?error.message:'review_failed'});totalsCache=undefined;r.json(data)}catch{r.status(503).json({error:'donations_unavailable'})}});
