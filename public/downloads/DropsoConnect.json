@@ -1,7 +1,7 @@
 {
-  "version": "2.0.2",
+  "version": "3.0.0",
   "platform": "Windows x64",
   "file": "DropsoConnect.exe",
-  "sha256": "5f3b1a6f48bc92ad935e61ede4f6e2ccf77b9cdc20edaa5fe2743725c598904f",
-  "size": 6947328
+  "sha256": "7468fe166c1587b15696decf99ebcfc840924e6fa9ee55634ed872e3dd016981",
+  "size": 6944256
 }
