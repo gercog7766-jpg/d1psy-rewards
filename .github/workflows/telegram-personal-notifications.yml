@@ -1,0 +1,35 @@
+name: Telegram personal notifications checks
+on:
+  pull_request:
+    paths:
+      - 'src/telegram-personal-notifications.ts'
+      - 'src/server-next.ts'
+      - 'src/winterfest.ts'
+      - 'scripts/telegram-relay.mjs'
+      - 'supabase/migrations/*telegram_personal_notifications.sql'
+      - 'tests/telegram-personal-notifications.test.mjs'
+      - '.github/workflows/telegram-personal-notifications.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/telegram-personal-notifications.ts'
+      - 'src/server-next.ts'
+      - 'src/winterfest.ts'
+      - 'scripts/telegram-relay.mjs'
+      - 'supabase/migrations/*telegram_personal_notifications.sql'
+      - 'tests/telegram-personal-notifications.test.mjs'
+      - '.github/workflows/telegram-personal-notifications.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: node --import tsx --test --test-concurrency=1 tests/telegram-personal-notifications.test.mjs tests/bonuses.test.mjs tests/stars-pilot.test.mjs tests/winterfest.test.mjs
