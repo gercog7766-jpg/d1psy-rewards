@@ -5,7 +5,7 @@ import {z} from 'zod';
 const base='https://donli.gg/api/integrations/';
 const uuid=z.string().uuid(),utc=z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/).refine(v=>Number.isFinite(Date.parse(v)));
 const profile=z.object({id:uuid,nickname:z.string().min(1).max(200)});
-const payment=z.object({id:uuid,streamerId:uuid,createdAt:utc,amount:z.number().min(.5).max(10000000),currency:z.literal('RUB'),donorName:z.string().nullable(),status:z.enum(['MODERATION','DELAYED','QUEUED','STARTED','SHOWN','SKIPPED','BLOCKED'])});
+const payment=z.object({id:uuid,streamerId:uuid,createdAt:utc,amount:z.number().min(.01).max(10000000),currency:z.literal('RUB'),donorName:z.string().nullable(),status:z.enum(['MODERATION','DELAYED','QUEUED','STARTED','SHOWN','SKIPPED','BLOCKED'])});
 const cursor=z.object({at:utc,id:uuid}),page=z.object({content:z.array(z.unknown()).max(50),hasNext:z.boolean(),nextCursor:cursor.nullish()});
 const prizeChoice=z.object({item_id:uuid,variant_id:uuid.nullable()}).strict();
 const link=(hosts:string[])=>z.string().max(512).refine(v=>{if(!v)return true;try{const u=new URL(v);return u.protocol==='https:'&&hosts.includes(u.hostname)&&!u.username&&!u.password&&!u.port}catch{return false}});
