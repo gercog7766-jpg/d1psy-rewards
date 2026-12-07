@@ -114,3 +114,14 @@ test('partner intake and stream observations are scoped to enabled partner and r
  await captureWinterfestDonation(db,'ihaq',event,'987654322',true);await captureWinterfestDonation(db,'ihaq',event,'987654321',true);await captureWinterfestDonation(db,'ihaq',event,'987654321',true);await observeWinterfestStream(db,'987654321',{id:'991',startedAt:'2026-12-06T21:30:00Z'},'2026-12-07T00:00:00Z',true);
  const captured=calls.filter(x=>x.name==='rewards_winterfest_partner_donation_capture');assert.equal(captured.length,1);assert.equal(captured[0].args.p_channel,'987654321');assert.equal(captured[0].args.p_provider_timestamp,false);assert.equal(calls.find(x=>x.name==='rewards_winterfest_stream_observe').args.p_channel,'987654321');
 });
+
+test('Winterfest public page does not instruct users to use donation codes and confirmation requires a Twitch login',async t=>{
+ t.mock.method(Date,'now',()=>Date.parse('2026-12-07T01:00:00Z'));const app=express();app.use(express.json());const calls=[];const db={rpc:async(name,args)=>{calls.push({name,args});return {data:{status:'confirmed'},error:null}}};const admin=(_q,r,n)=>{r.locals.session={twitchUserId:'123'};n()};installWinterfest(app,db,admin,'123','https://dropso.test');
+ const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))}),base='http://127.0.0.1:'+server.address().port;
+ try{const html=await(await fetch(base+'/winterfest')).text(),js=await(await fetch(base+'/winterfest.js')).text();assert(!html.includes('wfDonationCode'));assert(!js.includes('wfDonationCode'));assert(!js.includes('Вставь код'));assert.match(js,/Укажи свой Twitch-ник при донате/);
+ const post=body=>fetch(base+'/api/admin/winterfest/donations/review',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://dropso.test'},body:JSON.stringify(body)});const payload={provider:'ihaq',eventId:'1',action:'confirm',paidAt:null};assert.equal((await post(payload)).status,400);assert.equal(calls.length,0);assert.equal((await post({...payload,login:'alice'})).status,200);assert.equal(calls[0].args.p_login,'alice');
+ }finally{await new Promise(r=>server.close(r))}
+});
+test('Winterfest intake ignores legacy donation codes without changing provider event parsing',async t=>{
+ t.mock.method(Date,'now',()=>Date.parse('2026-12-07T01:00:00Z'));const calls=[],db={rpc:async(name,args)=>{calls.push({name,args});return {data:true,error:null}}};await captureWinterfestDonation(db,'ihaq',{p_event:'wf-no-code-test',p_rub:100,p_donor:'alice',p_code:'11111111-1111-4111-8111-111111111111',p_at:'2026-12-07T00:00:00Z'});assert.equal(calls[0].args.p_code,null);
+});
