@@ -174,9 +174,23 @@ func (c *client) process(job queuedSnapshot) {
 	s := job.Snapshot
 	c.mu.Lock()
 	s = ownRound(s, c.own)
-	if c.active && job.Session == c.session && s.valid() && (s.Round.Phase != "over" || roundWinner(s)) && time.Now().Unix()-s.Provider.Timestamp<=25 && s.Provider.Timestamp-time.Now().Unix()<=25 {
-		copy := s
-		c.own = &copy
+	if c.active && job.Session == c.session && s.valid() && time.Now().Unix()-s.Provider.Timestamp<=25 && s.Provider.Timestamp-time.Now().Unix()<=25 {
+		if s.Round.Phase != "over" || roundWinner(s) {
+			copy := s
+			c.own = &copy
+		} else if c.own != nil && c.own.valid() &&
+			(c.own.Round.Phase == "live" || c.own.Round.Phase == "freezetime") &&
+			s.Provider.SteamID == c.own.Provider.SteamID && s.Map.Name == c.own.Map.Name &&
+			s.Map.Mode == c.own.Map.Mode && s.Player.Team == c.own.Player.Team &&
+			s.Map.Round >= c.own.Map.Round && s.Map.Round <= c.own.Map.Round+1 &&
+			s.Provider.Timestamp >= c.own.Provider.Timestamp && s.Provider.Timestamp-c.own.Provider.Timestamp <= 180 &&
+			s.Player.State.Kills >= c.own.Player.State.Kills {
+			// A pending result can include the last kill before win_team.
+			// Preserve that count without marking the round complete.
+			copy := *c.own
+			copy.Player.State.Kills = s.Player.State.Kills
+			c.own = &copy
+		}
 	}
 	if !c.active || job.Session != c.session || s.Provider.SteamID == "" || s.Provider.SteamID != s.Player.SteamID {
 		c.mu.Unlock()
