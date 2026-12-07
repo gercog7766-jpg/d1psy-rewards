@@ -58,3 +58,27 @@ test('contracts: atomic inventory exchange, ownership, replay, stale items, roll
  for(const role of ['anon','authenticated']){await db.exec('reset role;set role '+role);await assert.rejects(run(fresh),/permission denied/);await assert.rejects(db.query('select rewards_contract_bounds(0)'),/permission denied/);await assert.rejects(db.query('select * from rewards_contracts'),/permission denied/)}
  }finally{await db.close()}
 });
+
+test('retiring skin battles returns only reserved items, keeps completed history, and disables creation and joining',async()=>{
+ const db=new PGlite(),u=randomUUID(),v=randomUUID(),prize=randomUUID(),waiting=randomUUID(),finished=randomUUID(),a=randomUUID(),b=randomUUID(),c=randomUUID();
+ try{
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create table rewards_users(id uuid primary key,banned boolean not null default false,participation_restricted boolean not null default false,twitch_display_name text,twitch_login text,twitch_avatar_url text);
+ create table rewards_prizes(id uuid primary key,name text,image_url text,sell_price_coins int);
+ create table rewards_wins(id uuid primary key default gen_random_uuid(),user_id uuid references rewards_users(id),prize_id uuid references rewards_prizes(id),choice_status text,choice_at timestamptz,delivery_status text,delivered_at timestamptz,item_wear text,item_variant_kind text,source_type text);
+ grant select,insert,update on all tables in schema public to service_role;`);
+ await db.query("insert into rewards_users(id,twitch_login) values($1,'alice'),($2,'bob')",[u,v]);await db.query("insert into rewards_prizes values($1,'Skin','/skin.webp',100)",[prize]);
+ for(const [id,owner] of [[a,u],[b,u],[c,v]])await db.query("insert into rewards_wins(id,user_id,prize_id,choice_status,delivery_status) values($1,$2,$3,'awaiting_choice','pending')",[id,owner,prize]);
+ await db.exec(await readFile(new URL('../supabase/migrations/20261111151001_skin_battles.sql',import.meta.url),'utf8'));
+ await db.exec('set role service_role');await db.query('select rewards_skin_battle_create($1,$2,2,$3)',[u,finished,b]);await db.query('select rewards_skin_battle_join($1,$2,$3)',[v,finished,c]);await db.query('select rewards_skin_battle_create($1,$2,2,$3)',[u,waiting,a]);await db.exec('reset role');
+ const cleanup=await readFile(new URL('../supabase/migrations/20261207110000_retire_skin_battles.sql',import.meta.url),'utf8');
+ for(let i=0;i<2;i++)await db.exec('begin;'+cleanup+'commit;');
+ assert.equal((await db.query('select status from rewards_skin_battles where id=$1',[waiting])).rows[0].status,'cancelled');
+ assert.equal((await db.query('select choice_status from rewards_wins where id=$1',[a])).rows[0].choice_status,'awaiting_choice');
+ assert.equal((await db.query('select status from rewards_skin_battle_entries where source_win_id=$1',[a])).rows[0].status,'returned');
+ assert.equal((await db.query('select status from rewards_skin_battles where id=$1',[finished])).rows[0].status,'completed');
+ assert.equal((await db.query("select count(*)::int n from rewards_skin_battle_entries where battle_id=$1 and status='transferred'",[finished])).rows[0].n,2);
+ assert.equal((await db.query("select count(*)::int n from rewards_wins where source_type='skin_battle'")).rows[0].n,2);
+ await db.exec('set role service_role');await assert.rejects(db.query('select rewards_skin_battle_create($1,$2,2,$3)',[u,randomUUID(),a]),/permission denied/);await assert.rejects(db.query('select rewards_skin_battle_join($1,$2,$3)',[u,waiting,a]),/permission denied/);
+ }finally{await db.close()}
+});
