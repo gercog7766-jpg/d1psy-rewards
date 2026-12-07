@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {withHomeProfile} from '../src/home-profile.ts';
 import {withSiteNavigation} from '../src/site-navigation.ts';
+import {withMobileBottomBar} from '../src/mobile-bottom-bar.ts';
 import {withDropsoRedesign} from '../src/dropso-redesign.ts';
 import {cacheDecorativeArtwork,installDecorativeArtwork} from '../src/decorative-artwork.ts';
 import express from 'express';
@@ -75,3 +76,14 @@ test('Trade URL form is moved intact below inventory and keeps existing save act
  }
 });
 for(const view of ['home','profile'])test('Reference account '+view+' preserves actual inventory and exposes routes',async()=>{let html=withHomeProfile(fixture,'/account');assert.equal(withHomeProfile(html,'/account'),html);const dom=new JSDOM(html,{url:'https://dropso.test/account'+(view==='profile'?'?view=profile':''),runScripts:'outside-only',pretendToBeVisual:true});const w=dom.window,d=w.document;const original=d.getElementById('claim');let calls=0;original.onclick=()=>calls++;w.fetch=async()=>({ok:true,json:async()=>({twitch_login:'Viewer',twitch_user_id:'42',stars:{entitlements:{tier:'plus'}}})});try{w.eval(d.getElementById('dsHomeProfileScript').textContent);d.dispatchEvent(new w.Event('DOMContentLoaded'));await new Promise(r=>setTimeout(r,20));assert.equal(d.body.dataset.dsHomeProfile,view);assert.equal(d.querySelectorAll('.ds-home-tile').length,12);assert.equal(d.querySelector('.ds-new-home #s2PreorderPromo').getAttribute('href'),'/battle-pass/season-2');assert.equal(d.querySelector('.ds-profile-level #levelWidget').textContent,'LVL 24');assert.equal(d.querySelector('.ds-inventory-panel').hasAttribute('data-ds-section-hidden'),view==='home');assert.equal(d.getElementById('claim'),original);original.click();assert.equal(calls,1);assert.equal(d.getElementById('dsProfileName').textContent,'Viewer');assert.equal(d.getElementById('dsTier').textContent,'DROPSO PLUS');assert(d.querySelector('.ds-new-header nav>a[href="/bonuses"]'));assert(d.querySelector('.ds-new-header nav>a[href="/games"]'));for(const href of ['/statistics','/referrals','/streamers'])assert(d.querySelector('.ds-profile-tabs a[href="'+href+'"]'));const more=[...d.querySelectorAll('.ds-more-panel a')].map(a=>a.getAttribute('href'));assert.equal(new Set(more).size,more.length);assert([...d.querySelectorAll('.ds-more-panel section')].every(s=>s.querySelector('a')));assert.equal(d.getElementById('dsWallet').textContent,'42 монет')}finally{w.close()}});
+
+test('contracts appear in the desktop header and phone Menu, never as a bottom tab or duplicate More link',()=>{
+ for(const path of ['/account','/shop','/contracts']){
+ const source=path==='/account'?fixture:'<!doctype html><html><head></head><body><main>Page</main></body></html>';
+ const decorated=path==='/account'?withSiteNavigation(source,path):withDropsoRedesign(withSiteNavigation(source,path),path);
+ const dom=new JSDOM(withMobileBottomBar(withHomeProfile(decorated,path),path),{runScripts:'outside-only',url:'https://dropso.test'+path});
+ const w=dom.window,d=w.document;try{const header=d.querySelector('.ds-new-header')||d.querySelector('.dropso-site-header');assert(header.querySelector('nav>a[href="/contracts"]'),path);assert.equal(d.querySelectorAll('.ds-more-panel a[href="/contracts"]').length,0);assert(d.querySelector('#dropsoMobileMenu a[href="/contracts"]'));assert(!d.querySelector('#dropso-mobile-bar a[href="/contracts"]'));assert(!d.querySelector('a[href="/games/battles"]'));const css=d.getElementById('dropso-mobile-bar-style').textContent;assert.match(css,/@media\(max-width:760px\)/);assert.match(css,/\.ds-new-header>nav[^{]*\{display:none!important\}/);
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'))};w.eval(d.getElementById('dropsoMobileMenuScript').textContent);d.getElementById('dropsoMobileMenuToggle').click();assert(d.getElementById('dropsoMobileMenu').open);assert.equal(d.querySelector('#dropsoMobileMenu a[href="/contracts"] span').textContent,'Контракты');d.getElementById('dropsoMobileMenuClose').click();assert(!d.getElementById('dropsoMobileMenu').open);
+ }finally{w.close()}
+ }
+});

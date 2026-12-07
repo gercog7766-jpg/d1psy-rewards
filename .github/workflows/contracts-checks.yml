@@ -22,9 +22,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
-      - run: npm test
+      # Run the complete suite serially to avoid V8/PGlite crashes under parallel load.
+      - name: Full repository tests (serial)
+        run: node -e "const s=require('./package.json').scripts.test; require('node:child_process').execSync(s.replace(/--test-concurrency=\d+/, '--test-concurrency=1'),{stdio:'inherit'})"
       - run: npm run build

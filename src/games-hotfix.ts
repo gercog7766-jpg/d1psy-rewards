@@ -17,7 +17,7 @@ export function installGamesHotfix() {
   const response:any=(express as any).response, send=response.send;
   response.send=function(body:any) {
     if(typeof body==='string' && !body.includes('id="gamesLink"')) {
-      const links='<a id="gamesLink" class="shoplink" href="/games">Игры</a><a id="skinBattlesLink" class="shoplink" href="/games/battles">Сражения</a><a id="threeDoorsLink" class="shoplink" href="/games/three-doors">Три двери</a><a id="pickLink" class="shoplink" href="/games/pick">Pick</a>';
+      const links='<a id="gamesLink" class="shoplink" href="/games">Игры</a><a id="threeDoorsLink" class="shoplink" href="/games/three-doors">Три двери</a><a id="pickLink" class="shoplink" href="/games/pick">Pick</a>';
       const promo=/(<button\b[^>]*id="promoOpen"[^>]*>[\s\S]*?<\/button>)/;
       if(promo.test(body))body=body.replace(promo,'$1'+links);
       else if(this.req?.path==='/account')body=body.replace('<div class="economybar">','<div class="economybar">'+links);
