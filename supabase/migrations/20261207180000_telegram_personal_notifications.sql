@@ -61,7 +61,7 @@ begin
  update public.rewards_tg_notice_outbox o set finished_at=now() where o.finished_at is null and (o.attempts>=5 or o.created_at<now()-interval '24 hours');
  return query with pending as (
  select o.id,l.telegram_id::text as chat from public.rewards_tg_notice_outbox o join public.rewards_tg_notice_preferences p on p.user_id=o.user_id join public.rewards_bonus_telegram_links l on l.user_id=o.user_id join public.rewards_users u on u.id=o.user_id
- where o.finished_at is null and o.next_at<=now() and (o.lease_until is null or o.lease_until<now()) and p.enabled ? o.kind and not coalesce(u.banned,false) and not coalesce(u.participation_restricted,false)
+ where o.finished_at is null and o.next_at<=now() and (o.lease_until is null or o.lease_until<now()) and p.enabled ? o.kind and (o.kind<>'boss' or (o.created_at>now()-interval '10 minutes' and exists(select 1 from public.rewards_boss_runs b join public.rewards_boss_cooldowns c on c.run_id=b.id and c.user_id=o.user_id where b.status='active' and not b.hidden and c.remaining_seconds=0 and o.event_key=b.id::text||':'||floor(extract(epoch from c.last_attack_at))::bigint::text and public.rewards_boss_presence_eligible(o.user_id)))) and not coalesce(u.banned,false) and not coalesce(u.participation_restricted,false)
  order by o.created_at,o.id limit 10 for update of o skip locked
  ),claimed as (
  update public.rewards_tg_notice_outbox o set lease=gen_random_uuid(),lease_until=now()+interval '3 minutes',attempts=o.attempts+1 from pending p where o.id=p.id returning o.id,o.lease,p.chat,o.message,o.path
