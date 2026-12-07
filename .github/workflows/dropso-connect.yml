@@ -39,9 +39,26 @@ jobs:
             if ($response.StatusCode -ne 403) { throw 'Local panel must require its per-run key' }
             $response = Invoke-WebRequest http://127.0.0.1:28743/gsi -Method Post -ContentType application/json -Body '{"auth":{"token":"wrong"}}' -SkipHttpErrorCheck
             if ($response.StatusCode -ne 403) { throw 'GSI must require its local secret' }
+            Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class NativeConnectSmoke {
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr wp, IntPtr lp);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+          }
+          '@
+            $hwnd = $program.MainWindowHandle
+            [NativeConnectSmoke]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+            Start-Sleep -Milliseconds 700
+            if ($program.HasExited) { throw 'Closing the window stopped the CS2 client' }
+            if ([NativeConnectSmoke]::IsWindowVisible($hwnd)) { throw 'Window did not hide to tray' }
+            $response = Invoke-WebRequest http://127.0.0.1:28743/ -SkipHttpErrorCheck
+            if ($response.StatusCode -ne 403) { throw 'Local listener stopped while in tray' }
             $second = Start-Process ./desktop/connect/DropsoConnect.exe -PassThru
             try { if (!$second.WaitForExit(5000)) { throw 'Second launch must restore the existing window and exit' } }
             finally { if (!$second.HasExited) { Stop-Process -Id $second.Id -ErrorAction SilentlyContinue } }
+            Start-Sleep -Milliseconds 500
+            if (![NativeConnectSmoke]::IsWindowVisible($hwnd)) { throw 'Second launch did not restore hidden window' }
           } finally { Stop-Process -Id $program.Id -ErrorAction SilentlyContinue }
       - name: Package the admin download
         if: github.event_name == 'push'
