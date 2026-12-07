@@ -26,18 +26,18 @@ test('IRL design includes every reference panel but cannot perform a payment or 
  try{
   assert.equal(d.querySelector('meta[name=robots]').content,'noindex,nofollow');
   assert.match(d.querySelector('h1').textContent,/CHAT CONTROL/);
-  assert.match(d.querySelector('.notice').textContent,/Все цифры демонстрационные/);
-  assert.equal(d.querySelectorAll('.panel').length,6);
+  assert.match(d.querySelector('.notice').textContent,/Закрытая подготовка/);
+  assert.equal(d.querySelectorAll('.panel').length,7);
   assert.equal(d.querySelectorAll('.prize').length,3);
   assert.equal(d.querySelectorAll('.stat-row').length,4);
   assert.equal(d.querySelectorAll('.route-examples .example').length,3);
   assert.equal(d.querySelectorAll('.rules li').length,3);
-  assert.equal(d.querySelectorAll('button:not(:disabled),form,script,iframe').length,0);
-  assert.deepEqual([...d.querySelectorAll('a')].map(a=>a.getAttribute('href')),['/admin']);
-  assert.match(d.querySelector('.step-number').textContent,/260/);
-  assert.match(d.querySelector('.distance').textContent,/260 м/);
-  assert.equal(irlPreviewSteps(irlPreviewSample.donations),260);
+  assert.equal(d.querySelectorAll('.hero button:not(:disabled),.support button:not(:disabled),iframe').length,0);assert(d.querySelector('#irlConfig'));assert(d.querySelector('#irlBegin').disabled);assert(d.querySelector('#irlClose').disabled);assert(d.querySelector('#irlSave').disabled);assert.equal(d.querySelector('script').getAttribute('src'),'/admin/irl/settings.js');
+  assert.deepEqual([...d.querySelectorAll('a')].map(a=>a.getAttribute('href')),['#irlSettings','/admin']);
+  assert.equal(d.querySelector('.step-number').textContent,'0');
+  assert.match(d.querySelector('.distance').textContent,/0 м/);
+  assert.equal(irlPreviewSteps(irlPreviewSample.donations),0);
   assert.deepEqual([100,250,500].map(irlPreviewSteps),[40,100,200]);
-  assert.match(d.querySelector('.stat-list').textContent,/650 ₽/);
+  assert.match(d.querySelector('.stat-list').textContent,/0 ₽/);
  }finally{dom.window.close()}
 });
