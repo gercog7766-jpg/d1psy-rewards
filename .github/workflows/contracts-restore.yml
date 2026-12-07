@@ -1,0 +1,43 @@
+name: Contracts restoration checks
+on:
+  push:
+    paths:
+      - 'src/paused-features.ts'
+      - 'src/contracts*'
+      - 'src/games-hotfix.ts'
+      - 'src/site-navigation.ts'
+      - 'src/server-entry.ts'
+      - 'scripts/deploy/checks.mjs'
+      - 'tests/contracts*'
+      - 'tests/site-navigation.test.mjs'
+      - 'tests/paused-features.test.mjs'
+      - 'supabase/migrations/*_retire_skin_battles.sql'
+      - '.github/workflows/contracts-restore.yml'
+  pull_request:
+    paths:
+      - 'src/paused-features.ts'
+      - 'src/contracts*'
+      - 'src/games-hotfix.ts'
+      - 'src/site-navigation.ts'
+      - 'src/server-entry.ts'
+      - 'scripts/deploy/checks.mjs'
+      - 'tests/contracts*'
+      - 'tests/site-navigation.test.mjs'
+      - 'tests/paused-features.test.mjs'
+      - 'supabase/migrations/*_retire_skin_battles.sql'
+      - '.github/workflows/contracts-restore.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: node --import tsx --test --test-concurrency=1 tests/contracts-db.test.mjs tests/contracts-ui.test.mjs tests/paused-features.test.mjs tests/site-navigation.test.mjs tests/vps-autodeploy.test.mjs
