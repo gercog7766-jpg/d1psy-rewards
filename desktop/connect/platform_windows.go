@@ -123,7 +123,7 @@ var taskResults = make(chan taskResult, 1)
 var scrollX, scrollY int
 const virtualWidth, virtualHeight = 760, 420
 
-type taskResult struct { id int; success string; config *ConnectConfig; err error }
+type taskResult struct { id int; success string; err error }
 
 const wmTaskDone = 0x8002
 const wmRefreshStatus = 0x8003
@@ -173,7 +173,7 @@ func comboGet(id int) string {
 	if syscall.UTF16ToString(buf) == "Скин из каталога" { return "skin" }
 	return "coins"
 }
-func showWindow(){if mainWindow!=0{user32.NewProc("ShowWindow").Call(mainWindow,5);user32.NewProc("SetForegroundWindow").Call(mainWindow)}}
+func showWindow(){if mainWindow!=0{user32.NewProc("ShowWindow").Call(mainWindow,9);user32.NewProc("SetForegroundWindow").Call(mainWindow)}}
 func showExistingWindow() bool { h,_,_:=user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(wide("DropsoConnectMainWindow"))),0);if h==0{return false};user32.NewProc("ShowWindowAsync").Call(h,9);user32.NewProc("SetForegroundWindow").Call(h);return true }
 func showStartupError(s string){user32.NewProc("MessageBoxW").Call(0,uintptr(unsafe.Pointer(wide(s))),uintptr(unsafe.Pointer(wide("Dropso Connect"))),0x10)}
 func nativeStatus(s string){if s!=lastRenderedStatus{lastRenderedStatus=s;setText(idStatus,s)}}
@@ -326,6 +326,8 @@ func windowProcedure(hwnd uintptr, m uint32, wp, lp uintptr) uintptr {
         hideToTray(); return 0
     case 0x0112:
         if wp&0xfff0==0xf020 {hideToTray();return 0}
+	case 0x8005:
+        user32.NewProc("DestroyWindow").Call(hwnd);return 0
 	case 0x0002:
 		user32.NewProc("KillTimer").Call(hwnd, 1)
 		user32.NewProc("PostQuitMessage").Call(0); return 0
@@ -380,7 +382,7 @@ func runTray(open, exit func()) {
 				user32.NewProc("SetForegroundWindow").Call(w)
 				id, _, _ := user32.NewProc("TrackPopupMenu").Call(menu, 0x100, uintptr(p.X), uintptr(p.Y), 0, w, 0)
 				user32.NewProc("DestroyMenu").Call(menu)
-				switch id { case 1: open(); case 2: if !taskBusy{disconnectClient(); nativeStatus("Подключение остановлено.")}; case 3: if !taskBusy{go exit()}; case 4: openBrowser(site+"/admin/connect") }
+				switch id { case 1: open(); case 2: if !taskBusy{disconnectClient(); nativeStatus("Подключение остановлено.")}; case 3: if !taskBusy{taskBusy=true;nativeStatus("Завершаем подключение…");go func(){exit();user32.NewProc("PostMessageW").Call(mainWindow,0x8005,0,0)}()}; case 4: openBrowser(site+"/admin/connect") }
 			}
 			return 0
 		}
