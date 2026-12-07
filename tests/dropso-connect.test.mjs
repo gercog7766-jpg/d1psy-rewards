@@ -20,6 +20,20 @@ async function fixture(configure=true){
  await db.exec(`set check_function_bodies=off; ${exclusion} reset check_function_bodies;`);
  await db.exec(await readFile(new URL('../supabase/migrations/20261207150000_connect_exact_round_rewards.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../supabase/migrations/20261207190000_connect_round_boundary_fix.sql',import.meta.url),'utf8'));
+ // Install the real shared catalog picker and inventory trigger. Skip the
+ // unrelated primary/partner finalize-function rewrites in this Connect fixture.
+ await db.exec(`alter table rewards_prizes add column image_url text, add column unlimited boolean default true, add column draw_weight int;
+ alter table rewards_wins add column item_wear text,add column item_variant_kind text;
+ create table rewards_shop_items(id uuid primary key default gen_random_uuid(),name text,image_url text,price_coins int,status text,stock int);
+ create table rewards_shop_item_variants(id uuid primary key default gen_random_uuid(),shop_item_id uuid,wear text,variant_kind text,price_coins int,available boolean);
+ create table rewards_streamer_live_rounds(id uuid primary key);
+ grant select,insert,update on rewards_shop_items,rewards_shop_item_variants to service_role;`);
+ const catalog=await readFile(new URL('../supabase/migrations/20261124210000_drop_shop_catalog.sql',import.meta.url),'utf8');
+ const marker='-- Keep the existing winner selection, eligibility, and payment logic unchanged.';
+ assert(catalog.includes(marker));await db.exec(catalog.slice(0,catalog.indexOf(marker)));
+ await db.exec(catalog.slice(catalog.indexOf('revoke all on function public.rewards_drop_shop_search')));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261207200000_connect_shop_drop_catalog.sql',import.meta.url),'utf8'));
+
  await db.exec('set role service_role');
  const call=async(fn,args)=>(await db.query('select '+fn+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') d',args.map(v=>v&&typeof v==='object'?JSON.stringify(v):v))).rows[0].d;
  const admin=(action,body={})=>call('rewards_connect_admin',['100',action,body]);
@@ -117,5 +131,23 @@ test('CS2 increments map.round on round over, then starts next round at same cou
  await ingest(frame(2,4,'over','T',9));d=await admin('state');assert.equal(d.session.awards,3);assert.equal(d.session.kills,7);assert.equal(d.session.wins,1);
  await ingest(frame(2,4,'live','',10));await ingest(frame(2,4,'over','T',11));d=await admin('state');assert.equal(d.session.awards,3);assert.deepEqual(d.history.map(x=>x.kind).sort(),['kill3','kill4','win']);assert.equal((await db.query('select count(*) n from rewards_coin_transactions')).rows[0].n,3);
  assert(d.session.event_state._round_trace.some(x=>x.finished));assert(d.session.event_state._round_trace.length<=12);
+ }finally{await f.db.close()}
+});
+
+test('Connect ace uses the real shared shop catalog, preserves variant and budget, ignores disabled snapshots and unavailable stock',async()=>{
+ const f=await fixture();try{const {db,session,ingest,chat,admin}=f;
+ await db.query("update rewards_prizes set status='disabled'");
+ const shop=randomUUID(),finite=randomUUID(),off=randomUUID(),variant=randomUUID();
+ await db.query("insert into rewards_shop_items(id,name,image_url,price_coins,status,stock) values($1,'Catalog ACE','https://dropso.site/ace.webp',100,'available',null),($2,'Finite item',null,12,'available',1),($3,'Disabled item',null,12,'disabled',null)",[shop,finite,off]);
+ await db.query("insert into rewards_shop_item_variants(id,shop_item_id,wear,variant_kind,price_coins,available) values($1,$2,'FT','normal',19,true),($3,$2,'FN','normal',12,false),($4,$2,'MW','normal',30,true)",[variant,shop,randomUUID(),randomUUID()]);
+ await admin('configure',{config:{...config,budget:25,events:{...config.events,kill2:rule(),win:rule(),ace:rule(true,'skin',5,5,10,25)}}});
+ let seq=0;await ingest(snapshot(session,++seq,0));await chat();await ingest(snapshot(session,++seq,5));await ingest(snapshot(session,++seq,5,{phase:'over',winner:'T'}));
+ let d=await admin('state');assert.equal(d.session.awards,1);assert.equal(d.session.spent,19);assert.equal(d.history[0].kind,'ace');assert.equal(d.history[0].prize_name,'Catalog ACE · FT');
+ const w=(await db.query("select w.item_wear,w.item_variant_kind,w.source_type,p.sell_price_coins,p.status,p.drop_shop_variant_id,p.image_url from rewards_wins w join rewards_prizes p on p.id=w.prize_id")).rows;
+ assert.deepEqual(w,[{item_wear:'FT',item_variant_kind:'normal',source_type:'streamer',sell_price_coins:19,status:'disabled',drop_shop_variant_id:variant,image_url:'https://dropso.site/ace.webp'}]);
+ await ingest(snapshot(session,++seq,5,{phase:'over',winner:'T'}));assert.equal((await admin('state')).session.awards,1);
+ await ingest(snapshot(session,++seq,0,{round:1}));await chat();await ingest(snapshot(session,++seq,5,{round:1,phase:'over',winner:'T'}));d=await admin('state');assert.equal(d.session.awards,1);assert.equal(d.session.spent,19);assert.equal(d.history[0].status,'no_prize');
+ assert.equal((await db.query('select count(*) n from rewards_wins')).rows[0].n,1);
+ assert.equal((await db.query('select stock from rewards_shop_items where id=$1',[finite])).rows[0].stock,1);
  }finally{await f.db.close()}
 });
