@@ -88,7 +88,7 @@ test('all sidebar pages share the account order, separated social, activity and 
  const expected=[
   ['/account','/level','/bonuses','/statistics','/profile/customize','/referrals','/savings','/account#inventory','/account#application'],
   ['/users','/community','/notifications'],
-  ['/shop','/upgrader','/games/battles','/games/three-doors','/games/pick','/games','/predict','/bosses','/challenges','/streamers','/suggestions','/clans','/black-box','/games/red-button'],
+  ['/shop','/upgrader','/contracts','/games/three-doors','/games/pick','/games','/predict','/bosses','/challenges','/streamers','/suggestions','/clans','/black-box','/games/red-button'],
   ['/predict/major-pickem','/advent','/vault','/season'],
  ];
  for(const path of ['/vault','/bosses','/challenges','/level','/users/player','/profile/customize','/notifications','/predict/major-pickem']){
