@@ -209,10 +209,10 @@ func TestTerminalPendingWinnerKeepsLiveBaseline(t *testing.T){
  x:=client{active:true,session:"test",token:"token"}
  owner:=sample();owner.Round.Phase="live";owner.Map.Mode="competitive";owner.Map.Round=11;owner.Provider.Timestamp=time.Now().Unix();owner.Player.State.Kills=3
  x.process(queuedSnapshot{owner,"test"})
- end:=owner;end.Map.Phase="intermission";end.Map.Round=12;end.Round.Phase="over";end.Player.SteamID="76561198000000002";end.Player.State.Kills=9
+ end:=owner;end.Map.Phase="intermission";end.Map.Round=12;end.Round.Phase="over";end.Player.State.Kills=4
  x.process(queuedSnapshot{end,"test"})
  if x.own==nil||x.own.Round.Phase!="live"{t.Fatal("pending frame erased live baseline")}
- end.Round.WinTeam="CT"
+ end.Round.WinTeam="CT";end.Player.SteamID="76561198000000002";end.Player.State.Kills=9
  x.process(queuedSnapshot{end,"test"})
- if len(packets)!=3||packets[1]["winner"]!=""||packets[2]["winner"]!="CT"||packets[2]["kills"]!=float64(3)||packets[2]["live"]!=true{t.Fatal("terminal transition did not reach server",packets)}
+ if len(packets)!=3||packets[1]["winner"]!=""||packets[2]["winner"]!="CT"||packets[2]["kills"]!=float64(4)||packets[2]["live"]!=true{t.Fatal("terminal transition did not reach server",packets)}
 }
