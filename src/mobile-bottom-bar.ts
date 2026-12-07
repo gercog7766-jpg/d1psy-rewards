@@ -8,7 +8,7 @@ const entries = [
 ] as const;
 const groups = [
   {label:'Dropso',links:[['/membership','Dropso Premium'],['/bank','Dropso Bank'],['/bonuses','Бонусы'],['/community','Сообщения']]},
-  {label:'Игровые режимы',links:[['/games/battles','Сражения'],['/games/three-doors','Три двери'],['/games/pick','Pick'],['/predict','Предикт']]},
+  {label:'Игровые режимы',links:[['/contracts','Контракты'],['/games/three-doors','Три двери'],['/games/pick','Pick'],['/predict','Предикт']]},
   {label:'Дополнительно',links:[['/suggestions','Предложения'],['/account#application','Приложение']]},
 ];
 // Coverage of the bottom bar is independent of the compact menu's contents.
