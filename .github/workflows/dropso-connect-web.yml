@@ -1,0 +1,26 @@
+name: Dropso Connect browser checks
+on:
+  push:
+    paths:
+      - 'src/dropso-connect*.ts'
+      - 'tests/dropso-connect.test.mjs'
+      - '.github/workflows/dropso-connect-web.yml'
+  pull_request:
+    paths:
+      - 'src/dropso-connect*.ts'
+      - 'tests/dropso-connect.test.mjs'
+      - '.github/workflows/dropso-connect-web.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: node --import tsx --test --test-concurrency=1 tests/dropso-connect.test.mjs
