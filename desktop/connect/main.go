@@ -19,7 +19,7 @@ import (
 )
 
 const site = "https://dropso.site"
-const version = "3.0.1"
+const version = "3.0.2"
 const protocolVersion = "1.0.1"
 
 type Snapshot struct {
@@ -73,6 +73,7 @@ type client struct {
 	lastGSI                      string
 	lastQueued *Snapshot
 	lastQueuedAt time.Time
+	tracePath string
 }
 
 var c = client{status: "Отключено. Подключитесь перед стримом.", queue: make(chan queuedSnapshot, 24)}
@@ -152,28 +153,61 @@ func ownRound(s Snapshot, previous *Snapshot) Snapshot {
  }
  terminal := s.Map.Phase == "intermission" || s.Map.Phase == "gameover"
  if s.Map.Phase != "live" && !terminal { return s }
+ // Some CS2 result packets already report the next freezetime and the
+ // incremented completed-round counter, but still carry win_team. Accept
+ // only a direct transition from the observed live round with an explicit
+ // winner. Never treat a freezetime heartbeat as a new completed round.
+ advancedResult := previous.Round.Phase == "live" &&
+  s.Map.Round == previous.Map.Round+1 &&
+  s.Round.Phase == "freezetime" && roundWinner(s)
  // A terminal frame can omit round.phase but still carry the explicit
  // result. A missing winner stays pending; the server will not award it.
- if s.Round.Phase != "over" && !(terminal && s.Round.Phase == "" && (roundWinner(s) || s.Map.Round == previous.Map.Round+1)) {
+ if s.Round.Phase != "over" && !advancedResult && !(terminal && s.Round.Phase == "" && (roundWinner(s) || s.Map.Round == previous.Map.Round+1)) {
   return s
  }
  if s.Provider.SteamID != s.Player.SteamID || s.Player.Team != previous.Player.Team ||
-  (terminal && s.Player.State.Kills < previous.Player.State.Kills) {
+  ((terminal || advancedResult) && s.Player.State.Kills < previous.Player.State.Kills) {
   s.Player = previous.Player
  }
  // This is a final frame of the previously verified live round, not a
  // new live round. Retain the protocol's existing live/over representation.
- if terminal {
+ if terminal || advancedResult {
   s.Map.Phase = "live"
   s.Player.Activity = "playing"
   s.Round.Phase = "over"
  }
  return s
 }
+// The last local trace is intentionally independent of the remote service.
+// Record sanitized frame transitions and submission results, not credentials.
+func traceFrame(s Snapshot) map[string]any {
+ own := s.Provider.SteamID != "" && s.Provider.SteamID == s.Player.SteamID
+ var kills any
+ if own { kills=s.Player.State.Kills }
+ return map[string]any{"at":s.Provider.Timestamp,"map":s.Map.Name,"mode":s.Map.Mode,"mapPhase":s.Map.Phase,"round":s.Map.Round,"phase":s.Round.Phase,"winner":s.Round.WinTeam,"team":s.Player.Team,"own":own,"activity":s.Player.Activity,"kills":kills,"live":s.valid()}
+}
+func appendTrace(path string, record map[string]any) {
+ if path=="" {return}
+ b,err:=json.Marshal(record);if err!=nil{return}
+ if info,err:=os.Stat(path);err==nil && info.Size()>2*1024*1024 {
+  _=os.Remove(path+".previous")
+  if os.Rename(path,path+".previous")!=nil{return}
+ }
+ f,err:=os.OpenFile(path,os.O_CREATE|os.O_APPEND|os.O_WRONLY,0600);if err!=nil{return}
+ defer f.Close()
+ _,_=f.Write(append(b,'\n'))
+}
 func (c *client) process(job queuedSnapshot) {
-	s := job.Snapshot
-	c.mu.Lock()
-	s = ownRound(s, c.own)
+ s := job.Snapshot
+ c.mu.Lock()
+ s = ownRound(s, c.own)
+ tracePath:=c.tracePath
+ traceStatus:="ignored"
+ traceSeq:=0
+ if tracePath!="" && c.active && job.Session==c.session {
+  raw:=traceFrame(job.Snapshot);normalized:=traceFrame(s)
+  defer func(){appendTrace(tracePath,map[string]any{"raw":raw,"sent":normalized,"seq":traceSeq,"status":traceStatus})}()
+ }
 	if c.active && job.Session == c.session && s.valid() && time.Now().Unix()-s.Provider.Timestamp<=25 && s.Provider.Timestamp-time.Now().Unix()<=25 {
 		if s.Round.Phase != "over" || roundWinner(s) {
 			copy := s
@@ -197,12 +231,14 @@ func (c *client) process(job queuedSnapshot) {
 		return
 	}
 	if time.Now().Unix()-s.Provider.Timestamp > 25 || s.Provider.Timestamp-time.Now().Unix() > 25 {
+		traceStatus="stale_local"
 		c.status = "Данные CS2 устарели: проверяем свежие пакеты и часы Windows"
 		c.mu.Unlock()
 		return
 	}
 	c.seq++
 	token, session, seq := c.token, c.session, c.seq
+	traceSeq=seq
 	c.mu.Unlock()
 	body := s.wire(seq)
 	body["session"] = session
@@ -213,21 +249,25 @@ func (c *client) process(job queuedSnapshot) {
 		if !active {
 			return
 		}
-		_, err := remote("/api/connect/snapshot", token, body)
+		result, err := remote("/api/connect/snapshot", token, body)
 		c.mu.Lock()
 		if c.session != session {
 			c.mu.Unlock()
 			return
 		}
 		if err == nil {
+			traceStatus="accepted"
+			if reason,ok:=result["ignored"].(string);ok { traceStatus="server_"+reason }
 			c.status = "Подключено · CS2 передаёт статистику"
 			c.last = time.Now().Format("15:04:05")
 			c.mu.Unlock()
 			return
 		}
+		traceStatus="remote_error"
 		c.status = err.Error()
 		c.mu.Unlock()
 		if re,ok:=err.(*remoteError);ok {
+            traceStatus=re.code
             if re.code=="stale_snapshot" {return}
             if re.retry {if attempts==0 && time.Now().Unix()-s.Provider.Timestamp<15 {time.Sleep(350*time.Millisecond);continue};return}
         }
@@ -323,6 +363,7 @@ func (c *client) enqueue(s Snapshot) bool {
 }
 func main() {
 	c.local = localSecret()
+	c.tracePath=filepath.Join(filepath.Dir(savedPath()),"telemetry.jsonl")
 	listener, e := net.Listen("tcp", "127.0.0.1:28743")
 	if e != nil {
 		if showExistingWindow() { return }
