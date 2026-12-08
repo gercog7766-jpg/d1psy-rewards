@@ -199,3 +199,29 @@ test('Winterfest separate activity ledger keeps existing totals and ignores disa
   await d.exec('set role authenticated');await assert.rejects(d.query('select * from rewards_winterfest_activity_daily'),/permission denied/);await assert.rejects(message('456','10','forged','2026-12-08T13:25:00Z'),/permission denied/);
  }finally{await d.close()}
 });
+
+test('Winterfest public task rows show cumulative activity and earned tickets even at exact thresholds',async t=>{
+ t.mock.method(Date,'now',()=>Date.parse('2026-12-07T01:00:00Z'));
+ const app=express(),admin=(_q,r,n)=>{r.locals.session={twitchUserId:'123'};n()};installWinterfest(app,{},admin,'123','https://dropso.test');
+ const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))}),base='http://127.0.0.1:'+server.address().port;
+ let dom;
+ try{
+  const html=await(await fetch(base+'/winterfest')).text(),js=await(await fetch(base+'/winterfest.js')).text();
+  const breakdown=winterfestTicketBreakdown({bonus:1,watch:118,chat:249,referral:0,wanted:0,donationKopecks:20000}).reverse(),tickets=breakdown.reduce((n,x)=>n+x.tickets,0);
+  dom=new JSDOM(html,{url:'https://dropso.test/winterfest',runScripts:'outside-only'});
+  const w=dom.window,d=w.document;
+  w.fetch=async path=>({ok:true,json:async()=>path.endsWith('/me')?{eligible:true,tickets,breakdown,donationsEnabled:true}:path.endsWith('/totals')?{tickets,participants:1}:path.endsWith('/partners')?{cards:[]}:{prizes:Array(10).fill(null),catalog:[],suggestions:[],rules:winterfestRules,names:winterfestPrizeNames,donationsEnabled:true,closed:false}});
+  w.eval(js);await new Promise(r=>setTimeout(r,40));
+  const row=id=>d.querySelector('[data-task="'+id+'"]');
+  assert.equal(d.getElementById('wfMyTickets').textContent,'6');
+  assert.equal(row('chat').querySelector('.wf-task-total').textContent,'Всего: 249');
+  assert.equal(row('chat').querySelector('.wf-task-next').textContent,'Следующий цикл: 49 / 200');
+  assert.equal(row('chat').querySelector('.wf-task-reward span').textContent,'🎟 1');
+  assert.equal(row('donation').querySelector('.wf-task-total').textContent,'Всего: 200.00 ₽');
+  assert.equal(row('donation').querySelector('.wf-task-next').textContent,'Следующий цикл: 0.00 ₽ / 100.00 ₽');
+  assert.equal(row('donation').querySelector('.wf-task-reward span').textContent,'🎟 4');
+  assert.equal(row('bonus').querySelector('.wf-task-total').textContent,'Всего: 1');
+  assert.equal(row('bonus').querySelector('.wf-task-reward span').textContent,'🎟 1');
+  assert.equal(row('watch').querySelector('.wf-task-total').textContent,'Всего: 118');
+ }finally{dom?.window.close();server.closeAllConnections();await new Promise(r=>server.close(r))}
+});
