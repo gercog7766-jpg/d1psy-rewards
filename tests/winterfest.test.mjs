@@ -56,7 +56,7 @@ test('admin search shows wear and price, pages and saves exact shop variant',asy
 
 test('Winterfest owner ticket table reuses aggregate rules and excludes ineligible accounts',async()=>{
  const ids=['a','b','c','d','e'],accounts=ids.map((id,i)=>({id,twitch_user_id:['10','11','123','456','12'][i],twitch_login:['alice','bob','owner','partner','banned'][i],banned:i===4,participation_restricted:false}));
- const data={rewards_bonus_claims:ids.map(user_id=>({user_id})),rewards_referrals:[{referrer_user_id:'a'}],rewards_most_wanted_receipts:[{user_id:'a'}],rewards_live_economy_daily:[{user_id:'a',seconds:14400,messages:400},{user_id:'b',seconds:7200,messages:0}],rewards_users:accounts,rewards_winterfest_donations:[{provider:'donationalerts',event_id:'1',broadcaster:'123',user_id:'a',amount_kopecks:6000,status:'confirmed'},{provider:'ihaq',event_id:'2',broadcaster:'456',user_id:'a',amount_kopecks:4000,status:'confirmed'},{provider:'ihaq',event_id:'3',broadcaster:'456',user_id:'b',amount_kopecks:50000,status:'pending'},{provider:'ihaq',event_id:'4',broadcaster:'456',user_id:'d',amount_kopecks:10000,status:'confirmed'}]};
+ const data={rewards_bonus_claims:ids.map(user_id=>({user_id})),rewards_referrals:[{referrer_user_id:'a'}],rewards_most_wanted_receipts:[{user_id:'a'}],rewards_winterfest_activity_daily:[{user_id:'a',seconds:14400,messages:400},{user_id:'b',seconds:7200,messages:0}],rewards_live_economy_daily:[{user_id:'a',seconds:0,messages:0}],rewards_users:accounts,rewards_winterfest_donations:[{provider:'donationalerts',event_id:'1',broadcaster:'123',user_id:'a',amount_kopecks:6000,status:'confirmed'},{provider:'ihaq',event_id:'2',broadcaster:'456',user_id:'a',amount_kopecks:4000,status:'confirmed'},{provider:'ihaq',event_id:'3',broadcaster:'456',user_id:'b',amount_kopecks:50000,status:'pending'},{provider:'ihaq',event_id:'4',broadcaster:'456',user_id:'d',amount_kopecks:10000,status:'confirmed'}]};
  const db={from(table){let selected=null,offset=0,end=499;const filters=[];const q={select(){return q},eq(k,v){if(table==='rewards_winterfest_donations')filters.push([k,v]);return q},gte(){return q},lt(){return q},lte(){return q},in(key,values){if(key==='id')selected=values;return q},order(){return q},range(a,b){offset=a;end=b;return q},maybeSingle(){return Promise.resolve({error:null,data:{revision:1,state:{prizes:Array(10).fill(null),partners:[{id:'456',enabled:true,pledged:0,received:0}]}}})},then(resolve){const rows=(data[table]||[]).filter(x=>(!selected||selected.includes(x.id))&&filters.every(([k,v])=>x[k]===v));return Promise.resolve({error:null,data:rows.slice(offset,end+1)}).then(resolve)}};return q}};
  const app=express(),admin=(q,r,n)=>{if(!q.get('x-actor'))return r.sendStatus(401);r.locals.session={twitchUserId:q.get('x-actor')};n()};installWinterfest(app,db,admin,'123','https://dropso.test');
  const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))}),base='http://127.0.0.1:'+server.address().port,headers={'x-actor':'123'};
@@ -146,4 +146,56 @@ test('Donli verifies only the documented profile, never echoes key or upstream d
  assert.equal(calls.length,1);assert.equal(calls[0].url,'https://donli.gg/api/integrations/profiles/me');assert.equal(calls[0].options.headers.Authorization,'Bearer '+secret);assert.equal(calls[0].options.redirect,'error');
  assert.deepEqual(await checkWinterfestDonliProfile(secret,async()=>new Response(secret,{status:401})),{status:'unauthorized'});
  assert.deepEqual(await checkWinterfestDonliProfile(secret,async()=>new Response(JSON.stringify({nickname:secret}),{status:200})),{status:'unavailable'});
+});
+
+test('Winterfest separate activity ledger keeps existing totals and ignores disabled partner coin rewards',async()=>{
+ const d=new PGlite();
+ try{
+  await d.exec(`
+   create role anon;create role authenticated;create role service_role bypassrls;
+   create table public.rewards_users(id uuid primary key default gen_random_uuid(),twitch_user_id text unique,banned boolean default false,participation_restricted boolean default false);
+   create table public.rewards_streamers(twitch_broadcaster_id text,is_primary boolean,enabled boolean);
+   create table public.rewards_clan_chat_channels(broadcaster text primary key,authorized_at timestamptz,last_error text);
+   create table public.rewards_live_economy_channels(broadcaster text primary key,live boolean,observed_at timestamptz);
+   create table public.rewards_live_economy_daily(user_id uuid,day date,broadcaster text,seconds bigint,messages bigint);
+   create table public.rewards_partner_live_settings(broadcaster_id text,rewards_enabled boolean);
+   create table public.test_clock(at timestamptz);
+   insert into public.test_clock values('2026-12-08T13:10:00Z');
+   create function public.wf_test_now() returns timestamptz language sql stable as $$select at from public.test_clock$$;
+   insert into public.rewards_users(twitch_user_id,banned) values('10',false),('11',true),('456',false);
+   insert into public.rewards_streamers values('123',true,true);
+   insert into public.rewards_partner_live_settings values('456',false),('789',false);
+   insert into public.rewards_clan_chat_channels values('123',public.wf_test_now(),null),('456',public.wf_test_now(),null),('789',public.wf_test_now(),null),('999',public.wf_test_now(),null);
+   insert into public.rewards_live_economy_channels values('456',true,public.wf_test_now()),('789',true,public.wf_test_now()),('999',true,public.wf_test_now());
+   insert into public.rewards_live_economy_daily select id,'2026-12-07','123',7200,249 from public.rewards_users where twitch_user_id='10';
+   create function public.rewards_winterfest_partner_allowed(text,text) returns boolean language sql stable as $$select $1='123' and $2 in ('456','789')$$;
+   create table public.old_calls(kind text);
+   create function public.rewards_live_economy_sample(timestamptz,jsonb) returns void language sql as $$insert into public.old_calls values('sample')$$;
+   create function public.rewards_live_economy_message(text,text,text,timestamptz) returns void language sql as $$insert into public.old_calls values('message')$$;
+   grant execute on function public.rewards_live_economy_sample(timestamptz,jsonb),public.rewards_live_economy_message(text,text,text,timestamptz) to service_role;
+   grant select on public.rewards_users,public.rewards_streamers,public.rewards_clan_chat_channels,public.rewards_live_economy_channels,public.test_clock to service_role;
+   grant insert on public.old_calls to service_role;
+  `);
+  const sql=(await readFile(new URL('../supabase/migrations/20261208140000_winterfest_independent_activity.sql',import.meta.url),'utf8')).replaceAll('clock_timestamp()','public.wf_test_now()');
+  await d.exec('begin');await d.exec(sql);await d.exec('commit');
+  const totals=async()=> (await d.query("select coalesce(sum(seconds),0)::int seconds,coalesce(sum(messages),0)::int messages from rewards_winterfest_activity_daily")).rows[0];
+  const sample=async(at,channels)=>d.query('select rewards_live_economy_sample($1,$2::jsonb)',[at,JSON.stringify(channels)]);
+  const message=async(ch,actor,id,at)=>d.query('select rewards_live_economy_message($1,$2,$3,$4)',[ch,actor,id,at]);
+  const channels=[{broadcaster:'456',live:true,viewers:['10','11','456']},{broadcaster:'789',live:true,viewers:['10']},{broadcaster:'999',live:true,viewers:['10']}];
+  assert.deepEqual(await totals(),{seconds:7200,messages:249});
+  await sample('2026-12-08T13:10:00Z',channels);assert.deepEqual(await totals(),{seconds:7200,messages:249});
+  await d.exec("update test_clock set at='2026-12-08T13:15:00Z';update rewards_live_economy_channels set observed_at=public.wf_test_now()");
+  await d.exec('set role service_role');
+  await sample('2026-12-08T13:15:00Z',channels);await sample('2026-12-08T13:15:00Z',channels);
+  await message('456','10','m1','2026-12-08T13:15:00Z');await message('456','10','m1','2026-12-08T13:15:00Z');
+  await message('999','10','m2','2026-12-08T13:15:00Z');await message('456','11','m3','2026-12-08T13:15:00Z');
+  await message('456','456','m4','2026-12-08T13:15:00Z');await message('456','10','m5','2026-12-08T13:09:59Z');
+  assert.deepEqual(await totals(),{seconds:7500,messages:250});
+  await d.exec("reset role;update rewards_clan_chat_channels set last_error='authorization_required' where broadcaster='456';update test_clock set at='2026-12-08T13:25:00Z';update rewards_live_economy_channels set observed_at=public.wf_test_now()");
+  await sample('2026-12-08T13:25:00Z',channels);await message('456','10','m6','2026-12-08T13:25:00Z');
+  assert.deepEqual(await totals(),{seconds:7500,messages:250});
+  assert.equal((await d.query('select count(*)::int n from old_calls')).rows[0].n,11);
+  assert.equal((await d.query('select count(*)::int n from rewards_live_economy_daily')).rows[0].n,1);
+  await d.exec('set role authenticated');await assert.rejects(d.query('select * from rewards_winterfest_activity_daily'),/permission denied/);await assert.rejects(message('456','10','forged','2026-12-08T13:25:00Z'),/permission denied/);
+ }finally{await d.close()}
 });
