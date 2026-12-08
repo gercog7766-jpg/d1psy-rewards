@@ -48,6 +48,14 @@ export function installWinterfest(app:Express,db:SupabaseClient,admin:RequestHan
  async function partnerCards(partners:z.infer<typeof partner>[]){const ids=[...new Set([ownerId,...partners.filter(p=>p.enabled).map(p=>p.id)])];const [primary,approved,users,live]=await Promise.all([db.from('rewards_streamers').select('twitch_broadcaster_id,twitch_login').eq('is_primary',true).in('twitch_broadcaster_id',ids),db.from('rewards_streamer_live_profiles').select('broadcaster_id,login').eq('status','approved').in('broadcaster_id',ids),db.from('rewards_users').select('twitch_user_id,twitch_login,twitch_display_name,twitch_avatar_url').in('twitch_user_id',ids),db.from('rewards_live_economy_channels').select('broadcaster,live,observed_at').in('broadcaster',ids)]);if(primary.error||approved.error||users.error)throw Error('channels');return winterfestPartnerCards(ownerId,partners,[...(primary.data||[]).map(x=>({id:x.twitch_broadcaster_id,login:x.twitch_login})),...(approved.data||[]).map(x=>({id:x.broadcaster_id,login:x.login}))],users.data||[],live.data||[])}
  const guard:RequestHandler=(q,r,n)=>{if(q.get('origin')!==origin||!q.is('application/json'))return void r.sendStatus(403);n()};
  const missingDonations=(error:any)=>['PGRST205','42P01'].includes(error?.code);
+ // Until the independent ledger migration is installed, preserve the current
+ // event totals. Never fall back on transient errors (that would hide tickets).
+ async function activitySource(){
+  const probe=await db.from('rewards_winterfest_activity_daily').select('user_id').range(0,0);
+  if(!probe.error)return 'rewards_winterfest_activity_daily';
+  if(missingDonations(probe.error))return 'rewards_live_economy_daily';
+  throw Error('activity_unavailable');
+ }
  async function donationConfigured(){const r=await db.from('rewards_winterfest_donations').select('event_id',{count:'exact',head:true});if(r.error&&!missingDonations(r.error))throw Error('donations_unavailable');return !r.error}
  async function donationPages(consume:(row:{user_id:string;amount_kopecks:number})=>void,uid?:string){for(let offset=0;offset<1000000;offset+=500){let q=db.from('rewards_winterfest_donations').select('provider,event_id,user_id,amount_kopecks').eq('status','confirmed');if(uid)q=q.eq('user_id',uid);const page=await q.order('provider').order('event_id').range(offset,offset+499);if(page.error){if(offset===0&&missingDonations(page.error))return false;throw Error('donations_unavailable')}for(const row of page.data||[])consume(row);if((page.data||[]).length<500)return true}throw Error('donations_limit')}
  const published:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','no-store');if(!winterfestIsPublished())return void r.sendStatus(404);n()};
@@ -79,7 +87,7 @@ export function installWinterfest(app:Express,db:SupabaseClient,admin:RequestHan
  db.from('rewards_referrals').select('referred_user_id',{count:'exact',head:true}).eq('referrer_user_id',uid).gte('qualified_at',from).lt('qualified_at',to).gte('eligible_earned_coins',50),
  db.from('rewards_most_wanted_receipts').select('contract_id,rewards_most_wanted_contracts!inner(broadcaster)',{count:'exact',head:true}).eq('user_id',uid).in('rewards_most_wanted_contracts.broadcaster',ids).gte('awarded_at',from).lt('awarded_at',to)
  ]);if([bonuses,referrals,wanted].some(x=>x.error||x.count===null))throw Error('sources');
- let seconds=0,messages=0;for(let offset=0;;offset+=500){const live=await db.from('rewards_live_economy_daily').select('broadcaster,day,seconds,messages').eq('user_id',uid).in('broadcaster',ids).gte('day','2026-12-07').lte('day','2026-12-31').order('day').order('broadcaster').range(offset,offset+499);if(live.error)throw Error('activity');for(const row of live.data||[]){seconds+=Number(row.seconds);messages+=Number(row.messages)}if((live.data||[]).length<500)break;if(offset>=10000)throw Error('activity_limit')}
+ const activity=await activitySource();let seconds=0,messages=0;for(let offset=0;;offset+=500){const live=await db.from(activity).select('broadcaster,day,seconds,messages').eq('user_id',uid).in('broadcaster',ids).gte('day','2026-12-07').lte('day','2026-12-31').order('day').order('broadcaster').range(offset,offset+499);if(live.error)throw Error('activity');for(const row of live.data||[]){seconds+=Number(row.seconds);messages+=Number(row.messages)}if((live.data||[]).length<500)break;if(offset>=10000)throw Error('activity_limit')}
  let donationKopecks=0;const donationsEnabled=await donationPages(row=>{donationKopecks+=Number(row.amount_kopecks)},uid);
  const progress:WinterfestProgress={bonus:bonuses.count!,watch:Math.floor(seconds/60),chat:messages,referral:referrals.count!,wanted:wanted.count!,...(donationsEnabled?{donationKopecks}:{})};
  const breakdown=winterfestTicketBreakdown(progress,eligible);
@@ -91,14 +99,14 @@ export function installWinterfest(app:Express,db:SupabaseClient,admin:RequestHan
  let totalsCache:TicketSnapshot|undefined,totalsPending:Promise<TicketSnapshot>|undefined;
  async function calculateTotals(){
  const record=await read();if(record.error)throw Error('draft');const draft=draftOf(record.data),ids=[ownerId,...draft.partners.filter(p=>p.enabled).map(p=>p.id)],excluded=new Set([ownerId,...draft.partners.map(p=>p.id)]);
- const from='2026-12-06T21:00:00Z',to='2026-12-31T21:00:00Z',progress=new Map<string,WinterfestProgress>(),seconds=new Map<string,number>();
+ const activity=await activitySource();const from='2026-12-06T21:00:00Z',to='2026-12-31T21:00:00Z',progress=new Map<string,WinterfestProgress>(),seconds=new Map<string,number>();
  const get=(id:string)=>{let p=progress.get(id);if(!p){p={bonus:0,watch:0,chat:0,referral:0,wanted:0};progress.set(id,p)}return p};
  async function pages(make:(offset:number)=>PromiseLike<{data:any[]|null;error:any}>,consume:(row:any)=>void){for(let offset=0;offset<1000000;offset+=500){const page=await make(offset);if(page.error)throw Error('source');for(const row of page.data||[])consume(row);if((page.data||[]).length<500)return}throw Error('aggregate_limit')}
  await Promise.all([
  pages(o=>db.from('rewards_bonus_claims').select('id,user_id').gte('claimed_at',from).lt('claimed_at',to).order('id').range(o,o+499),x=>get(x.user_id).bonus++),
  pages(o=>db.from('rewards_referrals').select('referred_user_id,referrer_user_id').gte('qualified_at',from).lt('qualified_at',to).gte('eligible_earned_coins',50).order('referred_user_id').range(o,o+499),x=>get(x.referrer_user_id).referral++),
  pages(o=>db.from('rewards_most_wanted_receipts').select('contract_id,user_id,rewards_most_wanted_contracts!inner(broadcaster)').in('rewards_most_wanted_contracts.broadcaster',ids).gte('awarded_at',from).lt('awarded_at',to).order('contract_id').order('user_id').range(o,o+499),x=>get(x.user_id).wanted++),
- pages(o=>db.from('rewards_live_economy_daily').select('user_id,day,broadcaster,seconds,messages').in('broadcaster',ids).gte('day','2026-12-07').lte('day','2026-12-31').order('day').order('broadcaster').order('user_id').range(o,o+499),x=>{get(x.user_id).chat+=Number(x.messages);seconds.set(x.user_id,(seconds.get(x.user_id)||0)+Number(x.seconds))})
+ pages(o=>db.from(activity).select('user_id,day,broadcaster,seconds,messages').in('broadcaster',ids).gte('day','2026-12-07').lte('day','2026-12-31').order('day').order('broadcaster').order('user_id').range(o,o+499),x=>{get(x.user_id).chat+=Number(x.messages);seconds.set(x.user_id,(seconds.get(x.user_id)||0)+Number(x.seconds))})
  ]);
  for(const [id,n] of seconds)get(id).watch=Math.floor(n/60);
  const donationsEnabled=await donationPages(row=>{const p=get(row.user_id);p.donationKopecks=(p.donationKopecks||0)+Number(row.amount_kopecks)});if(donationsEnabled)for(const p of progress.values())p.donationKopecks??=0;

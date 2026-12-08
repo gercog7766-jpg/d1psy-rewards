@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - 'src/winterfest*'
+      - 'tests/winterfest.test.mjs'
+      - 'supabase/migrations/*winterfest*'
       - 'src/home-hotfix.ts'
       - '.github/workflows/winterfest-production.yml'
 permissions:
