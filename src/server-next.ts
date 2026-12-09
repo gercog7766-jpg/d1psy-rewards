@@ -34,6 +34,7 @@ import {installStreamerOversight} from './streamer-oversight.js';
 import {installWinterfest} from './winterfest.js';
 import {installIrlAdmin} from './irl-event-admin.js';
 import {installIrlPublic} from './irl-event-public.js';
+import {installOrderReplacements} from './order-replacements.js';
 import {installSteamKeys} from './steam-keys.js';
 import {installPartnerDonli} from './partner-donli.js';
 import {installTelegramPersonalNotifications} from './telegram-personal-notifications.js';
@@ -181,6 +182,7 @@ installDropsoConnect(app,requireAdmin,db,requireUser,TWITCH_PRIMARY_BROADCASTER_
 installBlackBox(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installMarketCatalog(app,db,requireAdmin,new URL(APP_URL).origin);
 installAdminGrantRoutes(app,db,requireAdmin,new URL(APP_URL).origin);
+installOrderReplacements(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installActivityFeed(app,db,requireUser);
 installLiveChat(app,db,requireUser,new URL(APP_URL).origin,requireAdmin);
 installCheckers(app,db,requireUser,new URL(APP_URL).origin,SESSION_SECRET);
