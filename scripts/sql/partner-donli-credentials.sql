@@ -10,4 +10,12 @@ create table if not exists public.rewards_partner_donli_credentials(
 alter table public.rewards_partner_donli_credentials enable row level security;
 revoke all on public.rewards_partner_donli_credentials from public,anon,authenticated;
 grant select,insert,update,delete on public.rewards_partner_donli_credentials to service_role;
+create table if not exists public.rewards_irl_preview_config(
+ owner_id text primary key,
+ config jsonb not null check(jsonb_typeof(config)='object'),
+ updated_at timestamptz not null default now()
+);
+alter table public.rewards_irl_preview_config enable row level security;
+revoke all on public.rewards_irl_preview_config from public,anon,authenticated;
+grant select,insert,update,delete on public.rewards_irl_preview_config to service_role;
 notify pgrst,'reload schema';
