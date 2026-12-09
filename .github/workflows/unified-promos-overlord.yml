@@ -1,0 +1,32 @@
+name: Unified promo and VOID OVERLORD checks
+on:
+  pull_request:
+    paths:
+      - 'src/streamer-live*'
+      - 'src/promo-code-hotfix.ts'
+      - 'src/live-boss*'
+      - 'src/boss-account-banner.ts'
+      - 'src/partner-live.ts'
+      - 'public/live-boss/759.webp'
+      - 'scripts/sql/unified-promo-codes.sql'
+      - 'scripts/sql/void-overlord-*.sql'
+      - 'tests/streamer-production-db.test.mjs'
+      - 'tests/streamer-pilot-http.test.mjs'
+      - 'tests/live-boss*.test.mjs'
+      - 'tests/live-economy.test.mjs'
+      - '.github/workflows/unified-promos-overlord.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: node --import tsx --test --test-concurrency=2 tests/streamer-production-db.test.mjs tests/streamer-production-ui.test.mjs tests/streamer-pilot-http.test.mjs tests/promo-lifecycle.test.mjs tests/live-boss.test.mjs tests/live-boss-layout.test.mjs tests/live-economy.test.mjs
+      - run: npm test
