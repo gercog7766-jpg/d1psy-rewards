@@ -16,7 +16,7 @@ const script = String.raw`
   const link = document.getElementById('messagesTopLink');
   const dot = document.getElementById('messagesUnreadDot');
   const status = document.getElementById('activityStatus');
-  const titles = {stream:'Стример начал эфир',drop:'Вы выиграли дроп',outbid:'Ваша ставка перебита',achievement:'Вы получили достижение'};
+  const titles = {stream:'Стример начал эфир',drop:'Вы выиграли дроп',outbid:'Ваша ставка перебита',achievement:'Вы получили достижение',replacement:'Предложена замена скина'};
   const dates = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
   let loading = false;
 
@@ -36,7 +36,7 @@ const script = String.raw`
         const row = document.createElement('li');
         row.dataset.kind = item.kind;
         const a = document.createElement('a');
-        a.href = item.kind === 'stream' ? '/streamers' : item.kind === 'outbid' ? '/black-box' : item.kind === 'achievement' && /^\/users\/[a-z0-9_]+$/i.test(item.href||'') ? item.href : '/account';
+        a.href = item.kind === 'replacement' ? '/account?view=profile#inventory' : item.kind === 'stream' ? '/streamers' : item.kind === 'outbid' ? '/black-box' : item.kind === 'achievement' && /^\/users\/[a-z0-9_]+$/i.test(item.href||'') ? item.href : '/account';
         const title = document.createElement('strong');
         title.textContent = titles[item.kind];
         const detail = document.createElement('p');
@@ -102,6 +102,9 @@ export function installActivityFeed(app: Express, db: SupabaseClient, user: Requ
     if (error) return res.status(503).json({error:'unavailable'});
     const notices=await db.from('rewards_achievement_notifications').select('id,category,tier,earned_at').eq('user_id',account.id).order('earned_at',{ascending:false}).limit(12);
     const adds=(notices.data||[]).flatMap(row=>{const m=noticeDto(row,account.twitch_login);return m?[{kind:'achievement',detail:m.title+' — '+m.description,at:m.at,href:m.href}]:[]});
-    return res.json([...(Array.isArray(data)?data:[]),...adds].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,50));
+    const replacements=await db.from('rewards_order_replacements').select('old_name,new_name,old_price,new_price,status,created_at').eq('user_id',account.id).order('created_at',{ascending:false}).limit(50);
+    // Preserve the existing feed if this optional source is temporarily unavailable.
+    const offers=(replacements.data||[]).map(x=>({kind:'replacement',detail:x.old_name+' → '+x.new_name+' · '+(x.new_price-x.old_price>0?'Доплата '+(x.new_price-x.old_price)+' мон.':x.new_price<x.old_price?'Возврат '+(x.old_price-x.new_price)+' мон.':'Без изменения баланса')+' · '+(({pending:'Ожидает решения',accepted:'Принято',declined:'Отклонено',withdrawn:'Отозвано'})[x.status as 'pending'|'accepted'|'declined'|'withdrawn']||''),at:x.created_at,href:'/account?view=profile#inventory'}));
+    return res.json([...(Array.isArray(data)?data:[]),...adds,...offers].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,50));
   });
 }
