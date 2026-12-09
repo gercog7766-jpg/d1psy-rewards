@@ -70,10 +70,29 @@ test('owner-only admin displays corrected date, fixed links, three editable priz
  const dom=new JSDOM(irlAdminHtml);try{const d=dom.window.document;assert.match(d.querySelector('.meta').textContent,/25 декабря/);assert.doesNotMatch(d.querySelector('.meta').textContent,/января/);assert.equal(d.querySelector('.middle .donation'),null);assert.equal(d.querySelector('.cta-line a').href,'https://www.twitch.tv/xtemplers');assert.equal(d.querySelector('.support a').href,'https://donli.gg/d/xtemplers');assert.equal(d.querySelectorAll('.prizes .prize').length,3);assert.equal(d.querySelector('#irlSlot').options.length,3);assert.equal(d.querySelector('#irlCount').value,'0');assert(d.querySelector('#irlSettings').disabled);assert.match(d.querySelector('.rules').textContent,/150 сообщений/);assert.doesNotMatch(d.querySelector('.rules').textContent,/5 билетов/)}finally{dom.window.close()}
  const app=express();app.use(express.json());const auth=(q,r,n)=>{const a=q.get('x-user');if(!a)return r.sendStatus(401);r.locals.session={twitchUserId:a};n()};
  installIrlAdmin(app,{},auth,{ownerId:'123',origin:'https://dropso.test',encryptionKey:''});
- const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port;
- try{for(const path of ['/admin/irl/preview','/admin/irl/event.js','/api/admin/irl/event','/api/admin/irl/event/tickets','/api/admin/irl/event/donations']){assert.equal((await fetch(base+path)).status,401);assert.equal((await fetch(base+path,{headers:{'x-user':'456'}})).status,403)}
- const res=await fetch(base+'/admin/irl/preview',{headers:{'x-user':'123'}});assert.equal(res.status,200);assert.match(res.headers.get('cache-control'),/no-store/);assert.match(res.headers.get('x-robots-tag'),/noindex/);
+ app.get('/admin',auth,(_q,r)=>r.send('<html><div class="tabs"></div></html>'));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port;
+ try{for(const path of ['/admin/irl','/admin/irl/preview','/admin/irl/event.js','/api/admin/irl/event','/api/admin/irl/event/tickets','/api/admin/irl/event/donations']){assert.equal((await fetch(base+path)).status,401);assert.equal((await fetch(base+path,{headers:{'x-user':'456'}})).status,403)}
+ assert.match(await(await fetch(base+'/admin',{headers:{'x-user':'123'}})).text(),/href="\/admin\/irl"/);assert.doesNotMatch(await(await fetch(base+'/admin',{headers:{'x-user':'456'}})).text(),/irlAdminNav/);const res=await fetch(base+'/admin/irl/preview',{headers:{'x-user':'123'}});assert.equal(res.status,200);assert.match(res.headers.get('cache-control'),/no-store/);assert.match(res.headers.get('x-robots-tag'),/noindex/);
  for(const path of ['/irl','/irl/chat-control','/api/irl','/api/admin/irl/publish','/api/admin/irl/start'])assert.equal((await fetch(base+path,{headers:{'x-user':'123'}})).status,404);
  assert.equal((await fetch(base+'/api/admin/irl/event',{method:'POST',headers:{'x-user':'123','content-type':'application/json',origin:'https://evil.test'},body:'{}'})).status,403);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+});
+
+test('closed IRL editor works before Donli connection and saves a chosen prize',async()=>{
+ const dom=new JSDOM(irlAdminHtml,{url:'https://dropso.site/admin/irl',runScripts:'outside-only'}),w=dom.window,d=w.document;const prize={item_id:user,variant_id:null,name:'Test skin',image_url:'https://example.test/skin.png',price:42,wear:'FN',kind:'normal'};let state={revision:0,ends_at:null,enabled:false,ticket_rub:100,ticket_count:0,prizes:[null,null,null]},posted;
+ try{
+ w.fetch=async(path,opts)=>{if(path.startsWith('/api/admin/winterfest/prizes'))return {ok:true,json:async()=>({items:[prize],hasMore:false})};
+ if(path.includes('/donations'))return {ok:true,json:async()=>({rows:[],amountKopecks:0})};
+ if(path.includes('/tickets'))return {ok:true,json:async()=>({rows:[],total:0,participants:0,tasks:0})};
+ if(opts?.method==='POST'){posted=JSON.parse(opts.body);state={...state,revision:1,ends_at:posted.endsAt,ticket_rub:posted.ticketRub,ticket_count:posted.ticketCount,prizes:[prize,null,null]};return {ok:true,json:async()=>({event:state})}}
+ return {ok:true,json:async()=>({event:state,approved:true,connected:false,chatReady:false})}};
+ w.eval(irlAdminJs);await new Promise(r=>setTimeout(r,25));
+ assert.equal(d.querySelector('#irlSettings').disabled,false);
+ assert.equal(d.querySelector('#irlSavePrizes').disabled,false);
+ d.querySelector('#irlEnd').value='2026-12-25T18:00';d.querySelector('#irlCount').value='2';
+ d.querySelector('#irlFind').click();await new Promise(r=>setTimeout(r,25));d.querySelector('#irlCatalog button').click();
+ d.querySelector('#irlSavePrizes').click();await new Promise(r=>setTimeout(r,25));
+ assert.equal(posted.endsAt,'2026-12-25T15:00:00.000Z');assert.equal(posted.ticketCount,2);assert.deepEqual(posted.prizes,[{item_id:user,variant_id:null},null,null]);assert.equal(posted.enabled,false);
+ assert.match(d.querySelector('.prizes .prize').textContent,/Test skin/);assert.match(d.querySelector('#irlAdminStatus').textContent,/сохранены/);
+ }finally{w.close()}
 });
