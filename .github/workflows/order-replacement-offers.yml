@@ -1,0 +1,27 @@
+name: Order replacement offers checks
+on:
+  pull_request:
+    paths:
+      - 'scripts/sql/order-replacement-offers.sql'
+      - 'src/order-replacement*.ts'
+      - 'src/admin-dashboard-hotfix.ts'
+      - 'src/activity-feed.ts'
+      - 'src/home-profile.ts'
+      - 'src/server-next.ts'
+      - 'tests/order-replacements.test.mjs'
+      - '.github/workflows/order-replacement-offers.yml'
+  workflow_dispatch:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: node --import tsx --test tests/order-replacements.test.mjs tests/dropso-bank.test.mjs tests/telegram-personal-notifications.test.mjs tests/achievement-notifications.test.mjs tests/admin-inventory-pagination.test.mjs
+      - run: npm test
