@@ -14,11 +14,11 @@ const isKind=(v:any):v is 'drops'|'connect'=>v==='drops'||v==='connect';
 
 // Explicit public allow-list: the active prize is never returned, even if a future RPC adds fields.
 export function publicPartnerDropState(data:any){
- if(!data||typeof data.channel!=='string')return data;
+ if(!data||typeof data.channel!=='string')return null;
  const r=data.round,l=data.latest;
  return {channel:data.channel,testOnly:data.testOnly,serverNow:data.serverNow,enabled:data.enabled,series:data.series,
  round:r?{id:r.id,mode:r.mode,seconds:r.seconds,threshold:r.threshold,message_count:r.message_count,started_at:r.started_at}:null,
- latest:l?{id:l.id,winner:l.winner,prize:l.prize,image:l.image,at:l.at}:null};
+ latest:l&&typeof l.winner==='string'&&l.winner?{id:l.id,winner:l.winner,prize:l.prize,image:l.image,at:l.at}:null};
 }
 export function installPartnerWidgetThemes(app:Express,db:any,user:RequestHandler,expectedOrigin:string,primaryId:string){
  const noStore:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');n()};
