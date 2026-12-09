@@ -76,7 +76,7 @@ begin
  elsif exists(select 1 from public.rewards_shop_item_variants where shop_item_id=i.id) then raise exception 'variant_required';end if;
  if price is null or price<=0 or price<>p_expected then raise exception 'price_changed';end if;
  label:=case kind when 'stattrak' then 'StatTrak™ ' when 'souvenir' then 'Сувенирный ' else '' end||i.name;
- if o.item_name=label and o.item_wear is not distinct from wear and o.item_variant_kind is not distinct from kind then raise exception 'same_skin';end if;
+ if o.item_name=label and o.item_wear is not distinct from wear and o.item_variant_kind is not distinct from kind and o.price_coins=price then raise exception 'same_skin';end if;
  insert into public.rewards_order_replacements(id,order_id,user_id,actor,old_name,old_image,old_wear,old_kind,old_price,item_id,variant_id,new_name,new_image,new_wear,new_kind,new_price)
  values(p_request,o.id,o.user_id,p_actor,o.item_name,o.image_url,o.item_wear,o.item_variant_kind,o.price_coins,i.id,p_variant,label,i.image_url,wear,kind,price) returning * into r;
  -- Use the existing opt-in, durable Telegram delivery queue. A retry of the offer cannot duplicate it.
@@ -144,4 +144,17 @@ begin
 end$$;
 revoke all on function public.rewards_replacement_order_guard(),public.rewards_replacement_procurement_guard(),public.rewards_replacement_win_guard(),public.rewards_order_replacement_offer(text,uuid,uuid,uuid,integer,uuid),public.rewards_order_replacement_resolve(text,uuid,text) from public,anon,authenticated;
 grant execute on function public.rewards_replacement_order_guard(),public.rewards_replacement_procurement_guard(),public.rewards_replacement_win_guard(),public.rewards_order_replacement_offer(text,uuid,uuid,uuid,integer,uuid),public.rewards_order_replacement_resolve(text,uuid,text) to service_role;
+-- Append private queue columns; the original column order and pagination are preserved.
+create or replace view public.rewards_admin_order_queue as
+select o.id,o.user_id,o.item_name,o.item_wear,o.item_variant_kind,o.price_coins,o.source_type,o.status,o.created_at,
+ p.purchased_at,
+ case when o.status='pending' and p.order_id is null then 0 when o.status='pending' then 1 else 2 end as queue_rank,
+ u.twitch_login,u.twitch_display_name,u.steam_trade_url,u.steam_trade_url_valid,
+ r.id as replacement_id,r.status as replacement_status,r.new_name as replacement_name,r.new_price as replacement_price
+from public.rewards_orders o
+left join public.rewards_admin_order_procurement p on p.order_id=o.id
+left join public.rewards_users u on u.id=o.user_id
+left join lateral (select id,status,new_name,new_price from public.rewards_order_replacements where order_id=o.id order by created_at desc,id desc limit 1) r on true;
+revoke all on public.rewards_admin_order_queue from public,anon,authenticated;
+grant select on public.rewards_admin_order_queue to service_role;
 notify pgrst,'reload schema';
