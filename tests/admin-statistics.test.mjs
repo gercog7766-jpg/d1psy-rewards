@@ -1,3 +1,4 @@
+import {waitForTestServer,stopTestServer} from './fixtures/test-server-ready.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
@@ -89,15 +90,10 @@ test('real admin dashboard links to reports and signed sessions enforce administ
  await new Promise(r=>mock.listen(0,'127.0.0.1',r));
  const reserve=http.createServer();await new Promise(r=>reserve.listen(0,'127.0.0.1',r));const port=reserve.address().port;await new Promise(r=>reserve.close(r));
  const origin='http://127.0.0.1:'+port,secret='admin-statistics-test';
- const child=spawn(process.execPath,['--import','tsx','src/server-entry.ts'],{env:{...process.env,PORT:String(port),APP_URL:origin,SUPABASE_URL:'http://127.0.0.1:'+mock.address().port,SUPABASE_SECRET_KEY:'test',SESSION_SECRET:secret,REWARDS_ENGINE_ENABLED:'false',TWITCH_CLIENT_ID:'',TWITCH_CLIENT_SECRET:'',TWITCH_EVENTSUB_SECRET:''},stdio:'ignore'});
+ const child=spawn(process.execPath,['--import','tsx','src/server-entry.ts'],{env:{...process.env,PORT:String(port),APP_URL:origin,SUPABASE_URL:'http://127.0.0.1:'+mock.address().port,SUPABASE_SECRET_KEY:'test',SESSION_SECRET:secret,REWARDS_ENGINE_ENABLED:'false',TWITCH_CLIENT_ID:'',TWITCH_CLIENT_SECRET:'',TWITCH_EVENTSUB_SECRET:''},stdio:['ignore','ignore','pipe']});
  const headers=(actor,deviceSession=false)=>{const payload=Buffer.from(JSON.stringify({twitchUserId:actor,deviceSession,exp:Date.now()+60000})).toString('base64url');return {Cookie:'rewards_session='+payload+'.'+createHmac('sha256',secret).update(payload).digest('base64url')}};
  try{
-  let ready=false;
-  for(let attempt=0;attempt<120;attempt++){
-   try{if((await fetch(origin+'/health')).ok){ready=true;break}}catch{}
-   await new Promise(r=>setTimeout(r,50));
-  }
-  assert(ready);
+  await waitForTestServer(origin,child,{timeout:60000});
   for(const path of ['/admin','/admin/statistics','/admin/statistics.js','/api/admin/statistics/upgrades']){
    const anonymous=await fetch(origin+path);
    assert.equal(anonymous.status,401);
@@ -130,5 +126,5 @@ test('real admin dashboard links to reports and signed sessions enforce administ
   assert.equal((await fetch(origin+'/admin/statistics',{headers:headers('viewer')})).status,403);
   const page=await fetch(origin+'/admin/statistics',{headers:headers('owner')});assert.equal(page.status,200);assert((await page.text()).includes('Красная кнопка'));
   const data=await fetch(origin+'/api/admin/statistics/upgrades',{headers:headers('owner')});assert.equal(data.status,200);assert.equal((await data.json()).rows[0].target_value_coins,100);
- }finally{child.kill('SIGTERM');await new Promise(r=>child.once('exit',r));await new Promise(r=>mock.close(r))}
+ }finally{await stopTestServer(child);mock.closeAllConnections();await new Promise(r=>mock.close(r))}
 });
