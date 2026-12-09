@@ -38,7 +38,7 @@ export function installIrlAdmin(app:Express,db:SupabaseClient,admin:RequestHandl
  }catch(e){error(r,e)}});
  app.get(base+'/tickets',privatePage,admin,owner,async(_q,r)=>{try{
  const rows:any[]=[];let total=0,participants=0,tasks=0;
- for(let offset=0;offset<1000000;offset+=500){const result=await db.rpc('rewards_irl_ticket_rows').order('user_id').range(offset,offset+499);if(result.error)throw Error();for(const x of result.data||[]){const tickets=Number(x.watch_tickets)+Number(x.chat_tickets)+Number(x.donation_tickets);total+=tickets;tasks+=tickets-Number(x.donation_tickets);if(tickets>0)participants++;rows.push({...x,tickets})}if((result.data||[]).length<500){rows.sort((a,b)=>b.tickets-a.tickets||a.login.localeCompare(b.login));return void r.json({rows,total,participants,tasks})}}
+ for(let offset=0;offset<1000000;offset+=500){const result=await db.rpc('rewards_irl_ticket_rows').order('user_id').range(offset,offset+499);if(result.error)throw Error();for(const x of result.data||[]){const tickets=Number(x.watch_tickets)+Number(x.chat_tickets)+Number(x.donation_tickets);total+=tickets;tasks+=tickets-Number(x.donation_tickets);if(tickets>0)participants++;rows.push({...x,tickets})}if((result.data||[]).length<500){rows.sort((a,b)=>b.tickets-a.tickets||String(a.login||'').localeCompare(String(b.login||'')));return void r.json({rows,total,participants,tasks})}}
  throw Error('ticket_limit');
  }catch(e){error(r,e)}});
  app.get(base+'/donations',privatePage,admin,owner,async(q,r)=>{try{const page=Number(q.query.page||0);if(!Number.isSafeInteger(page)||page<0||page>10000)return void r.sendStatus(400);
@@ -54,7 +54,7 @@ export function installIrlAdmin(app:Express,db:SupabaseClient,admin:RequestHandl
  const end=new Date(Math.min(Date.now(),Date.parse(e.ends_at))).toISOString();
  const donations=await reader.history(profile.id,e.starts_at,end);
  // Insert immutable paid receipts; retries cannot reset a previous owner decision.
- for(let i=0;i<donations.length;i+=100){const batch=donations.slice(i,i+100).map(d=>({event_id:d.id,streamer_id:d.streamerId,donor:d.donorName,amount_kopecks:d.amountKopecks,paid_at:d.createdAt}));const result=await db.from('rewards_irl_donations').upsert(batch,{onConflict:'event_id',ignoreDuplicates:true});if(result.error)throw Error()}
+ for(let i=0;i<donations.length;i+=100){const batch=donations.slice(i,i+100).map(d=>({event_id:d.id,streamer_id:d.streamerId,donor:d.donorName,amount_kopecks:d.amountKopecks,paid_at:d.createdAt}));const result=await db.rpc('rewards_irl_import',{p_revision:e.revision,p_streamer:profile.id,p_rows:batch});if(result.error)throw Error()}
  r.json({ok:true,receipts:donations.length});
  }catch(e){error(r,e)}finally{syncing=false}});
  app.post(base+'/donations/review',privatePage,admin,owner,origin,async(q,r)=>{const p=reviewInput.safeParse(q.body);if(!p.success)return void r.sendStatus(400);const result=await db.rpc('rewards_irl_review',{p_id:p.data.eventId,p_actor:o.ownerId,p_action:p.data.action,p_login:p.data.login});if(result.error)return void r.status(409).json({error:result.error.message});r.json({ok:true})});
