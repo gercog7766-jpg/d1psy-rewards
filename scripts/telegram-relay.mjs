@@ -167,6 +167,14 @@ export function createRelay({token='',webhookSecret='',relaySecret='',webhookUrl
   const message=update?.message,callback=update?.callback_query;
   let nonce,id,chat;
   if(message?.chat?.type==='private'&&!message.from?.is_bot&&idOk(message.from?.id)&&message.chat.id===message.from.id){
+   const steamStart=/^\/start(?:@[A-Za-z0-9_]+)? sk_([A-Za-z0-9_-]{43})$/.exec(message.text||'');
+   if(steamStart){
+    try{
+     const r=await fetcher(DROPSO+'/api/telegram/steam-keys/relay',{method:'POST',headers:{'Content-Type':'application/json','X-Dropso-Relay-Secret':relaySecret},body:JSON.stringify({telegramId:String(message.from.id),token:steamStart[1]}),signal:AbortSignal.timeout(8000),redirect:'error'});
+     if(r.ok){const d=await r.json(),x=d.items?.[0];if(typeof x?.title==='string'&&typeof x.key==='string'&&/^[A-Z0-9]{5}(?:-[A-Z0-9]{5}){2,4}$/.test(x.key)){await tg('sendMessage',{chat_id:message.chat.id,text:'Твоя игра: '+x.title.slice(0,150)+'\nКлюч Steam: '+x.key+'\nАктивируй его в Steam. Ключ также сохранён в личной библиотеке DROPSO.',protect_content:true});return;}}
+    }catch{}
+    await tg('sendMessage',{chat_id:message.chat.id,text:'Ссылка недоступна или истекла. Твой ключ остаётся в библиотеке DROPSO. Создай новую ссылку на сайте.',reply_markup:{inline_keyboard:[[{text:'Мои Steam-ключи',url:DROPSO+'/account/steam-keys'}]]}});return;
+   }
    if(/^\/keys(?:@[A-Za-z0-9_]+)?$/.test(message.text||'')){
     // Explicit private request only. Backend feature flag defaults to off.
     try{
