@@ -34,6 +34,7 @@ import {installStreamerOversight} from './streamer-oversight.js';
 import {installWinterfest} from './winterfest.js';
 import {installIrlAdmin} from './irl-event-admin.js';
 import {installIrlPublic} from './irl-event-public.js';
+import {installSteamKeys} from './steam-keys.js';
 import {installPartnerDonli} from './partner-donli.js';
 import {installTelegramPersonalNotifications} from './telegram-personal-notifications.js';
 import {installTelegramMiniApp} from './telegram-mini-app.js';
@@ -189,6 +190,7 @@ const winterfestTickets=installWinterfest(app,db,requireAdmin,TWITCH_PRIMARY_BRO
 installPartnerDonli(app,db,requireUser,requireAdmin,{origin:new URL(APP_URL).origin,ownerId:TWITCH_PRIMARY_BROADCASTER_ID,encryptionKey:process.env.DONLI_ENCRYPTION_KEY||process.env.BOSS_DA_ENCRYPTION_KEY||'',legacyIrlPreview:false});
 installIrlAdmin(app,db,requireAdmin,{origin:new URL(APP_URL).origin,ownerId:TWITCH_PRIMARY_BROADCASTER_ID,encryptionKey:process.env.DONLI_ENCRYPTION_KEY||process.env.BOSS_DA_ENCRYPTION_KEY||'',autoSync:true});
 installIrlPublic(app,db,requireUser,TWITCH_PRIMARY_BROADCASTER_ID);
+installSteamKeys(app,db,requireAdmin,requireUser,{origin:new URL(APP_URL).origin,ownerId:TWITCH_PRIMARY_BROADCASTER_ID,secret:process.env.STEAM_KEYS_ENCRYPTION_KEY||'',relaySecret:process.env.BONUS_TELEGRAM_RELAY_SECRET||'',telegramEnabled:process.env.STEAM_KEYS_TELEGRAM_ENABLED==='1'});
 installTelegramPersonalNotifications(app,db,winterfestTickets);
 installTelegramMiniApp(app,db,winterfestTickets,new URL(APP_URL).origin,SESSION_SECRET);
 installBank(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
