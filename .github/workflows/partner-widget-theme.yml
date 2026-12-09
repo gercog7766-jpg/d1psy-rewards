@@ -1,0 +1,35 @@
+name: Partner OBS widget theme checks
+on:
+  pull_request:
+    paths:
+      - 'src/partner-widget-*.ts'
+      - 'src/home-profile.ts'
+      - 'src/home-category-art.ts'
+      - 'src/mobile-bottom-bar.ts'
+      - 'src/site-navigation.ts'
+      - 'tests/home-profile.test.mjs'
+      - 'tests/mobile-bottom-bar.test.mjs'
+      - 'src/streamer-live*.ts'
+      - 'src/partner-live.ts'
+      - 'src/dropso-connect*.ts'
+      - 'src/obs-hotfix.ts'
+      - 'src/server-next.ts'
+      - 'scripts/sql/partner-widget-theme.sql'
+      - 'tests/partner-widget-theme.test.mjs'
+      - 'tests/obs-connect-route.test.mjs'
+      - '.github/workflows/partner-widget-theme.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: node --import tsx --test --test-concurrency=2 tests/partner-widget-theme.test.mjs tests/obs-connect-route.test.mjs tests/dropso-connect.test.mjs tests/streamer-production-ui.test.mjs tests/streamer-series.test.mjs tests/streamer-remote-control.test.mjs tests/streamer-pilot-http.test.mjs tests/home-profile.test.mjs tests/mobile-bottom-bar.test.mjs
+      - run: npm test

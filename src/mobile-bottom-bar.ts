@@ -7,12 +7,12 @@ const entries = [
   ['/shop','Магазин','M4 8h16l1 13H3L4 8zm4 0V6a4 4 0 0 1 8 0v2'],
 ] as const;
 const groups = [
-  {label:'Dropso',links:[['/membership','Dropso Premium'],['/bank','Dropso Bank'],['/bonuses','Бонусы'],['/streamers','Стримеры'],['/community','Сообщения']]},
+  {label:'Dropso',links:[['/membership','Dropso Premium'],['/bonuses','Бонусы'],['/community','Сообщения']]},
   {label:'Игровые режимы',links:[['/contracts','Контракты'],['/games/three-doors','Три двери'],['/games/pick','Pick'],['/predict','Предикт']]},
   {label:'Дополнительно',links:[['/suggestions','Предложения'],['/account#application','Приложение']]},
 ];
 // Coverage of the bottom bar is independent of the compact menu's contents.
-const supportedRoutes=[...entries.map(e=>e[0]),...destinationGroups.flatMap(g=>g.links.map(([href])=>href)),...groups.flatMap(g=>g.links.map(([href])=>href)),'/most-wanted','/bosses/partners','/battle-pass/season-2','/messages'];
+const supportedRoutes=[...entries.map(e=>e[0]),...destinationGroups.flatMap(g=>g.links.map(([href])=>href)),...groups.flatMap(g=>g.links.map(([href])=>href)),'/bank','/most-wanted','/bosses/partners','/battle-pass/season-2','/messages'];
 const icon=(drawing:string)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${drawing}"/></svg>`;
 const styles = `<style id="dropso-mobile-bar-style">
 #dropso-mobile-bar,#dropsoMobileMenu{display:none}
@@ -55,7 +55,7 @@ const styles = `<style id="dropso-mobile-bar-style">
 
 export function withMobileBottomBar(html:string,path:string){
  path=path.replace(/\/+$/,'')||'/';
- const supported=supportedRoutes.some(href=>path===href||path.startsWith(href+'/'))||path==='/streamer'||path==='/streamer/live'||path==='/streamer/challenges'||path==='/streamer/most-wanted'||path==='/streamer/dropso-bot'||path.startsWith('/streamer/oversight/');
+ const supported=supportedRoutes.some(href=>path===href||path.startsWith(href+'/'))||path==='/streamer'||path==='/streamer/live'||path==='/streamer/widgets'||path==='/streamer/connect'||path==='/streamer/challenges'||path==='/streamer/most-wanted'||path==='/streamer/dropso-bot'||path.startsWith('/streamer/oversight/');
  if(!supported||html.includes('id="dropso-mobile-bar"')||!/^\s*(?:<!doctype html|<html\b)/i.test(html)||!/<body\b[^>]*>/i.test(html)||!/<\/body>/i.test(html))return html;
  const active=entries.find(([href])=>path===href||path.startsWith(href+'/'))?.[0];
  const links=entries.map(([href,label,drawing])=>`<a href="${href}"${href===active?' aria-current="page"':''}>${icon(drawing)}<span>${label}</span></a>`).join('');
