@@ -1,0 +1,26 @@
+name: Streamer tabs and Connect authorization checks
+on:
+  pull_request:
+    paths:
+      - 'src/streamer-*.ts'
+      - 'src/dropso-connect*.ts'
+      - 'src/partner-live.ts'
+      - 'src/dropso-bot.ts'
+      - 'tests/streamer-tabs-connect-cleanup.test.mjs'
+      - 'tests/dropso-connect.test.mjs'
+      - '.github/workflows/streamer-tabs-connect-cleanup.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: node --import tsx --test --test-concurrency=2 tests/streamer-tabs-connect-cleanup.test.mjs tests/connect-device-pairing.test.mjs tests/dropso-connect.test.mjs tests/streamer-production-ui.test.mjs tests/streamer-series.test.mjs tests/streamer-oversight.test.mjs tests/partner-widget-theme.test.mjs
+      - run: npm test
