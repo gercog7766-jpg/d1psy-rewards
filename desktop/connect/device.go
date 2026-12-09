@@ -28,7 +28,7 @@ func loadDeviceToken()(string,error){
 func deviceMessage(s string){c.mu.Lock();c.status=s;c.mu.Unlock()}
 func invalidDeviceError(err error)bool{e,ok:=err.(*remoteError);return ok&&(e.code=="invalid_key"||e.code=="owner_required")}
 func restoreDevice()error{
- token,err:=loadDeviceToken();if err!=nil{return fmt.Errorf("Войдите через DROPSO, чтобы подключить аккаунт")}
+ token,err:=loadDeviceToken();if err!=nil{_ = os.Remove(devicePath());return &remoteError{"invalid_key","Войдите через DROPSO, чтобы подключить аккаунт",false}}
  err=connectWithKey(token);if invalidDeviceError(err){_ = os.Remove(devicePath())};return err
 }
 func authorizeDevice()error{
