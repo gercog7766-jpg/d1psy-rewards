@@ -1,0 +1,10 @@
+# DROPSO IRL: CHAT CONTROL — closed admin, December 25
+- Fixed channel: xtemplers (approved partner, immutable broadcaster ID after first save).
+- Fixed start: 2026-12-25 14:00 MSK / 11:00 UTC. Owner must set an end time and explicitly enable collection. Disabled by default.
+- Owner-only /admin/irl/preview and /api/admin/irl/event/*; no public event route or home banner. No automatic prize delivery, money transfer or publication.
+- 3 final prize slots selected from the existing Winterfest shop catalog. Exact item and wear variant are saved as snapshots, without reserving inventory.
+- Separate IRL ledger: floor(verified chat-presence seconds / 3600) + floor(messages / 150) + floor(confirmed donation kopecks / (configured RUB threshold * 100)) * configured ticket count. No wallet mutation, no Winterfest ticket writes, no automatic donation attribution. The presence mechanism is the existing Twitch-authorized sampling (not proof of actual video playback).
+- Donli tariff defaults to 0 tickets until owner approves; verified paid receipts are imported with the existing encrypted integration credential, only after event start, only for the exact xtemplers profile/donation URL. Manual import button, then owner review against a verified Twitch login; immutable provider ID prevents duplication. No live Donli credentials or actual payments exercised by CI.
+- Existing legacy IRL preview API is not mounted in production, but partner Donli connection endpoints remain unchanged.
+- SQL patch: scripts/sql/irl-xtemplers-admin.sql. Apply once with a validated database backup, ON_ERROR_STOP and a single transaction after successful CI. This requires the previous Winterfest independent activity and partner Donli migrations. Do not apply twice. The pre-existing live-economy RPCs are retained under *_pre_irl and invoked first, with independent IRL error handling.
+- Before enabling: check xtemplers partner approval, Twitch chatter connection and Donli credential; select prize slots and approve tariff and end time. Confirm local requirements for donation-linked chance prizes before public launch. No publication or final prize awarding in this release.

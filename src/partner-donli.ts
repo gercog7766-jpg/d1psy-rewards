@@ -21,7 +21,7 @@ export function donliVault(secret:string){
  };
 }
 
-export function installPartnerDonli(app:Express,db:SupabaseClient,user:RequestHandler,admin:RequestHandler,o:{origin:string;ownerId:string;encryptionKey:string;fetcher?:typeof fetch}){
+export function installPartnerDonli(app:Express,db:SupabaseClient,user:RequestHandler,admin:RequestHandler,o:{origin:string;ownerId:string;encryptionKey:string;fetcher?:typeof fetch;legacyIrlPreview?:boolean}){
  const vault=o.encryptionKey?donliVault(o.encryptionKey):null,fetcher=o.fetcher||fetch;
  const privatePage:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private, no-store');r.set('X-Robots-Tag','noindex, nofollow');n()};
  const guard:RequestHandler=(q,r,n)=>{if(q.get('origin')!==o.origin||q.get('sec-fetch-site')==='cross-site'||!q.is('application/json'))return void r.sendStatus(403);n()};
@@ -49,6 +49,7 @@ export function installPartnerDonli(app:Express,db:SupabaseClient,user:RequestHa
   if(!q.body||Object.keys(q.body).length)return void r.sendStatus(400);const id=actor(r);if(busy.has(id))return void r.sendStatus(409);busy.add(id);
   try{const {error}=await db.from(table).delete().eq('broadcaster_id',id);if(error)throw Error();r.json({status:'not_connected'})}catch{return void r.sendStatus(503)}finally{busy.delete(id)}
  });
+ if(o.legacyIrlPreview===false)return;
  const configTable='rewards_irl_preview_config';
  async function config(){const {data,error}=await db.from(configTable).select('config').eq('owner_id',o.ownerId).maybeSingle();if(error)throw Error('irl_config_unavailable');return data?configSchema.parse(data.config):null}
  const cache=new Map<string,{until:number;value:unknown}>(),pending=new Map<string,Promise<unknown>>();

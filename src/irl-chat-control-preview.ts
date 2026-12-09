@@ -2,7 +2,7 @@ import type {Express,RequestHandler} from 'express';
 import {brandLogoUrl} from './site-branding.js';
 
 // Design values only, not a schedule or economic configuration.
-export const irlPreviewSample=Object.freeze({date:'25 января, 14:00 (МСК)',donations:0,goal:1000,meterKopecks:250,tickets:0,progress:0,participants:0,tasks:0,duration:'00:00:00',countdown:'—'});
+export const irlPreviewSample=Object.freeze({date:'25 декабря, 14:00 (МСК)',donations:0,goal:1000,meterKopecks:250,tickets:0,progress:0,participants:0,tasks:0,duration:'00:00:00',countdown:'—'});
 export function irlPreviewMeters(rubles:number){return Math.floor(rubles*100/irlPreviewSample.meterKopecks)}
 const fmt=(n:number)=>new Intl.NumberFormat('ru-RU').format(n);
 const gold='#ffe33a',purple='#b94cff';
