@@ -151,3 +151,23 @@ test('Connect ace uses the real shared shop catalog, preserves variant and budge
  assert.equal((await db.query('select stock from rewards_shop_items where id=$1',[finite])).rows[0].stock,1);
  }finally{await f.db.close()}
 });
+
+test('Connect partner device keys and rewards are channel scoped and wallet funded; legacy owner behavior remains',async()=>{
+ const f=await fixture();const {db,call,admin,key,session,ingest,chat}=f;try{
+ await db.exec("reset role;create table public.rewards_streamer_live_profiles(broadcaster_id text primary key,status text not null);insert into public.rewards_streamer_live_profiles values('300','approved'),('400','pending');create table public.rewards_streamer_live_ledger(broadcaster_id text,amount bigint,kind text,request_id uuid,actor text);insert into public.rewards_streamer_live_ledger values('300',5,'topup',gen_random_uuid(),'owner');grant select,insert,update on public.rewards_streamer_live_profiles,public.rewards_streamer_live_ledger to service_role;insert into rewards_users(twitch_user_id,twitch_display_name) values('300','Partner');");
+ const migration=await readFile(new URL('../supabase/migrations/20261124160000_partner_live_budget.sql',import.meta.url),'utf8'),start=migration.indexOf('create function public.rewards_partner_live_reserve('),end=migration.indexOf('grant execute on function public.rewards_partner_live_reserve(text,bigint,uuid,text) to service_role;');
+ assert(start>=0&&end>start);await db.exec(migration.slice(start,end+'grant execute on function public.rewards_partner_live_reserve(text,bigint,uuid,text) to service_role;'.length));
+ const patch=await readFile(new URL('../scripts/sql/connect-partner-device.sql',import.meta.url),'utf8');await db.exec(patch);await db.exec('set role service_role');
+ const partner=(action,body={})=>call('rewards_connect_admin',['300',action,body]),pkey='b'.repeat(64),pc={...config,events:{...config.events,win:rule()}};
+ assert.equal((await admin('state')).session.id,session);await assert.rejects(call('rewards_connect_admin',['400','state',{}]),/owner_required/);
+ await partner('configure',{config:pc});await partner('device_key',{hash:pkey});assert.equal((await db.query("select device_authorized from rewards_connect_settings where broadcaster='300'")).rows[0].device_authorized,true);assert.equal((await db.query("select device_authorized from rewards_connect_settings where broadcaster='100'")).rows[0].device_authorized,false);
+ const ps=(await call('rewards_connect_ingest',[pkey,'start',{version:'1.0.1'}])).session,push=b=>call('rewards_connect_ingest',[pkey,'snapshot',b]);
+ await assert.rejects(push(snapshot(session,1)),/session_closed/);
+ await push(snapshot(ps,1));await call('rewards_connect_chat_record',['300','300',new Date().toISOString()]);await push(snapshot(ps,2,2,{phase:'over',winner:'T'}));assert.equal((await partner('state')).history[0].status,'no_participants');
+ await push(snapshot(ps,3,0,{round:1}));await call('rewards_connect_chat_record',['300','200',new Date().toISOString()]);await push(snapshot(ps,4,2,{round:1,phase:'over',winner:'T'}));await push(snapshot(ps,4,2,{round:1,phase:'over',winner:'T'}));assert.equal((await partner('state')).session.awards,1);assert.equal(Number((await db.query("select sum(amount) n from rewards_streamer_live_ledger where broadcaster_id='300'")).rows[0].n),0);
+ await push(snapshot(ps,5,0,{round:2}));await call('rewards_connect_chat_record',['300','200',new Date().toISOString()]);await push(snapshot(ps,6,2,{round:2,phase:'over',winner:'T'}));assert.equal((await partner('state')).history[0].status,'insufficient_budget');assert.equal((await partner('state')).session.awards,1);
+ await ingest(snapshot(session,1));await chat();await ingest(snapshot(session,2,2,{phase:'over',winner:'T'}));assert.equal((await admin('state')).session.awards,1);assert.equal((await db.query("select count(*) n from rewards_coin_transactions")).rows[0].n,2);
+ await db.query("update rewards_connect_settings set key_expires=now()+interval '1 day' where broadcaster='300'");await push(snapshot(ps,7,0,{round:3}));assert.equal((await db.query("select key_expires>now()+interval '80 days' renewed from rewards_connect_settings where broadcaster='300'")).rows[0].renewed,true);
+ await db.query("update rewards_streamer_live_profiles set status='pending' where broadcaster_id='300'");await assert.rejects(push(snapshot(ps,8,2,{round:3,phase:'over',winner:'T'})),/invalid_key/);await call('rewards_connect_device_revoke',[pkey]);await assert.rejects(call('rewards_connect_ingest',[pkey,'start',{version:'1.0.1'}]),/invalid_key/);await assert.rejects(call('rewards_connect_device_revoke',[key]),/invalid_key/);
+ }finally{await db.close()}
+});
