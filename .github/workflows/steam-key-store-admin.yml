@@ -1,0 +1,27 @@
+name: Steam key store admin checks
+on:
+  pull_request:
+    paths:
+      - 'scripts/sql/steam-key-store-admin.sql'
+      - 'src/steam-keys*.ts'
+      - 'src/server-next.ts'
+      - 'src/home-profile.ts'
+      - 'scripts/telegram-relay.mjs'
+      - 'tests/steam-keys.test.mjs'
+      - '.github/workflows/steam-key-store-admin.yml'
+  workflow_dispatch:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: node --check scripts/telegram-relay.mjs
+      - run: node --import tsx --test tests/steam-keys.test.mjs tests/telegram-personal-notifications.test.mjs tests/telegram-mini-app.test.mjs
+      - run: npm test
