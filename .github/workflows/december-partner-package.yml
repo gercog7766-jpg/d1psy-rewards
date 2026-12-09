@@ -1,0 +1,18 @@
+name: December partner package checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: node --import tsx --test tests/streamer-series.test.mjs tests/streamer-production-ui.test.mjs tests/mobile-bottom-bar.test.mjs tests/irl-chat-control-preview.test.mjs tests/donli-reader.test.mjs tests/winterfest.test.mjs
