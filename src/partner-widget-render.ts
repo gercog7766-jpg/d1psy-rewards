@@ -19,5 +19,5 @@ async function refresh(){if(editor||!channel||busy)return;busy=true;const curren
 function setChannel(v){const pattern=kind==='drops'?/^[a-z0-9_]{1,25}$/:/^\d{1,30}$/;if(typeof v!=='string'||!pattern.test(v)||v===channel)return;channel=v;revision++;apply(null);void refresh()}
 window.dropsoWidgetTheme={setChannel};
 if(editor){window.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='dropso-widget-preview')return;if(e.data.theme!==null&&!valid(e.data.theme))return;apply(e.data.theme);window.dispatchEvent(new CustomEvent('dropso-widget-preview-state',{detail:{winner:e.data.winner===true}}))})}
-else{setChannel(params.get('channel')||'');setInterval(refresh,10000)}
+else{setChannel(params.get('channel')||'');if(kind==='drops'||channel)setInterval(refresh,10000)}
 })();`}
