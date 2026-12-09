@@ -7,6 +7,7 @@ import {installClanChatAuthorization,startClanPresencePoller} from './clan-chat-
 import {installLiveBoost} from './live-boost.js';
 import {installLiveEconomy} from './live-economy.js';
 import {installPartnerLive} from './partner-live.js';
+import {installPartnerWidgetThemes} from './partner-widget-theme.js';
 import {installPartnerBossWebhook,installPartnerBossProviders} from './partner-boss-providers.js';
 import {installLiveBoss} from './live-boss.js';
 import {installBossTwitchWebhook,installBossTwitchConnect,installBossDonationAlertsOAuth} from './live-boss-events.js';
@@ -122,6 +123,7 @@ app.use((req:express.Request,res:express.Response,next:express.NextFunction)=>{
  });
 });
 installPartnerLive(app,db,requireUser,new URL(APP_URL).origin);
+installPartnerWidgetThemes(app,db,requireUser,new URL(APP_URL).origin,TWITCH_PRIMARY_BROADCASTER_ID);
 installPartnerBossProviders(app,db,requireUser,{origin:new URL(APP_URL).origin,twitchRedirect:TWITCH_REDIRECT_URI,twitchClient:TWITCH_CLIENT_ID,twitchSecret:TWITCH_CLIENT_SECRET,eventSecret:process.env.TWITCH_EVENTSUB_SECRET||'',daClient:process.env.BOSS_DA_CLIENT_ID||'',daSecret:process.env.BOSS_DA_CLIENT_SECRET||'',encryptionKey:process.env.BOSS_DA_ENCRYPTION_KEY||''});
 installLiveEconomy(app,db,requireUser,requireAdmin);
 installBonuses(app,db,requireUser,new URL(APP_URL).origin);
