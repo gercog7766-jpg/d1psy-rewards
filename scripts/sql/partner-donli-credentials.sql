@@ -1,0 +1,13 @@
+-- Manual schema patch. Apply only after the draft PR is approved and tests pass.
+-- Independent Donli credentials; do not alter DonationAlerts/iHAQ or existing reward ledgers.
+create table if not exists public.rewards_partner_donli_credentials(
+ broadcaster_id text primary key references public.rewards_streamer_live_profiles(broadcaster_id) on delete cascade,
+ streamer_id uuid not null unique,
+ nickname text not null,
+ ciphertext text not null,
+ updated_at timestamptz not null default now()
+);
+alter table public.rewards_partner_donli_credentials enable row level security;
+revoke all on public.rewards_partner_donli_credentials from public,anon,authenticated;
+grant select,insert,update,delete on public.rewards_partner_donli_credentials to service_role;
+notify pgrst,'reload schema';
