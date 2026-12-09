@@ -86,6 +86,10 @@ test('closed stock: persistent drafts, global dedup, idempotent issue, remove/re
  await link('11',nextHash);await assert.rejects(claim(hash,'123456'),/delivery_unavailable/);
  await db.exec("reset role;update rewards_steam_delivery_links set expires_at=now()-interval '1 second';set role service_role");
  await assert.rejects(claim(nextHash,'123456'),/delivery_unavailable/);assert.equal(Number((await catalog()).available),0);
+ const extra=['JJJJJ-KKKKK-LLLLL','MMMMM-NNNNN-OOOOO'];
+ await imp(game,extra);await q("insert into rewards_coin_transactions values($1,250,'adjustment','seed')",[user]);
+ const p1=await buy('11',22),p2=await buy('22',23);assert.notEqual(p1.id,p2.id);
+ const assigned=(await q('select * from rewards_steam_keys where id in ($1,$2)',[p1.id,p2.id])).rows;assert.equal(new Set(assigned.map(x=>vault.open(x))).size,2);assert.equal(Number((await catalog()).available),0);
  await db.exec('reset role;set role authenticated');
  await assert.rejects(q('select * from rewards_steam_keys'),/permission denied/);
  await assert.rejects(issue(game,user,14),/permission denied/);
@@ -118,4 +122,11 @@ test('Steam admin owner-only, closed public catalog, Telegram disabled and sessi
  assert.equal((await get('/api/me/steam-keys')).status,401);const a=await get('/api/me/steam-keys?user_id='+other,'11');assert.match(a.headers.get('cache-control'),/no-store/);assert.equal((await a.json()).items[0].key,codes[0]);assert.deepEqual((await(await get('/api/me/steam-keys','22')).json()).items,[]);assert.deepEqual(reads,[user,other]);
  const relay=await fetch(base+'/api/telegram/steam-keys/relay',{method:'POST',headers:{'Content-Type':'application/json','X-Dropso-Relay-Secret':'r'.repeat(40)},body:JSON.stringify({telegramId:'123'})});assert.equal(relay.status,403);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+});
+
+test('catalog preview paginates 25 and searches across all pages',async()=>{
+ const dom=new JSDOM(steamAdminHtml,{url:'https://dropso.test/admin/steam-keys',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window,d=w.document;
+ const games=Array.from({length:26},(_,i)=>({id:id(100+i),title:'Game '+i,genre:i===25?'RPG':'Action',price_coins:100+i,revision:0,archived:false,deleted_at:null,has_cover:false,total:7,available:7,issued:0}));
+ try{w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false};w.fetch=async()=>({ok:true,json:async()=>({games,vaultReady:true,telegramEnabled:false})});w.eval(steamAdminJs);await new Promise(r=>setTimeout(r,25));d.querySelector('#steamAllPreview').click();assert.equal(d.querySelectorAll('.steam-store-card').length,25);assert.doesNotMatch(d.querySelector('#steamStoreCards').textContent,/В наличии:|Свободно|Выдано/);[...d.querySelectorAll('#steamPreviewPager button')].find(x=>x.textContent==='2').click();assert.equal(d.querySelectorAll('.steam-store-card').length,1);const search=d.querySelector('#steamPreviewSearch');search.value='Game 25';search.dispatchEvent(new w.Event('input'));assert.equal(d.querySelectorAll('.steam-store-card').length,1);assert.match(d.querySelector('#steamStoreCards').textContent,/Game 25/);d.querySelector('#steamReceiptPreview').click();assert(!d.querySelector('#steamReceiptDemo').hidden);assert(d.querySelector('#steamReceiptDemo button').disabled);
+ }finally{w.close()}
 });
