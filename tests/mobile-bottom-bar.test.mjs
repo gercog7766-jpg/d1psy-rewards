@@ -17,8 +17,8 @@ test('one mobile bar covers player pages without duplicating home cards, profile
    assert.equal(d.querySelector('#dropsoMobileMenuToggle').textContent,'Меню');
    const hrefs=[...d.querySelectorAll('#dropso-mobile-bar a,#dropsoMobileMenu a')].map(a=>a.getAttribute('href'));
    assert.equal(new Set(hrefs).size,hrefs.length);
-   assert.deepEqual([...d.querySelectorAll('#dropsoMobileMenu a')].map(a=>a.getAttribute('href')),['/membership','/bank','/bonuses','/community','/games/battles','/games/three-doors','/games/pick','/predict','/suggestions','/account#application']);
-   for(const href of ['/most-wanted','/account?view=profile','/bosses/partners','/battle-pass/season-2','/advent','/savings','/statistics','/referrals','/notifications','/streamers','/users','/level','/vault','/season','/predict/major-pickem'])assert(!hrefs.includes(href),href);
+   assert.deepEqual([...d.querySelectorAll('#dropsoMobileMenu a')].map(a=>a.getAttribute('href')),['/membership','/bank','/bonuses','/streamers','/community','/contracts','/games/three-doors','/games/pick','/predict','/suggestions','/account#application']);
+   for(const href of ['/most-wanted','/account?view=profile','/bosses/partners','/battle-pass/season-2','/advent','/savings','/statistics','/referrals','/notifications','/users','/level','/vault','/season','/predict/major-pickem'])assert(!hrefs.includes(href),href);
    assert.equal(d.getElementById('existing').textContent,'OK');assert.equal(d.querySelectorAll('#dropso-mobile-bar [aria-current]').length,1);
    assert.match(d.getElementById('dropso-mobile-bar-style').textContent,/safe-area-inset-bottom/);
   }finally{dom.window.close()}
