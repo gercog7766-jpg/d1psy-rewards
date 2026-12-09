@@ -25,12 +25,17 @@ test('closed stock: persistent drafts, global dedup, idempotent issue, remove/re
  const db=new PGlite(),q=(s,p=[])=>db.query(s,p),v=async(s,p=[])=>Object.values((await q(s,p)).rows[0])[0];
  try{
  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
- create table rewards_users(id uuid primary key,banned boolean default false,participation_restricted boolean default false);
+ create table rewards_users(id uuid primary key,twitch_user_id text unique,banned boolean default false,participation_restricted boolean default false);
  create table rewards_admins(twitch_user_id text primary key);
  grant select on rewards_admins to service_role;grant select,update on rewards_users to service_role;
+ create table rewards_bonus_telegram_links(user_id uuid,telegram_id text);
+ create table rewards_coin_transactions(user_id uuid,amount int,transaction_type text,note text);
+ grant select,insert on rewards_coin_transactions to service_role;grant select on rewards_bonus_telegram_links to service_role;
+ create function rewards_bank_balance(p_user uuid) returns bigint language sql as $$select coalesce(sum(amount),0) from public.rewards_coin_transactions where user_id=p_user$$;
+ create function rewards_bank_settle_user(p_user uuid,p_early boolean) returns boolean language sql as $$select false$$;
  insert into rewards_admins values('99');`);
  await db.exec(await readFile(new URL('../scripts/sql/steam-key-store-admin.sql',import.meta.url),'utf8'));
- await q("insert into rewards_users(id) values($1),($2)",[user,other]);
+ await q("insert into rewards_users(id,twitch_user_id) values($1,'11'),($2,'22')",[user,other]);
  await db.exec('set role service_role');
  await q("insert into rewards_steam_games(id,title,price_coins) values($1,'Game one',200),($2,'Game two',300)",[game,game2]);
  const imp=(g,keys,fp=vault.fingerprint,actor=owner)=>v('select rewards_steam_import($1,$2,$3,$4)',[actor,g,JSON.stringify(keys.map(k=>vault.seal(g,k))),fp]);
@@ -60,14 +65,35 @@ test('closed stock: persistent drafts, global dedup, idempotent issue, remove/re
  assert.equal(Number((await catalog()).issued),2);
  assert.deepEqual(await imp(game,[codes[2]]),{added:1,duplicates:0});
  assert.equal(Number((await catalog()).available),1);
+ const buy=(actor,n,price=250)=>v('select rewards_steam_purchase($1,$2,$3,$4,$5)',[actor,game,price,id(n),vault.fingerprint]);
+ await assert.rejects(buy('11',20),/store_closed/);
+ await db.exec('reset role;update rewards_steam_store_state set enabled=true;set role service_role');
+ await q("update rewards_steam_games set cover_jpeg='fixture' where id=$1",[game]);
+ await q("insert into rewards_coin_transactions values($1,249,'adjustment','seed'),($2,250,'adjustment','seed')",[user,other]);
+ await assert.rejects(buy('11',20),/insufficient_coins/);
+ await q("insert into rewards_coin_transactions values($1,1,'adjustment','seed')",[user]);
+ await assert.rejects(buy('11',20,249),/price_changed/);
+ const purchase=await buy('11',20);assert.equal(purchase.price,250);assert.deepEqual(await buy('11',20),purchase);
+ await assert.rejects(buy('22',21),/out_of_keys/);
+ assert.equal(Number(await v('select rewards_bank_balance($1)',[user])),0);assert.equal(Number(await v('select rewards_bank_balance($1)',[other])),250);
+ assert.equal(Number((await catalog()).available),0);
+ const hash='c'.repeat(64),nextHash='d'.repeat(64);
+ const link=(actor,h)=>v('select rewards_steam_delivery_create($1,$2,$3)',[actor,purchase.id,h]);
+ const claim=(h,t)=>v('select rewards_steam_delivery_claim($1,$2)',[h,t]);
+ await assert.rejects(link('22',hash),/key_not_found/);await link('11',hash);
+ const delivered=await claim(hash,'123456');assert.equal(vault.open(delivered),codes[2]);assert.equal((await claim(hash,'123456')).id,purchase.id);
+ await assert.rejects(claim(hash,'654321'),/delivery_unavailable/);
+ await link('11',nextHash);await assert.rejects(claim(hash,'123456'),/delivery_unavailable/);
+ await db.exec("reset role;update rewards_steam_delivery_links set expires_at=now()-interval '1 second';set role service_role");
+ await assert.rejects(claim(nextHash,'123456'),/delivery_unavailable/);assert.equal(Number((await catalog()).available),0);
  await db.exec('reset role;set role authenticated');
  await assert.rejects(q('select * from rewards_steam_keys'),/permission denied/);
  await assert.rejects(issue(game,user,14),/permission denied/);
  }finally{await db.close()}
 });
 test('cover enforces JPEG dimensions and rejects SVG and truncated frames',()=>{
- const jpeg=Buffer.from([255,216,255,192,0,17,8,3,132,2,88,3,1,17,0,2,17,0,3,17,0,255,217]);
- assert(validSteamCover(jpeg));const bad=Buffer.from(jpeg);bad[10]=89;assert(!validSteamCover(bad));assert(!validSteamCover(Buffer.from('<svg></svg>')));assert(!validSteamCover(jpeg.subarray(0,12)));
+ const jpeg=Buffer.from([255,216,255,192,0,17,8,0,215,1,204,3,1,17,0,2,17,0,3,17,0,255,217]);
+ assert(validSteamCover(jpeg));const bad=Buffer.from(jpeg);bad[10]=205;assert(!validSteamCover(bad));assert(!validSteamCover(Buffer.from('<svg></svg>')));assert(!validSteamCover(jpeg.subarray(0,12)));
 });
 test('draft UI previews current fields, excludes removed cards, never enables buy',async()=>{
  new Function(steamAdminJs);new Function(steamLibraryJs);
@@ -75,7 +101,7 @@ test('draft UI previews current fields, excludes removed cards, never enables bu
  const games=[{id:game,title:'Game one',price_coins:200,revision:0,archived:false,deleted_at:null,has_cover:false,total:3,available:2,issued:1},{id:game2,title:'Deleted',price_coins:300,revision:1,archived:true,deleted_at:'2026-12-09',has_cover:false,total:1,available:1,issued:0}];
  try{w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false};w.fetch=async p=>({ok:true,json:async()=>p.endsWith('/history')?{items:[]}:{games,vaultReady:true,telegramEnabled:false}});
  w.eval(steamAdminJs);await new Promise(r=>setTimeout(r,25));
- assert.equal(d.querySelectorAll('#steamGames .game').length,1);d.querySelector('#steamAllPreview').click();assert.equal(d.querySelectorAll('.steam-store-card').length,1);assert(d.querySelector('.steam-store-card button').disabled);d.querySelector('#steamStoreClose').click();
+ assert.equal(d.querySelectorAll('#steamGames .game').length,1);d.querySelector('#steamAllPreview').click();assert.equal(d.querySelectorAll('.steam-store-card').length,1);assert(d.querySelector('.steam-store-card button').disabled);assert.doesNotMatch(d.querySelector('#steamStoreCards').textContent,/В наличии:|Свободно|Выдано/);d.querySelector('#steamStoreClose').click();
  d.querySelector('#steamGames button').click();await new Promise(r=>setTimeout(r,10));d.querySelector('#steamName').value='Edited title';d.querySelector('#steamCost').value='250';d.querySelector('#steamCardPreview').click();assert.match(d.querySelector('#steamStoreCards').textContent,/Edited title/);assert.match(d.querySelector('#steamStoreCards').textContent,/250/);assert(d.querySelector('.steam-store-card button').disabled);d.querySelector('#steamStoreClose').click();
  d.querySelector('#steamShowDeleted').click();assert.equal(d.querySelectorAll('#steamGames .game').length,2);assert.match(d.querySelector('#steamGames').textContent,/Восстановить/);
  }finally{w.close()}
@@ -88,7 +114,7 @@ test('Steam admin owner-only, closed public catalog, Telegram disabled and sessi
  const db={rpc:async()=>({data:[],error:null}),from(table){let filter;const q={select(){return q},eq(k,v){filter=v;return q},order(){return q},async maybeSingle(){return {data:{id:filter==='11'?user:other,banned:false,participation_restricted:false},error:null}},async range(){reads.push(filter);return {data:filter===user?[{...sealed,game_id:game,issued_title:'Game one',issued_at:'2026-12-09T00:00:00Z'}]:[],error:null}}};return q}};
  installSteamKeys(app,db,admin,auth,{origin:'https://dropso.test',ownerId:owner,secret:'a'.repeat(64),relaySecret:'r'.repeat(40),telegramEnabled:false});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port;
- try{const get=(p,a)=>fetch(base+p,{headers:a?{'x-user':a}:{}});assert.equal((await get('/admin/steam-keys')).status,403);assert.equal((await get('/admin/steam-keys','88')).status,403);assert.equal((await get('/admin/steam-keys','99')).status,200);assert.equal((await get('/steam-keys')).status,404);assert.equal((await get('/api/steam-keys','11')).status,404);
+ try{const get=(p,a)=>fetch(base+p,{headers:a?{'x-user':a}:{}});assert.equal((await get('/admin/steam-keys')).status,403);assert.equal((await get('/admin/steam-keys','88')).status,403);assert.equal((await get('/admin/steam-keys','99')).status,200);assert.equal((await get('/steam-keys')).status,404);assert.equal((await get('/api/steam-keys','11')).status,404);assert.equal((await fetch(base+'/api/me/steam-keys/purchase',{method:'POST',headers:{'Content-Type':'application/json','x-user':'11',Origin:'https://dropso.test'},body:'{}'})).status,404);
  assert.equal((await get('/api/me/steam-keys')).status,401);const a=await get('/api/me/steam-keys?user_id='+other,'11');assert.match(a.headers.get('cache-control'),/no-store/);assert.equal((await a.json()).items[0].key,codes[0]);assert.deepEqual((await(await get('/api/me/steam-keys','22')).json()).items,[]);assert.deepEqual(reads,[user,other]);
  const relay=await fetch(base+'/api/telegram/steam-keys/relay',{method:'POST',headers:{'Content-Type':'application/json','X-Dropso-Relay-Secret':'r'.repeat(40)},body:JSON.stringify({telegramId:'123'})});assert.equal(relay.status,403);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
