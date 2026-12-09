@@ -28,7 +28,7 @@ p.listen=function(...args:any[]){const app:any=this;if(!app.locals.__promo&&user
   const code=String(req.body?.code||'').trim().toUpperCase(),type=req.body?.rewardType,
    max=Number(req.body?.maxActivations),coins=Number(req.body?.coinAmount),amount=Number(req.body?.rewardAmount),
    prize=String(req.body?.prizeId||''),expiresRaw=String(req.body?.expiresAt||'').trim();
-  if(typeof type!=='string'||!Object.hasOwn(promoRewardTypes,type)||code.startsWith('STR-')||code.startsWith('ADV26-')||! /^[A-Z0-9_-]{3,32}$/.test(code)
+  if(typeof type!=='string'||!Object.hasOwn(promoRewardTypes,type)||code.startsWith('ADV26-')||! /^[A-Z0-9_-]{3,32}$/.test(code)
     || !Number.isInteger(max)||max<1||max>100000)return res.status(400).json({error:'invalid_input'});
   let expiresAt:string|null=null;
   if(expiresRaw){

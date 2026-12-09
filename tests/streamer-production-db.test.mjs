@@ -97,6 +97,20 @@ await assert.rejects(api(B,'start',{...exact,requestId:randomUUID()}),/no_afford
 await d.query('update rewards_shop_item_variants set available=true,price_coins=35 where id=$1',[variant]);const cancel={...start(),minPrice:35,maxPrice:35};await api(B,'start',cancel);assert.equal(await bal(B),beforeCatalog-70);await api(B,'stop',{roundId:cancel.requestId});assert.equal(await bal(B),beforeCatalog-35);
 const primary=(await d.query('select rewards_drop_shop_pick(35,35,$1,$2) as p',[shop,variant])).rows[0].p;const primaryRound=randomUUID();await d.query("insert into rewards_rounds(id,status,prize_id,weight_by_messages)values($1,'active',$2,false)",[primaryRound,primary.id]);await d.query('insert into rewards_round_participants values($1,$2,true,1)',[primaryRound,U]);assert.equal((await d.query('select * from rewards_finalize_round($1)',[primaryRound])).rows[0].winner_user_id,U);assert.equal((await d.query('select item_wear from rewards_wins where prize_id=$1',[primary.id])).rows[0].item_wear,'FT');
 await d.exec('set role service_role');const sameSnapshot=(await d.query('select rewards_drop_shop_pick(35,35,$1,$2) as p',[shop,variant])).rows[0].p;assert.equal(sameSnapshot.id,primary.id);assert.equal((await search(0)).items.length,50);await d.exec('reset role');
+await d.exec('begin;'+await readFile(new URL('../scripts/sql/unified-promo-codes.sql',import.meta.url),'utf8')+'commit;');
+const unifiedBalance=await bal(B),unified={...coin,requestId:randomUUID(),code:'WINTER2026',coinAmount:7,uses:1};
+await api(B,'promo',unified);await api(B,'promo',unified);assert.equal(await bal(B),unifiedBalance-7);
+assert.equal((await d.query("select rewards_is_streamer_promo('winter2026') as x")).rows[0].x,true);
+assert.equal((await d.query("select rewards_is_streamer_promo('STR-AMYCH') as x")).rows[0].x,true);
+await assert.rejects(d.query("insert into rewards_promo_codes(code) values('winter2026')"),/request_conflict/);
+await d.query("insert into rewards_promo_codes(code) values('OWNER2026')");
+await assert.rejects(api(B,'promo',{...unified,requestId:randomUUID(),code:'OWNER2026'}),/request_conflict/);
+await assert.rejects(api(B,'promo',{...unified,requestId:randomUUID(),code:'ADV26-DAY'}));
+assert.equal(await bal(B),unifiedBalance-7);
+await redeem(unified.code);await redeem(unified.code);
+assert.equal((await d.query('select used from rewards_streamer_live_promos where id=$1',[unified.requestId])).rows[0].used,1);
+assert.equal((await d.query("select rewards_is_streamer_promo('OWNER2026') as x")).rows[0].x,false);
+await d.exec('set role anon');await assert.rejects(d.query("select rewards_is_streamer_promo('WINTER2026')"),/permission denied/);await assert.rejects(d.query('select * from rewards_promo_namespace'),/permission denied/);await d.exec('reset role');
 await d.exec('set role anon');await assert.rejects(manage(A,B,'state'),/permission denied/);await assert.rejects(series(A,B,'state'),/permission denied/);await assert.rejects(seriesTick(B),/permission denied/);await assert.rejects(d.query('select * from rewards_streamer_live_awards'),/permission denied/);await assert.rejects(d.query("select rewards_streamer_live_api('39780903','state')"),/permission denied/);await assert.rejects(d.query('select * from rewards_drop_shop_pool'),/permission denied/);await assert.rejects(d.query('select rewards_drop_shop_pick(2,3000)'),/permission denied/);await d.exec('reset role');
 }finally{await d.close()}
 });

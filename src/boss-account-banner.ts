@@ -1,7 +1,7 @@
 export const bossAccountBannerScript=String.raw`(()=>{
  const root=document.getElementById('bossAccountHero');if(!root)return;
  const status=root.querySelector('#bossAccountStatus'),health=root.querySelector('#bossAccountHealth'),fill=health.querySelector('i'),hp=root.querySelector('#bossAccountHp'),image=root.querySelector('#bossAccountImage');
- const bosses={dropsy:{name:'DROPSY',image:'/live-boss/756.webp'},guardian:{name:'VOID GUARDIAN',image:'/live-boss/757.webp'},titan:{name:'ABYSS TITAN',image:'/live-boss/758.webp'}};
+ const bosses={dropsy:{name:'DROPSY',image:'/live-boss/756.webp'},guardian:{name:'VOID GUARDIAN',image:'/live-boss/757.webp'},titan:{name:'ABYSS TITAN',image:'/live-boss/758.webp'},overlord:{name:'VOID OVERLORD',image:'/live-boss/759.webp'}};
  let pending=false;
  const number=n=>n.toLocaleString('ru-RU');
  function idle(message='Следующий рейд скоро начнётся'){root.dataset.state='idle';status.textContent=message;health.hidden=true;hp.textContent='';image.src=bosses.guardian.image;}
