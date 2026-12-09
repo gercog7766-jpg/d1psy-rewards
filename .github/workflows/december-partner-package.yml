@@ -15,4 +15,4 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
-      - run: node --import tsx --test tests/streamer-series.test.mjs tests/streamer-production-ui.test.mjs tests/mobile-bottom-bar.test.mjs tests/irl-chat-control-preview.test.mjs tests/donli-reader.test.mjs tests/winterfest.test.mjs
+      - run: node --import tsx --test tests/streamer-series.test.mjs tests/streamer-production-ui.test.mjs tests/mobile-bottom-bar.test.mjs tests/irl-chat-control-preview.test.mjs tests/donli-reader.test.mjs tests/partner-donli.test.mjs tests/winterfest.test.mjs
