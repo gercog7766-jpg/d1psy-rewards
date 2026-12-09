@@ -19,7 +19,7 @@ import (
 )
 
 const site = "https://dropso.site"
-const version = "3.0.2"
+const version = "3.1.0"
 const protocolVersion = "1.0.1"
 
 type Snapshot struct {
@@ -103,9 +103,9 @@ func remoteMethod(method,path,token string,body any) (map[string]any, error) {
 		case "session_closed": return nil, &remoteError{"session_closed","Сессия остановлена в браузере. Подключитесь снова.",false}
 		case "stale_snapshot": return nil, &remoteError{"stale_snapshot","Пакет CS2 устарел. Ожидаем свежие данные.",false}
 		case "invalid_key":
-			return nil, fmt.Errorf("Ключ не подошёл или истёк. Создай новый в админке и вставь его сюда.")
+			return nil, &remoteError{"invalid_key","Авторизация истекла или отозвана. Войдите через DROPSO снова.",false}
 		case "owner_required":
-			return nil, fmt.Errorf("Этот ключ больше не разрешён для аккаунта владельца Dropso.")
+			return nil, &remoteError{"owner_required","Аккаунт больше не имеет доступа к Connect.",false}
 		case "invalid_config":
 			return nil, fmt.Errorf("Проверь настройки: значение «от» не должно быть больше значения «до».")
 		case "connect_unavailable":
@@ -117,7 +117,7 @@ func remoteMethod(method,path,token string,body any) (map[string]any, error) {
 	return data, nil
 }
 func remote(path, token string, body any) (map[string]any, error) { return remoteMethod("POST",path,token,body) }
-func connectWithKey(token string)error{token=strings.TrimSpace(token);if len(token)!=43{return fmt.Errorf("Вставьте ключ подключения из админки Dropso")};c.disconnect();d,e:=remote("/api/connect/start",token,map[string]any{"version":protocolVersion});if e!=nil{return e};session,ok:=d["session"].(string);if !ok||session==""{return fmt.Errorf("Сервер не вернул сессию")};c.mu.Lock();c.token=token;c.session=session;c.last="";c.seq=0;c.active=true;c.status="Подключено. Ожидаем CS2 (запустите игру после настройки).";c.mu.Unlock();return nil}
+func connectWithKey(token string)error{token=strings.TrimSpace(token);if len(token)!=43{return fmt.Errorf("Войдите через DROPSO")};c.disconnect();d,e:=remote("/api/connect/start",token,map[string]any{"version":protocolVersion});if e!=nil{return e};session,ok:=d["session"].(string);if !ok||session==""{return fmt.Errorf("Сервер не вернул сессию")};c.mu.Lock();c.token=token;c.session=session;c.last="";c.seq=0;c.active=true;c.status="Подключено. Ожидаем CS2 (запустите игру после настройки).";c.mu.Unlock();return nil}
 func disconnectClient(){c.disconnect()}
 func installGame(path string)error{return install(path,c.local)}
 func (c *client) detach() (string,string) {
@@ -389,7 +389,7 @@ func main() {
 		}
 		if c.enqueue(s){w.WriteHeader(204)}else{http.Error(w,"busy",503)}
 	})
-	mux.HandleFunc("/", func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Frame-Options","DENY");if r.URL.Path!="/"{http.NotFound(w,r);return};http.Error(w,"Настройки наград доступны на https://dropso.site/admin/connect.",http.StatusForbidden)})
+	mux.HandleFunc("/", func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Frame-Options","DENY");if r.URL.Path!="/"{http.NotFound(w,r);return};http.Error(w,"Настройки наград доступны на https://dropso.site/connect/settings.",http.StatusForbidden)})
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 40 * time.Second, MaxHeaderBytes: 8192}
 	go server.Serve(listener)
 	defer server.Close()
