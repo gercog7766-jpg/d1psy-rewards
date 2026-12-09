@@ -18,8 +18,8 @@ test('IRL is isolated, starts disabled, accepts only the configured channel/time
  create table rewards_live_economy_channels(broadcaster text,live boolean,observed_at timestamptz);
  create table rewards_partner_donli_credentials(broadcaster_id text primary key,streamer_id uuid);
  create table legacy_calls(kind text);
- create function rewards_live_economy_sample(timestamptz,jsonb) returns void language sql as $$insert into legacy_calls values('sample')$$;
- create function rewards_live_economy_message(text,text,text,timestamptz) returns void language sql as $$insert into legacy_calls values('message')$$;
+ create function rewards_live_economy_sample(timestamptz,jsonb) returns void language sql as $$insert into public.legacy_calls values('sample')$$;
+ create function rewards_live_economy_message(text,text,text,timestamptz) returns void language sql as $$insert into public.legacy_calls values('message')$$;
  insert into rewards_users values('${user}','777','viewer',false,false),('${other}','888','other',false,false);
  insert into rewards_streamer_live_profiles values('456','xtemplers','approved'),('789','different','approved');
  insert into rewards_streamers values('123',true,true);
