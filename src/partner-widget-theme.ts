@@ -25,7 +25,8 @@ export function installPartnerWidgetThemes(app:Express,db:any,user:RequestHandle
  const guard:RequestHandler=(q,r,n)=>{if(q.get('sec-fetch-site')==='cross-site'||(q.get('origin')&&q.get('origin')!==expectedOrigin))return void r.sendStatus(403);if(!q.is('application/json'))return void r.sendStatus(415);n()};
  const partner:RequestHandler=async(_q,r,n)=>{try{
   const actor=r.locals.session?.twitchUserId;
-  if(!isId(actor)||actor===primaryId)return void r.sendStatus(403);
+  if(!isId(actor))return void r.sendStatus(403);
+  if(actor===primaryId){r.locals.widgetPartner={id:actor,login:'preview',demoOnly:true};return n()}
   const {data,error}=await db.from('rewards_streamer_live_profiles').select('broadcaster_id,login').eq('broadcaster_id',actor).eq('status','approved').maybeSingle();
   if(error)return void r.sendStatus(503);
   if(!data||!isLogin(data.login))return void r.sendStatus(403);
@@ -33,6 +34,7 @@ export function installPartnerWidgetThemes(app:Express,db:any,user:RequestHandle
  }catch{return void r.sendStatus(503)}};
  app.get('/streamer/widgets',noStore,user,partner,(_q,r)=>r.send(partnerWidgetEditorHtml(r.locals.widgetPartner)));
  app.get('/api/streamer/widgets',noStore,user,partner,async(_q,r)=>{try{
+  if(r.locals.widgetPartner.demoOnly)return void r.json({drops:null,connect:null});
   const {data,error}=await db.from('rewards_partner_widget_themes').select('kind,theme').eq('broadcaster_id',r.locals.widgetPartner.id);
   if(error)throw error;
   const themes:{drops:WidgetTheme|null,connect:WidgetTheme|null}={drops:null,connect:null};
@@ -40,6 +42,7 @@ export function installPartnerWidgetThemes(app:Express,db:any,user:RequestHandle
   r.json(themes);
  }catch{return void r.sendStatus(503)}});
  app.post('/api/streamer/widgets',noStore,user,partner,guard,async(q,r)=>{try{
+  if(r.locals.widgetPartner.demoOnly)return void r.status(403).json({error:'owner_preview_only'});
   const b=q.body;
   if(!b||Array.isArray(b)||Object.keys(b).length!==2||(!isKind(b.kind)&&b.kind!=='both')||!(b.theme===null||validWidgetTheme(b.theme)))return void r.sendStatus(400);
   const actor=r.locals.widgetPartner.id,kinds=b.kind==='both'?['drops','connect']:[b.kind];

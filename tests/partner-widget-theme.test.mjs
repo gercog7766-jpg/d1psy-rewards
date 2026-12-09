@@ -44,7 +44,7 @@ test('HTTP editor enforces approval, same origin, identity and independent save/
  const save=(id,body,origin='https://dropso.site')=>fetch(base+'/api/streamer/widgets',{method:'POST',headers:{'x-user':id,'content-type':'application/json',origin},body:JSON.stringify(body)});
  const pub=(kind,channel)=>get('/api/public/partner-widget-theme?kind='+kind+'&channel='+channel).then(r=>r.json());
  try{
- assert.equal((await get('/streamer/widgets')).status,401);assert.equal((await get('/streamer/widgets','11')).status,403);assert.equal((await get('/streamer/widgets','44')).status,403);
+ assert.equal((await get('/streamer/widgets')).status,401);assert.equal((await get('/streamer/widgets','11')).status,200);assert.match(await(await get('/streamer/widgets','11')).text(),/Режим владельца/);assert.deepEqual(await(await get('/api/streamer/widgets','11')).json(),{drops:null,connect:null});assert.equal((await save('11',{kind:'both',theme:red})).status,403);assert.equal(themes.length,0);assert.equal((await get('/streamer/widgets','44')).status,403);
  assert.match(await(await get('/streamer/widgets','22')).text(),/Конструктор OBS-виджетов/);
  assert.equal((await save('22',{kind:'drops',theme:red},'https://evil.test')).status,403);
  assert.equal((await save('22',{kind:'drops',theme:red,broadcaster_id:'33'})).status,400);
@@ -77,3 +77,5 @@ test('editor keeps separate drafts and can save the same palette for both widget
  d.getElementById('reset').click();d.getElementById('save').click();await pause();assert.deepEqual(calls[1],{kind:'drops',theme:null});
  }finally{w.close()}
 });
+
+test('owner can use both widget demos but never reads or writes production settings',async()=>{const dom=new JSDOM(partnerWidgetEditorHtml({id:'11',login:'preview',demoOnly:true}),{url:'https://dropso.site/streamer/widgets',runScripts:'outside-only'}),w=dom.window,d=w.document;const calls=[];w.fetch=(...args)=>{calls.push(args);throw Error('owner demo must not fetch')};try{w.eval(partnerWidgetEditorJs);await pause();assert.equal(d.getElementById('controls').disabled,false);assert.equal(d.getElementById('dropsUrl').closest('section').hidden,true);d.getElementById('angle').value='10';d.getElementById('angle').dispatchEvent(new w.Event('input'));d.getElementById('saveBoth').click();d.getElementById('widgetKind').value='connect';d.getElementById('widgetKind').dispatchEvent(new w.Event('change'));assert.equal(d.getElementById('angle').value,'10');assert.equal(calls.length,0);assert.match(d.getElementById('status').textContent,/Рабочие виджеты не изменены/)}finally{w.close()}});
