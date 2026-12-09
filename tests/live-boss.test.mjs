@@ -100,6 +100,8 @@ test('boss lifecycle, capped damage, paused cooldown, donor identity and proport
  const undone=(await d.query("select id from rewards_boss_hits where event_id='crit-donation'")).rows[0].id;await control('reject_donation',{hitId:undone});assert.equal((await d.query('select hp from rewards_boss_runs where id=$1',[titan])).rows[0].hp,25000,'refund after regen cannot overflow HP');
  await roll(50,0);await hit('donationalerts','finish-titan',null,'alpha',20000);await control('pay');
  const total=(await d.query('select sum(coins)::int coins,sum(xp)::int xp from rewards_boss_awards where run_id=$1',[titan])).rows[0];assert(total.coins<=2500&&total.xp<=12500,'regen does not mint extra rewards');assert.equal(await regen(),0,'defeated boss cannot regenerate');
- await d.exec('set role anon');await assert.rejects(regen(),/permission denied/);await d.exec('reset role');
+ await d.exec(await readFile(new URL('../scripts/sql/void-overlord-owner.sql',import.meta.url),'utf8'));
+await control('start',{kind:'overlord'});const overlord=(await d.query("select id,hp,max_hp,coins,xp from rewards_boss_runs where kind='overlord' and status='active'")).rows[0];assert(overlord);assert.equal(overlord.hp,50000);assert.equal(overlord.max_hp,50000);assert.equal(overlord.coins,5000);assert.equal(overlord.xp,25000);
+await d.exec('set role anon');await assert.rejects(regen(),/permission denied/);await d.exec('reset role');
  }finally{await d.close()}
 });
