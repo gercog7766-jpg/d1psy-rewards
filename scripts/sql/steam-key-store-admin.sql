@@ -118,9 +118,9 @@ declare u public.rewards_users;g public.rewards_steam_games;k public.rewards_ste
 begin
  if p_game is null or p_request is null or p_price is null or p_price<=0 then raise exception 'invalid_request';end if;
  if not public.rewards_steam_vault_matches(p_fingerprint) then raise exception 'vault_mismatch';end if;
+ perform pg_advisory_xact_lock(hashtextextended('steam-issue:'||p_request::text,0));
  select * into u from public.rewards_users where twitch_user_id=p_actor and not coalesce(banned,false) and not coalesce(participation_restricted,false) for update;
  if not found then raise exception 'user_unavailable';end if;
- perform pg_advisory_xact_lock(hashtextextended('steam-issue:'||p_request::text,0));
  select * into k from public.rewards_steam_keys where issue_request=p_request;
  if found then
   if k.game_id<>p_game or k.issued_to<>u.id or k.purchase_price is distinct from p_price or k.issued_by<>'purchase:'||p_actor then raise exception 'request_conflict';end if;
