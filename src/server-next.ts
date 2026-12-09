@@ -173,7 +173,7 @@ installThreeDoors(app,db,requireUser,new URL(APP_URL).origin);
 installPick(app,db,requireUser,new URL(APP_URL).origin);
 installMajorPickem(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installRedButton(app,db,requireUser,new URL(APP_URL).origin);
-installDropsoConnect(app,requireAdmin,db);
+installDropsoConnect(app,requireAdmin,db,requireUser,TWITCH_PRIMARY_BROADCASTER_ID);
 installBlackBox(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installMarketCatalog(app,db,requireAdmin,new URL(APP_URL).origin);
 installAdminGrantRoutes(app,db,requireAdmin,new URL(APP_URL).origin);
