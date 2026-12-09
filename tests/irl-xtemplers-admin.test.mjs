@@ -45,9 +45,13 @@ test('IRL is isolated, starts disabled, accepts only the configured channel/time
  await q("select rewards_live_economy_message('789','888','wrong',clock_timestamp())");
  await q("select rewards_live_economy_message('456','777','once',clock_timestamp())");await q("select rewards_live_economy_message('456','777','once',clock_timestamp())");
  let rows=await snapshot();assert.equal(rows.length,1);assert.equal(Number(rows[0].seconds),60);assert.equal(Number(rows[0].messages),1);assert.equal(rows[0].login,'viewer');
- await q("update rewards_irl_activity set seconds=seconds+3540,messages=messages+149 where user_id=$1",[user]);
+ await q("update rewards_irl_activity set seconds=3599,messages=149 where user_id=$1",[user]);
+ rows=await snapshot();assert.equal(Number(rows[0].watch_tickets),0);assert.equal(Number(rows[0].chat_tickets),0);
+ await q("update rewards_irl_activity set seconds=3600,messages=150 where user_id=$1",[user]);
  const paidAt=new Date(Date.now()-10000).toISOString(),receipts=[{event_id:receipt1,streamer_id:streamer,donor:'One',amount_kopecks:6000,paid_at:paidAt},{event_id:receipt2,streamer_id:streamer,donor:'Two',amount_kopecks:4000,paid_at:paidAt},{event_id:receipt3,streamer_id:streamer,donor:'Rejected',amount_kopecks:10000,paid_at:paidAt}];
  const imp=()=>q('select rewards_irl_import(1,$1,$2) n',[streamer,JSON.stringify(receipts)]);
+ await assert.rejects(q('select rewards_irl_import(1,$1,$2)',[other,JSON.stringify(receipts)]),/donli_wrong_profile/);
+ await assert.rejects(q('select rewards_irl_import(1,$1,$2)',[streamer,JSON.stringify([{...receipts[0],paid_at:new Date(Date.parse(start)-1).toISOString()}])]),/invalid_receipts/);
  assert.equal((await imp()).rows[0].n,3);assert.equal((await imp()).rows[0].n,0);
  rows=await snapshot();assert.equal(Number(rows[0].watch_tickets),1);assert.equal(Number(rows[0].chat_tickets),1);assert.equal(Number(rows[0].donation_tickets),0);
  await assert.rejects(q("select rewards_irl_review($1,'789','confirm','viewer')",[receipt1]),/owner_required/);
