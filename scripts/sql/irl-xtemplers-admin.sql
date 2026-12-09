@@ -97,7 +97,7 @@ begin
  insert into public.rewards_irl_activity(user_id,messages) values(u,1) on conflict(user_id) do update set messages=rewards_irl_activity.messages+1;
 end$$;
 -- Receipt import and configuration are serialized; a retry cannot reset an owner decision.
-create function public.rewards_irl_import(p_revision integer,p_streamer uuid,p_rows jsonb) returns integer language plpgsql set search_path='' as $
+create function public.rewards_irl_import(p_revision integer,p_streamer uuid,p_rows jsonb) returns integer language plpgsql set search_path='' as $$
 declare e public.rewards_irl_event; inserted integer;
 begin
  select * into e from public.rewards_irl_event where id for update;
@@ -110,7 +110,7 @@ begin
  select x.event_id,x.streamer_id,x.donor,x.amount_kopecks,x.paid_at from jsonb_to_recordset(p_rows) as x(event_id uuid,streamer_id uuid,donor text,amount_kopecks bigint,paid_at timestamptz)
  on conflict(event_id) do nothing;
  get diagnostics inserted=row_count;return inserted;
-end$;
+end$$;
 -- A paid provider receipt can be reviewed once; owner attribution is explicit.
 create function public.rewards_irl_review(p_id uuid,p_actor text,p_action text,p_login text) returns jsonb language plpgsql set search_path='' as $$
 declare e public.rewards_irl_event; d public.rewards_irl_donations; u uuid;
@@ -137,9 +137,9 @@ create function public.rewards_irl_ticket_rows() returns table(user_id uuid,logi
  where not coalesce(u.banned,false) and not coalesce(u.participation_restricted,false) and u.twitch_user_id<>e.broadcaster
  and not exists(select 1 from public.rewards_streamers s where s.is_primary and s.enabled and s.twitch_broadcaster_id=u.twitch_user_id)
 $$;
-create function public.rewards_irl_paid_total() returns bigint language sql stable set search_path='' as $
+create function public.rewards_irl_paid_total() returns bigint language sql stable set search_path='' as $$
  select coalesce(sum(amount_kopecks),0)::bigint from public.rewards_irl_donations
-$;
+$$;
 -- Preserve the existing payout and Winterfest entry points verbatim; isolate IRL errors.
 alter function public.rewards_live_economy_sample(timestamptz,jsonb) rename to rewards_live_economy_sample_pre_irl;
 alter function public.rewards_live_economy_message(text,text,text,timestamptz) rename to rewards_live_economy_message_pre_irl;
