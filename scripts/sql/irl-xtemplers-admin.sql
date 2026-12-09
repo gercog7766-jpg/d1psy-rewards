@@ -96,6 +96,21 @@ begin
  insert into public.rewards_irl_messages values(p_id) on conflict do nothing;if not found then return;end if;
  insert into public.rewards_irl_activity(user_id,messages) values(u,1) on conflict(user_id) do update set messages=rewards_irl_activity.messages+1;
 end$$;
+-- Receipt import and configuration are serialized; a retry cannot reset an owner decision.
+create function public.rewards_irl_import(p_revision integer,p_streamer uuid,p_rows jsonb) returns integer language plpgsql set search_path='' as $
+declare e public.rewards_irl_event; inserted integer;
+begin
+ select * into e from public.rewards_irl_event where id for update;
+ if e.revision<>p_revision or e.ends_at is null or clock_timestamp()<e.starts_at or not public.rewards_irl_channel(e.broadcaster) then raise exception 'irl_channel_or_period';end if;
+ if not exists(select 1 from public.rewards_partner_donli_credentials c where c.broadcaster_id=e.broadcaster and c.streamer_id=p_streamer) then raise exception 'donli_wrong_profile';end if;
+ if jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows)>100 then raise exception 'invalid_receipts';end if;
+ if exists(select 1 from jsonb_to_recordset(p_rows) as x(event_id uuid,streamer_id uuid,donor text,amount_kopecks bigint,paid_at timestamptz)
+ where x.event_id is null or x.streamer_id is distinct from p_streamer or x.amount_kopecks is null or x.amount_kopecks<=0 or x.paid_at is null or x.paid_at<e.starts_at or x.paid_at>=e.ends_at or x.paid_at>clock_timestamp()) then raise exception 'invalid_receipts';end if;
+ insert into public.rewards_irl_donations(event_id,streamer_id,donor,amount_kopecks,paid_at)
+ select x.event_id,x.streamer_id,x.donor,x.amount_kopecks,x.paid_at from jsonb_to_recordset(p_rows) as x(event_id uuid,streamer_id uuid,donor text,amount_kopecks bigint,paid_at timestamptz)
+ on conflict(event_id) do nothing;
+ get diagnostics inserted=row_count;return inserted;
+end$;
 -- A paid provider receipt can be reviewed once; owner attribution is explicit.
 create function public.rewards_irl_review(p_id uuid,p_actor text,p_action text,p_login text) returns jsonb language plpgsql set search_path='' as $$
 declare e public.rewards_irl_event; d public.rewards_irl_donations; u uuid;
