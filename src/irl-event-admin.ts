@@ -14,7 +14,7 @@ const configInput=z.object({revision:z.number().int().nonnegative(),endsAt:z.str
  .refine(v=>new Set(v.prizes.filter(Boolean).map(p=>p!.item_id+'/'+(p!.variant_id||'fixed'))).size===v.prizes.filter(Boolean).length);
 const reviewInput=z.object({eventId:uuid,action:z.enum(['confirm','reject']),login:z.string().regex(/^[a-z0-9_]{1,25}$/).nullable()}).strict().refine(v=>v.action==='reject'||!!v.login);
 const key=(p:{item_id:string;variant_id:string|null})=>p.item_id+'/'+(p.variant_id||'fixed');
-export function installIrlAdmin(app:Express,db:SupabaseClient,admin:RequestHandler,o:{ownerId:string;origin:string;encryptionKey:string;fetcher?:typeof fetch}){
+export function installIrlAdmin(app:Express,db:SupabaseClient,admin:RequestHandler,o:{ownerId:string;origin:string;encryptionKey:string;fetcher?:typeof fetch;autoSync?:boolean}){
  const base='/api/admin/irl/event',vault=o.encryptionKey?donliVault(o.encryptionKey):null;
  const privatePage:RequestHandler=(_q,r,n)=>{r.set({'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'});n()};
  const owner:RequestHandler=(_q,r,n)=>{if(!o.ownerId||String(r.locals.session?.twitchUserId)!==o.ownerId)return void r.sendStatus(403);n()};
@@ -48,8 +48,10 @@ export function installIrlAdmin(app:Express,db:SupabaseClient,admin:RequestHandl
  if(rows.error)throw Error();const total=await db.rpc('rewards_irl_paid_total');if(total.error)throw Error();r.json({rows:(rows.data||[]).slice(0,50),hasMore:(rows.data||[]).length>50,amountKopecks:Number(total.data||0)});
  }catch(e){error(r,e)}});
  let syncing=false,lastSync=0;
- app.post(base+'/donations/import',privatePage,admin,owner,origin,async(q,r)=>{if(!q.body||Object.keys(q.body).length)return void r.sendStatus(400);if(syncing||Date.now()-lastSync<15000)return void r.sendStatus(429);syncing=true;lastSync=Date.now();
- try{const [e,c]=await Promise.all([event(),channel()]);if(!c||!vault||e.broadcaster!==c.broadcaster_id||!e.ends_at||Date.now()<Date.parse(e.starts_at))return void r.status(409).json({error:'irl_channel_or_period'});
+ async function syncPaid(e:any,c:any){
+ if(!c||!vault||e.broadcaster!==c.broadcaster_id||!e.ends_at||Date.now()<=Date.parse(e.starts_at))throw Error('irl_channel_or_period');
+ if(syncing||Date.now()-lastSync<15000)throw Error('irl_sync_busy');syncing=true;lastSync=Date.now();
+ try{
  const cred=await db.from('rewards_partner_donli_credentials').select('streamer_id,ciphertext').eq('broadcaster_id',c.broadcaster_id).maybeSingle();if(cred.error||!cred.data)throw Error('donli_not_connected');
  const reader=createDonliReader(vault.unseal(c.broadcaster_id,cred.data.streamer_id,cred.data.ciphertext),o.fetcher||fetch),profile=await reader.profile();
  const url=new URL(profile.donationPageUrl);if(profile.id!==cred.data.streamer_id||url.origin!=='https://donli.gg'||url.pathname.replace(/\/$/,'')!=='/d/xtemplers')throw Error('donli_wrong_profile');
@@ -57,7 +59,10 @@ export function installIrlAdmin(app:Express,db:SupabaseClient,admin:RequestHandl
  const donations=await reader.history(profile.id,e.starts_at,end);
  // Insert immutable paid receipts; retries cannot reset a previous owner decision.
  for(let i=0;i<donations.length;i+=100){const batch=donations.slice(i,i+100).map(d=>({event_id:d.id,streamer_id:d.streamerId,donor:d.donorName,amount_kopecks:d.amountKopecks,paid_at:d.createdAt}));const result=await db.rpc('rewards_irl_import',{p_revision:e.revision,p_streamer:profile.id,p_rows:batch});if(result.error)throw Error()}
- r.json({ok:true,receipts:donations.length});
- }catch(e){error(r,e)}finally{syncing=false}});
+ return donations.length;
+ }finally{syncing=false}}
+ app.post(base+'/donations/import',privatePage,admin,owner,origin,async(q,r)=>{if(!q.body||Object.keys(q.body).length)return void r.sendStatus(400);try{const [e,c]=await Promise.all([event(),channel()]);r.json({ok:true,receipts:await syncPaid(e,c)})}catch(e){if(e instanceof Error&&e.message==='irl_sync_busy')return void r.sendStatus(429);if(e instanceof Error&&e.message==='irl_channel_or_period')return void r.status(409).json({error:e.message});error(r,e)}});
+ // No browser triggers provider requests. Poll paid history only during the configured event and a short catch-up period. Manual reconciliation remains available afterwards.
+ if(o.autoSync&&vault){const tick=async()=>{try{const e=await event(),now=Date.now();if(!e.enabled||!e.ends_at||now<=Date.parse(e.starts_at)||now>Date.parse(e.ends_at)+15*60000||syncing)return;await syncPaid(e,await channel())}catch{console.warn('irl_donli_sync_failed')}};setInterval(()=>void tick(),60000).unref();}
  app.post(base+'/donations/review',privatePage,admin,owner,origin,async(q,r)=>{const p=reviewInput.safeParse(q.body);if(!p.success)return void r.sendStatus(400);const result=await db.rpc('rewards_irl_review',{p_id:p.data.eventId,p_actor:o.ownerId,p_action:p.data.action,p_login:p.data.login});if(result.error)return void r.status(409).json({error:result.error.message});r.json({ok:true})});
 }
