@@ -22,11 +22,13 @@ export function installIrlAdmin(app:Express,db:SupabaseClient,admin:RequestHandl
  async function event(){const result=await db.from('rewards_irl_event').select('*').eq('id',true).single();if(result.error||!result.data)throw Error('irl_event_unavailable');return result.data}
  async function channel(){const result=await db.from('rewards_streamer_live_profiles').select('broadcaster_id,login').eq('login',irlLogin).eq('status','approved').maybeSingle();if(result.error)throw Error('irl_channel_unavailable');return result.data}
  const error=(r:any,e:unknown)=>r.status(503).json({error:e instanceof Error&&['irl_channel_unavailable','irl_event_unavailable','donli_not_connected','donli_wrong_profile','catalog_unavailable'].includes(e.message)?e.message:'irl_unavailable'});
- app.get('/admin/irl/preview',privatePage,admin,owner,(_q,r)=>r.type('html').send(irlAdminHtml));
+ // Add the owner-only entry to the existing admin navigation; no public links.
+ app.use((q,r,n)=>{if(q.method==='GET'&&q.path==='/admin'){const send=r.send.bind(r);r.send=function(body:any){if(typeof body==='string'&&o.ownerId&&String(r.locals.session?.twitchUserId)===o.ownerId&&!body.includes('id="irlAdminNav"'))body=body.replace('<div class="tabs">','<div class="tabs"><a id="irlAdminNav" href="/admin/irl">IRL CHAT CONTROL</a>');return send(body)}}n()});
+ app.get(['/admin/irl','/admin/irl/preview'],privatePage,admin,owner,(_q,r)=>r.type('html').send(irlAdminHtml));
  app.get('/admin/irl/event.js',privatePage,admin,owner,(_q,r)=>r.type('application/javascript').send(irlAdminJs));
  app.get(base,privatePage,admin,owner,async(_q,r)=>{try{
  const [e,c]=await Promise.all([event(),channel()]);let connected=false,chatReady=false;
- if(c){const [cred,chat]=await Promise.all([db.from('rewards_partner_donli_credentials').select('streamer_id').eq('broadcaster_id',c.broadcaster_id).maybeSingle(),db.from('rewards_clan_chat_channels').select('authorized_at,last_error').eq('broadcaster',c.broadcaster_id).maybeSingle()]);if(cred.error||chat.error)throw Error();connected=!!cred.data&&!!vault;chatReady=!!chat.data?.authorized_at&&!chat.data?.last_error}
+ if(c){const [cred,chat]=await Promise.all([db.from('rewards_partner_donli_credentials').select('streamer_id').eq('broadcaster_id',c.broadcaster_id).maybeSingle(),db.from('rewards_clan_chat_channels').select('authorized_at,last_error').eq('broadcaster',c.broadcaster_id).maybeSingle()]);connected=!cred.error&&!!cred.data&&!!vault;chatReady=!chat.error&&!!chat.data?.authorized_at&&!chat.data?.last_error}
  r.json({event:e,channel:c?.login||irlLogin,approved:!!c,connected,chatReady});
  }catch(e){error(r,e)}});
  app.post(base,privatePage,admin,owner,origin,async(q,r)=>{const p=configInput.safeParse(q.body);if(!p.success)return void r.status(400).json({error:'invalid_config'});const v=p.data;
