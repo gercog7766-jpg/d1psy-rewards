@@ -199,3 +199,15 @@ test('Winterfest separate activity ledger keeps existing totals and ignores disa
   await d.exec('set role authenticated');await assert.rejects(d.query('select * from rewards_winterfest_activity_daily'),/permission denied/);await assert.rejects(message('456','10','forged','2026-12-08T13:25:00Z'),/permission denied/);
  }finally{await d.close()}
 });
+
+test('Winterfest participant directory is restricted to enabled approved event partners',async t=>{
+ t.mock.method(Date,'now',()=>Date.parse('2026-12-09T12:00:00Z'));
+ const app=express();let enabled=true,status='approved';
+ const db={from(table){const q={select(){return q},eq(){return q},in(){return q},gte(){return q},lt(){return q},lte(){return q},order(){return q},range(){return q},maybeSingle(){return Promise.resolve({error:null,data:table==='rewards_streamer_live_profiles'?{status}:{revision:1,state:{prizes:Array(10).fill(null),partners:[{id:'456',enabled,pledged:0,received:0}]}}})},then(resolve){return Promise.resolve({error:null,data:[]}).then(resolve)}};return q}};
+ const auth=(q,r,n)=>{if(!q.get('x-actor'))return r.sendStatus(401);r.locals.session={twitchUserId:q.get('x-actor')};n()};
+ installWinterfest(app,db,auth,'123','https://dropso.test',auth);
+ const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))});
+ const url='http://127.0.0.1:'+server.address().port+'/api/streamer/winterfest/tickets';
+ const request=(id,opts={})=>fetch(url,{...opts,headers:id?{'x-actor':id}:{}});
+ try{assert.equal((await request()).status,401);assert.equal((await request('789')).status,403);const ok=await request('456');assert.equal(ok.status,200);assert.match(ok.headers.get('cache-control'),/no-store/);assert.deepEqual((await ok.json()).items,[]);assert.equal((await request('456',{method:'POST'})).status,404);enabled=false;assert.equal((await request('456')).status,403);enabled=true;status='suspended';assert.equal((await request('456')).status,403)}finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
+});

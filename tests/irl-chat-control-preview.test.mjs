@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import express from 'express';
 import {JSDOM} from 'jsdom';
-import {installIrlPreview,irlPreviewHtml,irlPreviewSample,irlPreviewSteps} from '../src/irl-chat-control-preview.ts';
+import {installIrlPreview,irlPreviewHtml,irlPreviewSample,irlPreviewMeters} from '../src/irl-chat-control-preview.ts';
 
 test('IRL preview is read-only and restricted to the configured admin owner',async()=>{
  const app=express();const admin=(q,r,n)=>{const actor=q.get('x-test-admin');if(!actor)return r.sendStatus(401);if(actor==='viewer')return r.sendStatus(403);r.locals.session={twitchUserId:actor};n()};
@@ -34,10 +34,10 @@ test('IRL design includes every reference panel but cannot perform a payment or 
   assert.equal(d.querySelectorAll('.rules li').length,3);
   assert.equal(d.querySelectorAll('button:not(:disabled),form,script,iframe').length,0);
   assert.deepEqual([...d.querySelectorAll('a')].map(a=>a.getAttribute('href')),['/admin']);
-  assert.match(d.querySelector('.step-number').textContent,/260/);
-  assert.match(d.querySelector('.distance').textContent,/260 м/);
-  assert.equal(irlPreviewSteps(irlPreviewSample.donations),260);
-  assert.deepEqual([100,250,500].map(irlPreviewSteps),[40,100,200]);
-  assert.match(d.querySelector('.stat-list').textContent,/650 ₽/);
+  assert.equal(d.querySelector('.step-number').textContent,'0');
+  assert.equal(d.querySelector('.step-unit').textContent,'м');assert.match(d.querySelector('.price-tag').textContent,/1 метр = 2,50 ₽/);assert.doesNotMatch(d.body.textContent,/шаг/i);
+  assert.equal(irlPreviewMeters(irlPreviewSample.donations),0);
+  assert.deepEqual([100,250,500].map(irlPreviewMeters),[40,100,200]);
+  assert.match(d.querySelector('.stat-list').textContent,/0 ₽/);
  }finally{dom.window.close()}
 });
