@@ -3,6 +3,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import {createCipheriv,createDecipheriv,createHash,randomBytes} from 'node:crypto';
 import {createDonliReader,DonliApiError,donliMeters} from './donli-reader.js';
 import {z} from 'zod';
+import {createDonliPreviewRealtime} from './donli-realtime.js';
 
 const table='rewards_partner_donli_credentials';
 const actorOK=(id:string)=>/^\d{1,30}$/.test(id);
@@ -51,6 +52,9 @@ export function installPartnerDonli(app:Express,db:SupabaseClient,user:RequestHa
  const configTable='rewards_irl_preview_config';
  async function config(){const {data,error}=await db.from(configTable).select('config').eq('owner_id',o.ownerId).maybeSingle();if(error)throw Error('irl_config_unavailable');return data?configSchema.parse(data.config):null}
  const cache=new Map<string,{until:number;value:unknown}>(),pending=new Map<string,Promise<unknown>>();
+ let realtime:ReturnType<typeof createDonliPreviewRealtime>|undefined,realtimeKey='',realtimeEpoch=0;
+ function stopRealtime(){realtime?.stop();realtime=undefined;realtimeKey='';realtimeEpoch++}
+ function withRealtime(value:unknown){return {...value as object,realtime:realtime?.state||'polling'}}
  app.get('/api/admin/irl/donli/settings',privatePage,admin,owner,async(_q,r)=>{
   try{const [cfg,profiles,connections]=await Promise.all([config(),db.from('rewards_streamer_live_profiles').select('broadcaster_id,login').eq('status','approved').limit(1000),db.from(table).select('broadcaster_id,nickname').limit(1000)]);
    if(profiles.error||connections.error)throw Error();const byId=new Map((connections.data||[]).map(c=>[c.broadcaster_id,c.nickname]));r.json({config:cfg,channels:(profiles.data||[]).filter(p=>byId.has(p.broadcaster_id)).map(p=>({id:p.broadcaster_id,login:p.login,donli:byId.get(p.broadcaster_id)}))});
@@ -59,7 +63,7 @@ export function installPartnerDonli(app:Express,db:SupabaseClient,user:RequestHa
  app.post('/api/admin/irl/donli/settings',privatePage,admin,owner,guard,async(q,r)=>{
   const p=configSchema.safeParse(q.body);if(!p.success)return void r.sendStatus(400);const v=p.data;
   if(Date.parse(v.from)>Date.now()+366*86400000||v.to&&Date.parse(v.to)-Date.parse(v.from)>7*86400000)return void r.status(400).json({error:'invalid_period'});
-  try{if(!await approved(v.channel)||!await credential(v.channel))return void r.status(409).json({error:'donli_not_connected'});const {error}=await db.from(configTable).upsert({owner_id:o.ownerId,config:v,updated_at:new Date().toISOString()},{onConflict:'owner_id'});if(error)throw Error();cache.clear();r.json({config:v})}catch{return void r.sendStatus(503)}
+  try{if(!await approved(v.channel)||!await credential(v.channel))return void r.status(409).json({error:'donli_not_connected'});const {error}=await db.from(configTable).upsert({owner_id:o.ownerId,config:v,updated_at:new Date().toISOString()},{onConflict:'owner_id'});if(error)throw Error();cache.clear();stopRealtime();r.json({config:v})}catch{return void r.sendStatus(503)}
  });
  app.get('/api/admin/irl/donli/state',privatePage,admin,owner,async(_q,r)=>{
   try{const cfg=await config();if(!cfg)return void r.json({configured:false,amountKopecks:0,meters:0,donations:0,rows:[]});
@@ -68,15 +72,16 @@ export function installPartnerDonli(app:Express,db:SupabaseClient,user:RequestHa
    const now=Date.now(),end=Math.min(now,cfg.to?Date.parse(cfg.to):now,Date.parse(cfg.from)+7*86400000);
    if(end<=Date.parse(cfg.from))return void r.json({configured:true,amountKopecks:0,meters:0,donations:0,rows:[],goalRub:cfg.goalRub});
    if((retry.get(cfg.channel)||0)>now)return void r.status(429).json({error:'donli_rate_limited'});
-   const previous=cache.get(key);if(previous&&previous.until>now)return void r.json(previous.value);
-   let work=pending.get(key);if(!work){work=(async()=>{
+   if(!o.fetcher&&typeof WebSocket!=='undefined'&&(!cfg.to||Date.parse(cfg.to)>now)){if(realtimeKey!==key){stopRealtime();realtimeKey=key;realtime=createDonliPreviewRealtime(source.row.streamer_id,()=>source.api.realtimeToken(),()=>{realtimeEpoch++;cache.delete(key)})}realtime?.touch()}else stopRealtime();
+   const previous=cache.get(key);if(previous&&previous.until>now)return void r.json(withRealtime(previous.value));
+   let work=pending.get(key);if(!work){const epoch=realtimeEpoch;work=(async()=>{
     const rows=await source.api.history(source.row.streamer_id,cfg.from,new Date(end).toISOString());
     const total=rows.reduce((n,x)=>n+x.amountKopecks,0);if(!Number.isSafeInteger(total))throw Error('irl_amount_overflow');
     // Donor names are unverified. Ticket calculations are estimates, never actual awards.
     const result={configured:true,amountKopecks:total,meters:donliMeters(total),donations:rows.length,goalRub:cfg.goalRub,checkedAt:new Date().toISOString(),rows:rows.slice(0,50).map(d=>({id:d.id,donor:d.donorName,amountKopecks:d.amountKopecks,createdAt:d.createdAt,estimatedTickets:Math.floor(d.amountKopecks/(cfg.ticketRub*100))*cfg.ticketCount}))};
-    if(cache.size>=20)cache.clear();cache.set(key,{until:Date.now()+15000,value:result});return result;
+    if(cache.size>=20)cache.clear();cache.set(key,{until:Date.now()+(epoch===realtimeEpoch?15000:0),value:result});return result;
    })().finally(()=>pending.delete(key));pending.set(key,work)}
-   try{return void r.json(await work)}catch(e){if(e instanceof DonliApiError&&e.status===429){const seconds=Number(e.retryAfter);retry.set(cfg.channel,Date.now()+Math.max(60,Number.isFinite(seconds)?seconds:60)*1000)}throw e}
+   try{return void r.json(withRealtime(await work))}catch(e){if(e instanceof DonliApiError&&e.status===429){const seconds=Number(e.retryAfter);retry.set(cfg.channel,Date.now()+Math.max(60,Number.isFinite(seconds)?seconds:60)*1000)}throw e}
   }catch(e){errorResponse(r,e)}
  });
 }
