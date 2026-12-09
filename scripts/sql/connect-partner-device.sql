@@ -184,3 +184,16 @@ end $function$;
 revoke all on function public.rewards_connect_ingest(text,text,jsonb) from public,anon,authenticated;
 grant execute on function public.rewards_connect_ingest(text,text,jsonb) to service_role;
 notify pgrst,'reload schema';
+
+create or replace function public.rewards_connect_device_revoke(p_hash text) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare target text;
+begin
+ select broadcaster into target from public.rewards_connect_settings where key_hash=p_hash and device_authorized and key_expires>now() for update;
+ if target is null then raise exception 'invalid_key';end if;
+ update public.rewards_connect_sessions set ended_at=now() where broadcaster=target and ended_at is null;
+ update public.rewards_connect_settings set key_hash=null,key_expires=null,device_authorized=false where broadcaster=target;
+ return jsonb_build_object('ok',true);
+end$$;
+revoke all on function public.rewards_connect_device_revoke(text) from public,anon,authenticated;
+grant execute on function public.rewards_connect_device_revoke(text) to service_role;
+notify pgrst,'reload schema';
