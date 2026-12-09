@@ -36,7 +36,7 @@ export function installPartnerWidgetThemes(app:Express,db:any,user:RequestHandle
   const {data,error}=await db.from('rewards_partner_widget_themes').select('kind,theme').eq('broadcaster_id',r.locals.widgetPartner.id);
   if(error)throw error;
   const themes:{drops:WidgetTheme|null,connect:WidgetTheme|null}={drops:null,connect:null};
-  for(const row of data||[])if(isKind(row.kind)&&validWidgetTheme(row.theme))themes[row.kind]=row.theme;
+  for(const row of data||[]){const kind:unknown=row.kind;const theme:unknown=row.theme;if(isKind(kind)&&validWidgetTheme(theme))themes[kind]=theme;}
   r.json(themes);
  }catch{return void r.sendStatus(503)}});
  app.post('/api/streamer/widgets',noStore,user,partner,guard,async(q,r)=>{try{
