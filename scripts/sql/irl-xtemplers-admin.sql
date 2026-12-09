@@ -50,7 +50,7 @@ begin
  if s.broadcaster is not null and target is distinct from s.broadcaster then raise exception 'irl_channel_changed';end if;
  -- Once collection starts, keep the same window and tariff; disabling collection is allowed.
  if clock_timestamp()>=s.starts_at and s.enabled and (p_end is distinct from s.ends_at or p_rub<>s.ticket_rub or p_count<>s.ticket_count) then raise exception 'irl_event_locked';end if;
- if (exists(select 1 from public.rewards_irl_activity) or exists(select 1 from public.rewards_irl_donations where status='confirmed'))
+ if (exists(select 1 from public.rewards_irl_activity) or exists(select 1 from public.rewards_irl_donations))
  and (p_end is distinct from s.ends_at or p_rub<>s.ticket_rub or p_count<>s.ticket_count) then raise exception 'irl_event_locked';end if;
  update public.rewards_irl_event set revision=revision+1,broadcaster=coalesce(s.broadcaster,target),ends_at=p_end,enabled=p_enabled,ticket_rub=p_rub,ticket_count=p_count,prizes=p_prizes where id returning * into s;
  if not p_enabled then delete from public.rewards_irl_presence;update public.rewards_irl_clock set observed_at=null where id;end if;
@@ -61,7 +61,7 @@ end$$;
 create function public.rewards_irl_sample(p_at timestamptz,p_channels jsonb) returns void language plpgsql set search_path='' as $$
 declare e public.rewards_irl_event; prior timestamptz; delta int;
 begin
- select * into e from public.rewards_irl_event where id;
+ select * into e from public.rewards_irl_event where id for share;
  if not e.enabled or p_at<e.starts_at or p_at>=e.ends_at or not public.rewards_irl_channel(e.broadcaster) then return;end if;
  if abs(extract(epoch from p_at-clock_timestamp()))>90 or jsonb_typeof(p_channels) is distinct from 'array' or jsonb_array_length(p_channels)>200 then return;end if;
  select observed_at into prior from public.rewards_irl_clock where id for update;
@@ -87,7 +87,7 @@ end$$;
 create function public.rewards_irl_message(p_channel text,p_actor text,p_id text,p_at timestamptz) returns void language plpgsql set search_path='' as $$
 declare e public.rewards_irl_event; u uuid;
 begin
- select * into e from public.rewards_irl_event where id;
+ select * into e from public.rewards_irl_event where id for share;
  if not e.enabled or p_channel is distinct from e.broadcaster or p_actor=p_channel or p_at<e.starts_at or p_at>=e.ends_at or not public.rewards_irl_channel(p_channel)
  or p_id is null or length(p_id) not between 1 and 200 or abs(extract(epoch from p_at-clock_timestamp()))>600 then return;end if;
  if not exists(select 1 from public.rewards_live_economy_channels where broadcaster=p_channel and live and observed_at>clock_timestamp()-interval '6 minutes') then return;end if;
@@ -120,7 +120,11 @@ create function public.rewards_irl_ticket_rows() returns table(user_id uuid,logi
  from ids join public.rewards_users u on u.id=ids.user_id cross join public.rewards_irl_event e
  left join public.rewards_irl_activity a on a.user_id=u.id left join donations d on d.user_id=u.id
  where not coalesce(u.banned,false) and not coalesce(u.participation_restricted,false) and u.twitch_user_id<>e.broadcaster
+ and not exists(select 1 from public.rewards_streamers s where s.is_primary and s.enabled and s.twitch_broadcaster_id=u.twitch_user_id)
 $$;
+create function public.rewards_irl_paid_total() returns bigint language sql stable set search_path='' as $
+ select coalesce(sum(amount_kopecks),0)::bigint from public.rewards_irl_donations
+$;
 -- Preserve the existing payout and Winterfest entry points verbatim; isolate IRL errors.
 alter function public.rewards_live_economy_sample(timestamptz,jsonb) rename to rewards_live_economy_sample_pre_irl;
 alter function public.rewards_live_economy_message(text,text,text,timestamptz) rename to rewards_live_economy_message_pre_irl;
