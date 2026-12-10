@@ -1,0 +1,23 @@
+name: Live Control preview checks
+on:
+  pull_request:
+    paths:
+      - 'src/live-control-preview*.ts'
+      - 'src/server-next.ts'
+      - 'tests/live-control-preview.test.mjs'
+      - '.github/workflows/live-control-preview.yml'
+  workflow_dispatch:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: node --import tsx --test tests/live-control-preview.test.mjs tests/partner-widget-theme.test.mjs tests/dropso-bank.test.mjs
+      - run: npm test
