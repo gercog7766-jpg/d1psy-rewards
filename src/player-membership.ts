@@ -3,7 +3,7 @@ import {membershipPageHtml,membershipPageJs} from './membership-page.js';
 
 // Pre-launch storefront. Its only actions navigate to sections on this page.
 export function playerMembershipPreview(){
- const intro='<section class="membership-current"><div class="current-copy"><p class="membership-kicker">СКОРО В DROPSO</p><h2>Подписки готовятся к открытию</h2><p>Выбери оформление и сравни преимущества. Каждый тариф действует 30 дней.</p></div></section>';
+ const intro='<section class="membership-current"><div class="current-copy"><p class="membership-kicker">DROPSO PREMIUM</p><h2>Доступ по ручной выдаче</h2><p>Сравни преимущества. Покупки закрыты, действующие права сохраняются.</p></div></section>';
  return membershipPageHtml
   .replace(/<nav class="membership-nav">[\s\S]*?<\/nav>/,'<nav class="membership-nav"><a href="#benefits">Сравнение</a><a href="#profiles">Примеры профилей</a></nav>')
   .replace(/<div class="membership-header-actions">[\s\S]*?<\/div>/,'')
@@ -28,16 +28,7 @@ export const playerMembershipHtml=membershipPageHtml
   .replace(/<div class="membership-header-actions">[\s\S]*?<\/div>/,'')
   .replace(/<p class="member-closed">[\s\S]*?<\/p>/,'')
   .replace('/api/admin/monetization/membership-page-script','/membership/script');
- const script=membershipPageJs
-  .replace("p.visibility==='admin_test'","p.visibility==='players'")
-  .replace("'Покупка пока недоступна в этом предпросмотре.'","(p.visibility!=='players'?'Продажи этого тарифа пока закрыты.':!stars.linked?'Для покупки привяжи Telegram в разделе «Бонусы».':!stars.control?.enabled?'Оплата Stars временно отключена.':'Оплата временно недоступна. Попробуй позже.')")
-  .replace("a.hidden=!ready;a.removeAttribute('href');if(ready)a.href=", "a.hidden=!ready&&!(p.visibility==='players'&&!stars.linked);a.textContent=ready?'Перейти в Telegram':'Привязать Telegram';a.removeAttribute('href');if(!ready&&p.visibility==='players'&&!stars.linked)a.href='/bonuses';if(ready)a.href=")
-  .replace("Для тестовой оплаты","Для оплаты")
-  .replace("fetch('/api/admin/monetization/draft',{cache:'no-store'})","playerData().then(d=>({ok:true,json:async()=>({config:d.config})}))")
-  .replace("fetch('/api/admin/monetization/stars',{cache:'no-store'})","playerData().then(d=>({ok:true,json:async()=>d.stars}))")
-  .replace("b.disabled=t==='lite'&&tier==='plus'","b.disabled=config[t].visibility!=='players'||(t==='lite'&&tier==='plus');if(config[t].visibility!=='players')b.textContent='Продажи закрыты'");
- const loader="let pending=null;function playerData(){if(!pending)pending=fetch('/membership/state',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Подписки недоступны');return r.json()}).finally(()=>{pending=null});return pending}";
-export const playerMembershipScript='(()=>{'+loader+';'+script+'})();';
+export const playerMembershipScript=membershipPageJs.replace("fetch('/api/admin/monetization/stars',{cache:'no-store'})","fetch('/membership/state',{cache:'no-store'}).then(async r=>({ok:r.ok,json:async()=>(await r.json()).stars}))");
 export function installPlayerMembership(app:Express,user:RequestHandler,db:any){
  const noStore:RequestHandler=(_req,res,next)=>{res.set('Cache-Control','private,no-store');next()};
  app.get('/membership',noStore,user,(_req,res)=>res.type('html').send(playerMembershipHtml));
@@ -57,10 +48,10 @@ export function installPlayerMembership(app:Express,user:RequestHandler,db:any){
    if(link.error)throw Error();
    const config=Object.fromEntries(['lite','plus'].map(k=>{
     const p=draft.data.config[k];if(!Number.isSafeInteger(p.stars)||p.stars<1)throw Error();
-    return [k,{stars:p.stars,visibility:p.visibility==='players'?'players':'hidden'}];
+    return [k,{stars:p.stars,visibility:'hidden'}];
    }));
    const botUsername=(process.env.BONUS_TELEGRAM_BOT_USERNAME||'').replace(/^@/,'');
-   res.json({config,stars:{linked:!!link.data?.telegram_id,entitlements:{tier:rights.data.tier,expiresAt:rights.data.expiresAt},control:control.data,botUsername,relayConfigured:!!process.env.BONUS_TELEGRAM_RELAY_SECRET&&!!botUsername}});
+   res.json({config,stars:{linked:!!link.data?.telegram_id,entitlements:{tier:rights.data.tier,expiresAt:rights.data.expiresAt},control:{...control.data,enabled:false},botUsername:null,relayConfigured:false}});
   }catch{res.status(503).json({error:'membership_unavailable'})}
  });
 }
