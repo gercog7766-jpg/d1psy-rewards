@@ -27,7 +27,7 @@ export function installStarsPilot(app:Express,db:SupabaseClient,admin:RequestHan
   const rights=await db.rpc('rewards_stars_entitlements',{p_actor:actor});
   const username=(process.env.BONUS_TELEGRAM_BOT_USERNAME||'').replace(/^@/,'');const botUsername=/^[A-Za-z0-9_]{5,32}$/.test(username)?username:null;
   let linked=false;try{const user=await db.from('rewards_users').select('id').eq('twitch_user_id',actor).maybeSingle();if(!user.error&&user.data){const link=await db.from('rewards_bonus_telegram_links').select('telegram_id').eq('user_id',user.data.id).maybeSingle();linked=!link.error&&Boolean(link.data?.telegram_id)}}catch{/* status remains available */}
-  r.json({control:control.data,orders:orders.data,entitlements:rights.error?null:rights.data,relayConfigured:Boolean(process.env.BONUS_TELEGRAM_RELAY_SECRET&&botUsername),botUsername,linked});
+  r.json({control:{...control.data,enabled:false},orders:orders.data,entitlements:rights.error?null:rights.data,relayConfigured:Boolean(process.env.BONUS_TELEGRAM_RELAY_SECRET&&botUsername),botUsername,linked});
  });
  app.get('/api/admin/monetization/stars/orders',noStore,admin,async(q,r)=>{
   const id=q.query.id;
@@ -48,12 +48,14 @@ export function installStarsPilot(app:Express,db:SupabaseClient,admin:RequestHan
    return void r.json({ok:true,protocol:'stars-v1'});
   }
   const {action,telegramId,...body}=parsed.data;
+  // New payments are permanently closed; previously approved receipts and explicit refunds remain supported.
+  if(action==='create'||action==='precheckout')return void r.status(409).json({error:'sales_closed'});
   if(action==='check'){
    const link=await db.from('rewards_bonus_telegram_links').select('user_id').eq('telegram_id',telegramId).maybeSingle();if(link.error)return void r.status(503).json({error:'stars_unavailable'});if(!link.data)return void r.status(409).json({error:'admin_required'});
    const user=await db.from('rewards_users').select('twitch_user_id,banned').eq('id',link.data.user_id).maybeSingle();if(user.error)return void r.status(503).json({error:'stars_unavailable'});if(!user.data||user.data.banned)return void r.status(409).json({error:'admin_required'});
    const admin=await db.from('rewards_admins').select('twitch_user_id').eq('twitch_user_id',user.data.twitch_user_id).maybeSingle();if(admin.error)return void r.status(503).json({error:'stars_unavailable'});if(!admin.data)return void r.status(409).json({error:'admin_required'});
    const control=await db.from('rewards_stars_pilot_control').select('enabled,fulfillment_ready,support_url').eq('id',true).single();if(control.error||!control.data)return void r.status(503).json({error:'stars_unavailable'});
-   return void r.json({ok:true,linked:true,enabled:control.data.enabled,fulfillmentReady:control.data.fulfillment_ready,supportConfigured:Boolean(control.data.support_url)});
+   return void r.json({ok:true,linked:true,enabled:false,fulfillmentReady:control.data.fulfillment_ready,supportConfigured:Boolean(control.data.support_url)});
   }
   if(action==='support'){
    const {data,error}=await db.from('rewards_stars_pilot_control').select('support_url').eq('id',true).single();
@@ -62,11 +64,6 @@ export function installStarsPilot(app:Express,db:SupabaseClient,admin:RequestHan
   }
   const {data,error}=await db.rpc('rewards_stars_pilot_action',{p_telegram_id:telegramId,p_action:action,p_body:body});
   if(error){const known=['admin_required','pilot_disabled','product_not_in_test','order_already_exists','order_not_found','order_not_payable','amount_mismatch','request_conflict','rate_limit','refund_pending','order_not_paid','order_not_approved','invalid_receipt','season_not_open','season_not_ready'];return void r.status(error.code==='P0001'&&known.includes(error.message)?409:503).json({error:known.includes(error.message)?error.message:'stars_unavailable'})}
-  if(action==='create'){
-   if(data.state!=='pending'||Date.parse(data.expires_at)<=Date.now())return void r.status(409).json({error:'order_not_payable'});
-   const title=data.product==='lite'?'DROPSO LITE':data.product==='plus'?'DROPSO PLUS':'DROPSO Battle Pass';
-   return void r.json({ok:true,invoice:{title,description:`${title} · ${data.product==='battlePass'?'до конца сезона':data.days+' дней'}. ${data.discount_percent>0?'Скидка '+data.discount_percent+'% по подписке. ':''}Реальная оплата Telegram Stars.`,payload:`stars_${data.id}`,currency:'XTR',prices:[{label:title,amount:data.stars}],start_parameter:`stars_${data.product}`}});
-  }
   r.json({ok:true,order:{id:data.id,state:data.state,stars:data.stars,currency:data.currency,...(action==='prepare_refund'?{charge_id:data.charge_id,telegram_id:data.telegram_id}:{})}});
  });
 }
