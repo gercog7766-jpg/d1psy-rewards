@@ -72,7 +72,7 @@ $('sync').onclick=()=>send('sync');for(const b of document.querySelectorAll('[da
 const preorderAt=Date.parse('2026-11-30T21:00:00Z');
 export function installS2PlayerPreview(app:Express,db:SupabaseClient,user:RequestHandler){
  const route='/battle-pass/season-2',endpoint='/api/me/s2-preview';
- const gate:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');if(Date.now()<preorderAt){r.status(404).send('Предзаказ откроется 1 декабря в 00:00 МСК');return}n()};
+ const gate:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');if(Date.now()<preorderAt){r.status(404).send('Предпросмотр сезона откроется 1 декабря в 00:00 МСК');return}n()};
  app.get(route,user,gate,(_q,r)=>r.type('html').send(s2PlayerHtml));
  app.get(endpoint+'-script',user,gate,(_q,r)=>r.type('application/javascript').send(s2PlayerJs));
  app.get(endpoint,user,gate,async(_q,r)=>{
