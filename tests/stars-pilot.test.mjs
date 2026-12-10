@@ -270,6 +270,7 @@ test('membership preview retains live entitlements and never offers checkout',as
    assert.equal(el('telegramCheckout'),null);
    assert.equal(el('purchase'),null);
    assert.equal(d.querySelector('[data-price]'),null);
+   assert.doesNotMatch(d.body.textContent,/приветственных монет|монет при первой покупке|скидка \d+% на Battle Pass/i);
    if(scenario.tier!=='free')assert.match(el('currentUntil').textContent,/Действует до/);
    assert.match(el('cta-plus').textContent,scenario.tier==='plus'?/Активен/:/Выдаёт администрация/);
   }finally{dom.window.close()}
@@ -389,5 +390,9 @@ test('owner manual grants do not use checkout, ledger writes or caller-supplied 
   for(const product of ['lite','plus']){assert.equal((await post({product,login:'alice',days:30})).status,200);assert.equal(calls.at(-1).name,'rewards_membership_manual_grant');assert.equal(calls.at(-1).body.p_admin,'99');assert.equal(calls.at(-1).body.p_tier,product);assert(Date.parse(calls.at(-1).body.p_until)>Date.now())}
   assert.equal((await post({product:'battlePass',login:'alice'})).status,200);assert.deepEqual(calls.at(-1),{name:'rewards_s2_manual_grant',body:{p_admin:'99',p_login:'alice'}});
   assert.equal((await fetch(base+'/admin/manual-premium',{headers:{'x-user':'88'}})).status,403);assert.equal((await fetch(base+'/admin/manual-premium',{headers:{'x-user':'99'}})).status,200);
+  assert.equal((await fetch(base+path+'/access',{headers:{'x-user':'88'}})).status,403);
+  const access=await fetch(base+path+'/access',{headers:{'x-user':'99'}});
+  assert.equal(access.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(await access.json(),{allowed:true});
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 });
