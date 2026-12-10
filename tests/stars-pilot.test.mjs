@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {createRelay} from '../scripts/telegram-relay.mjs';
 
-test('Stars relay end-to-end with a local ledger, protected readiness check, invoice, receipt and refund (no real Telegram calls)',async()=>{
+test('Stars sales closed at HTTP and relay while historical approved receipts and explicit refunds remain supported',async()=>{
  const {default:express}=await import('express'),{installStarsPilot}=await import('../src/telegram-stars-pilot.ts');const db=new PGlite(),env=['BONUS_TELEGRAM_RELAY_SECRET','BONUS_TELEGRAM_BOT_USERNAME'],old=env.map(k=>process.env[k]),secret='q'.repeat(40);process.env[env[0]]=secret;process.env[env[1]]='dropso_test_bot';let server;try{
   await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create table rewards_users(id uuid primary key default gen_random_uuid(),twitch_user_id text,banned boolean default false);create table rewards_admins(twitch_user_id text);create table rewards_bonus_telegram_links(user_id uuid,telegram_id text);create table rewards_monetization_draft(id boolean,config jsonb);insert into rewards_users(twitch_user_id) values('admin'),('player');insert into rewards_admins values('admin');insert into rewards_bonus_telegram_links select id,case twitch_user_id when 'admin' then '123' else '456' end from rewards_users;insert into rewards_monetization_draft values(true,'{"lite":{"stars":249,"visibility":"admin_test"}}');grant select on all tables in schema public to service_role;`);for(const m of ['20261126180000_stars_pilot.sql','20261126190000_stars_entitlements.sql'])await db.exec(await readFile(new URL('../supabase/migrations/'+m,import.meta.url),'utf8'));
   const adapter={from(table){let columns='*',filters=[];return {select(s){columns=s;return this},eq(k,v){filters.push([k,v]);return this},async maybeSingle(){try{const data=(await db.query('select '+columns+' from '+table+' where '+filters.map(([k],i)=>k+'=$'+(i+1)).join(' and '),filters.map(x=>x[1]))).rows[0]||null;return {data,error:null}}catch(e){return {error:e}}},single(){return this.maybeSingle()}}},rpc:async(name,args)=>{try{const values=Object.values(args);const data=(await db.query('select '+name+'('+values.map((_,i)=>'$'+(i+1)).join(',')+') result',values)).rows[0].result;return {data,error:null}}catch(e){return {error:{code:e.code,message:e.message}}}}};
@@ -13,13 +13,24 @@ test('Stars relay end-to-end with a local ledger, protected readiness check, inv
   const relay=createRelay({token:'123:test',webhookSecret:'w'.repeat(32),relaySecret:secret,webhookUrl:'https://dropso.onrender.com/telegram-webhook',log:{info(){},warn(){}},fetcher:async(url,o={})=>{if(url.startsWith('https://dropso.site'))return url.endsWith('/health')?Response.json({ok:true}):fetch(base+endpoint,o);if(url==='https://api.telegram.org')return Response.json({ok:true});const method=url.split('/').at(-1),body=JSON.parse(o.body);calls.push({method,body});if(method==='getWebhookInfo')return Response.json({ok:true,result:{url:webhook?'https://dropso.onrender.com/telegram-webhook':'',allowed_updates:webhook?['message','callback_query','pre_checkout_query']:[]}});if(method==='setWebhook')webhook=true;return Response.json({ok:true,result:true})}});
   assert.equal((await fetch(base+endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'probe'})})).status,403);await relay.setup();assert.equal(relay.health.starsReachable,true);assert.equal(relay.health.starsWebhookReady,true);
   const message=(id,text,update_id=1)=>({update_id,message:{chat:{id,type:'private'},from:{id},text}});await relay.process(message(123,'/start stars_check'));assert.match(calls.at(-1).body.text,/Оплаты закрыты/);await relay.process(message(456,'/start stars_check'));assert.match(calls.at(-1).body.text,/администратору/);await relay.process(message(123,'/start stars_lite',2));assert(!calls.some(c=>c.method==='sendInvoice'));
-  await db.exec("update rewards_stars_pilot_control set enabled=true,fulfillment_ready=true,support_url='https://example.test/support'");await relay.process(message(123,'/start stars_lite',3));const invoice=calls.find(c=>c.method==='sendInvoice').body;assert.equal(invoice.currency,'XTR');assert.equal(invoice.prices[0].amount,249);assert.equal(invoice.chat_id,123);assert.equal(invoice.provider_token,undefined);const query={pre_checkout_query:{id:'checkout',from:{id:123},invoice_payload:invoice.payload,currency:'XTR',total_amount:249}};await relay.process({...query,pre_checkout_query:{...query.pre_checkout_query,total_amount:1}});assert.equal(calls.at(-1).body.ok,false);await relay.process(query);assert.equal(calls.at(-1).body.ok,true);
+  await db.exec("update rewards_stars_pilot_control set enabled=true,fulfillment_ready=true,support_url='https://example.test/support'");
+  const historic=async(telegramId,approval)=>{const action=(a,body)=>adapter.rpc('rewards_stars_pilot_action',{p_telegram_id:String(telegramId),p_action:a,p_body:body});const created=await action('create',{product:'lite',requestId:randomUUID()});assert.ifError(created.error);const proof={orderId:created.data.id,stars:249,currency:'XTR'};const approved=await action('precheckout',{...proof,precheckoutId:approval});assert.ifError(approved.error);return {payload:'stars_'+proof.orderId}};
+  const invoice=await historic(123,'checkout');
+  for(const product of ['lite','plus','battlePass']){
+   await relay.process(message(123,'/start stars_'+product,3));assert.match(calls.at(-1).body.text,/Продажи.*закрыты/);
+   const request=await fetch(base+endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-Dropso-Relay-Secret':secret},body:JSON.stringify({action:'create',telegramId:'123',product,requestId:randomUUID()})});assert.equal(request.status,409);assert.equal((await request.json()).error,'sales_closed');
+  }
+  assert(!calls.some(c=>c.method==='sendInvoice'));
+  const query={pre_checkout_query:{id:'checkout',from:{id:123},invoice_payload:invoice.payload,currency:'XTR',total_amount:249}};await relay.process(query);assert.equal(calls.at(-1).body.ok,false);
+  const old=await fetch(base+endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-Dropso-Relay-Secret':secret},body:JSON.stringify({action:'precheckout',telegramId:'123',orderId:invoice.payload.slice(6),precheckoutId:'checkout',stars:249,currency:'XTR'})});assert.equal(old.status,409);
+  await db.exec("update rewards_stars_pilot_control set enabled=false");
   const paid={message:{chat:{id:123,type:'private'},from:{id:123},successful_payment:{invoice_payload:invoice.payload,currency:'XTR',total_amount:249,telegram_payment_charge_id:'fake-test-charge'}}};await relay.process(paid);await relay.process(paid);assert.equal((await db.query("select count(*)::int n from rewards_stars_pilot_orders where state='paid'")).rows[0].n,1);assert.equal((await db.query("select rewards_stars_entitlements('admin') r")).rows[0].r.tier,'lite');await relay.process(message(123,'/refund_stars '+invoice.payload.slice(6),4));assert.equal(calls.filter(c=>c.method==='refundStarPayment').length,1);assert.equal((await db.query("select rewards_stars_entitlements('admin') r")).rows[0].r.tier,'free');
   for(const m of ['20261128010000_membership_player_checkout.sql','20261128040000_membership_admin_refunds.sql'])await db.exec(await readFile(new URL('../supabase/migrations/'+m,import.meta.url),'utf8'));
   await db.exec("update rewards_monetization_draft set config=jsonb_set(config,'{lite,visibility}',to_jsonb('players'::text))");
-  await relay.process(message(456,'/start stars_lite',5));
-  const playerInvoice=calls.filter(c=>c.method==='sendInvoice').at(-1).body;assert.equal(playerInvoice.chat_id,456);
-  await relay.process({pre_checkout_query:{id:'player-checkout',from:{id:456},invoice_payload:playerInvoice.payload,currency:'XTR',total_amount:249}});assert.equal(calls.at(-1).body.ok,true);
+  await db.exec("update rewards_stars_pilot_control set enabled=true");
+  const playerInvoice=await historic(456,'player-checkout');
+  await db.exec("update rewards_stars_pilot_control set enabled=false");
+  await relay.process(message(456,'/start stars_lite',5));assert(!calls.some(c=>c.method==='sendInvoice'));
   await relay.process({message:{chat:{id:456,type:'private'},from:{id:456},successful_payment:{invoice_payload:playerInvoice.payload,currency:'XTR',total_amount:249,telegram_payment_charge_id:'player-test-charge'}}});
   assert.equal((await db.query("select rewards_stars_entitlements('player') r")).rows[0].r.tier,'lite');
   await relay.process(message(456,'/refund_stars '+playerInvoice.payload.slice(6),6));assert.equal(calls.filter(c=>c.method==='refundStarPayment').length,1);
@@ -200,7 +211,7 @@ test('real Stars pilot is closed by default and records only exact approved rece
 });
 test('existing relay checks Stars before approval and only records authenticated Telegram receipts',async()=>{
  const id=randomUUID(),calls=[];let open=false;const relay=createRelay({token:'123:test',webhookSecret:'x'.repeat(32),relaySecret:'y'.repeat(32),webhookUrl:'https://dropso.onrender.com/telegram-webhook',fetcher:async(url,o)=>{const body=JSON.parse(o.body);calls.push({url,body});if(url.endsWith('/relay'))return open?Response.json({ok:true}):Response.json({error:'pilot_disabled'},{status:409});return Response.json({ok:true,result:true})}});
- const query={pre_checkout_query:{id:'query',from:{id:123},invoice_payload:'stars_'+id,currency:'XTR',total_amount:249}};await relay.process(query);assert.equal(calls.at(-1).body.ok,false);open=true;await relay.process(query);assert.equal(calls.at(-1).body.ok,true);
+ const query={pre_checkout_query:{id:'query',from:{id:123},invoice_payload:'stars_'+id,currency:'XTR',total_amount:249}};await relay.process(query);assert.equal(calls.at(-1).body.ok,false);open=true;await relay.process(query);assert.equal(calls.at(-1).body.ok,false);
  await relay.process({message:{chat:{id:123,type:'private'},from:{id:123},successful_payment:{invoice_payload:'stars_'+id,currency:'XTR',total_amount:249,telegram_payment_charge_id:'charge'}}});assert.deepEqual(calls.at(-1).body,{action:'receipt',telegramId:'123',orderId:id,chargeId:'charge',stars:249,currency:'XTR'});
 });
 test('real rights follow verified receipts, renewals, PLUS priority, refund, expiry and the fixed season end',async()=>{
@@ -228,7 +239,7 @@ test('real rights follow verified receipts, renewals, PLUS priority, refund, exp
 });
 
 
-test('membership preview reflects live entitlements and only opens explicitly enabled administrator checkout',async()=>{
+test('membership preview retains live entitlements and never offers checkout',async()=>{
  const {membershipPageHtml,membershipPageJs}=await import('../src/membership-page.ts');
  const {JSDOM}=await import('jsdom');
  for(const scenario of [
@@ -253,25 +264,22 @@ test('membership preview reflects live entitlements and only opens explicitly en
    await new Promise(resolve=>setImmediate(resolve));
    const el=id=>d.getElementById(id);
    assert.equal(el('currentTier').textContent,scenario.tier==='free'?'FREE':'DROPSO '+scenario.tier.toUpperCase());
-   assert.equal(el('currentActions').hidden,scenario.tier==='free');
-   assert.equal(el('cta-lite').disabled,scenario.tier==='plus');
-   if(scenario.tier!=='free'){
-    assert.equal(el('renew').dataset.buy,scenario.tier);
-    assert.equal(el('upgrade').hidden,scenario.tier==='plus');
-   }
-   el('cta-plus').click();
-   const ready=!scenario.demo&&scenario.visibility!=='hidden'&&scenario.linked!==false&&scenario.enabled!==false&&scenario.fulfillment!==false&&scenario.relay!==false;
-   assert.equal(el('telegramCheckout').hidden,!ready);
-   assert.equal(el('telegramCheckout').getAttribute('href'),ready?'https://t.me/dropso_test_bot?start=stars_plus':null);
-   if(scenario.tier==='lite')assert.match(el('dialogCopy').textContent,/оставшийся срок LITE не отменяется/);
-   if(scenario.tier==='plus')assert.match(el('dialogCopy').textContent,/Продление добавляет 30 дней/);
+   assert.equal(el('cta-lite').disabled,true);
+   assert.equal(el('cta-plus').disabled,true);
+   assert.equal(d.querySelector('[data-buy]'),null);
+   assert.equal(el('telegramCheckout'),null);
+   assert.equal(el('purchase'),null);
+   assert.equal(d.querySelector('[data-price]'),null);
+   assert.doesNotMatch(d.body.textContent,/приветственных монет|монет при первой покупке|скидка \d+% на Battle Pass/i);
+   if(scenario.tier!=='free')assert.match(el('currentUntil').textContent,/Действует до/);
+   assert.match(el('cta-plus').textContent,scenario.tier==='plus'?/Активен/:/Выдаёт администрация/);
   }finally{dom.window.close()}
  }
 });
 
 
-test('S2 player neon page preserves all 50 levels, final prize and server checkout quote',async()=>{
- const {installS2PlayerPreview}=await import('../src/s2-design-preview.ts'),{JSDOM}=await import('jsdom');const routes=[];installS2PlayerPreview({get:(path,...handlers)=>routes.push({path,handlers})},{},()=>{});let html,js;const response={type(){return this},send(v){html=v;return this}};routes.find(x=>x.path==='/battle-pass/season-2').handlers.at(-1)({},response);routes.find(x=>x.path==='/api/me/s2-preview-script').handlers.at(-1)({},{type(){return this},send(v){js=v}});const dom=new JSDOM(html,{url:'https://test.local/battle-pass/season-2',runScripts:'outside-only'}),w=dom.window,d=w.document;const rows=Array.from({length:50},(_,i)=>['free','premium'].map(track=>({level:i+1,track,kind:'coins',label:'Reward '+(i+1)+' '+track,value:i+1}))).flat();w.fetch=async()=>({ok:true,json:async()=>({startsAt:'2026-12-15T00:00:00+03:00',endsAt:'2027-03-15T00:00:00+03:00',rows,thresholds:Array.from({length:50},(_,i)=>(i+1)*1000),tier:'plus',prices:{free:499,lite:489,plus:474},eligible:true,linked:true,owned:false,checkout:'https://t.me/example?start=stars_battlePass'})});try{w.eval(js);for(let i=0;i<100&&!d.querySelector('#levels .level');i++)await new Promise(r=>setTimeout(r,10));assert(d.body.hasAttribute('data-s2-player'));assert.equal(d.querySelectorAll('#levels .level').length,50);assert.equal(d.querySelectorAll('#levels .reward').length,100);assert.match(d.querySelector('#heroArt').textContent,/Reward 50 premium/);assert.match(d.querySelector('#heroCta').textContent,/474/);assert.equal(d.querySelector('#heroCta').href,'https://t.me/example?start=stars_battlePass');assert.match(d.querySelector('#prices .active').textContent,/PLUS/)}finally{w.close()}
+test('S2 player neon page preserves all 50 levels and final prize but ignores stale checkout quotes',async()=>{
+ const {installS2PlayerPreview}=await import('../src/s2-design-preview.ts'),{JSDOM}=await import('jsdom');const routes=[];installS2PlayerPreview({get:(path,...handlers)=>routes.push({path,handlers})},{},()=>{});let html,js;const response={type(){return this},send(v){html=v;return this}};routes.find(x=>x.path==='/battle-pass/season-2').handlers.at(-1)({},response);routes.find(x=>x.path==='/api/me/s2-preview-script').handlers.at(-1)({},{type(){return this},send(v){js=v}});const dom=new JSDOM(html,{url:'https://test.local/battle-pass/season-2',runScripts:'outside-only'}),w=dom.window,d=w.document;const rows=Array.from({length:50},(_,i)=>['free','premium'].map(track=>({level:i+1,track,kind:'coins',label:'Reward '+(i+1)+' '+track,value:i+1}))).flat();w.fetch=async()=>({ok:true,json:async()=>({startsAt:'2026-12-15T00:00:00+03:00',endsAt:'2027-03-15T00:00:00+03:00',rows,thresholds:Array.from({length:50},(_,i)=>(i+1)*1000),tier:'plus',prices:{free:499,lite:489,plus:474},eligible:true,linked:true,owned:false,checkout:'https://t.me/example?start=stars_battlePass'})});try{w.eval(js);for(let i=0;i<100&&!d.querySelector('#levels .level');i++)await new Promise(r=>setTimeout(r,10));assert(d.body.hasAttribute('data-s2-player'));assert.equal(d.querySelectorAll('#levels .level').length,50);assert.equal(d.querySelectorAll('#levels .reward').length,100);assert.match(d.querySelector('#heroArt').textContent,/Reward 50 premium/);assert.match(d.querySelector('#heroCta').textContent,/ручная выдача/);assert.equal(d.querySelector('#heroCta').getAttribute('href'),null);assert.match(d.querySelector('#prices').textContent,/администрация/)}finally{w.close()}
 });
 test('S2 design preview reads saved catalog, displays actual rewards and uses only TEST claims',async()=>{
  const {s2DesignHtml,s2DesignJs,installS2Design}=await import('../src/s2-design-preview.ts');
@@ -365,4 +373,26 @@ test('welcome coins cover first LITE, PLUS upgrade, renewals and refund reconcil
   const directPlus=await pay('plus');assert.equal(await total(),100);
   await action('456','refund',directPlus);assert.equal(await total(),0);
  }finally{await db.close()}
+});
+
+test('owner manual grants do not use checkout, ledger writes or caller-supplied actor',async()=>{
+ const {default:express}=await import('express'),{installManualPremiumAdmin}=await import('../src/manual-premium-admin.ts');const app=express();app.use(express.json());const calls=[];
+ const auth=(q,r,n)=>{if(!q.get('x-user'))return r.sendStatus(401);r.locals.session={twitchUserId:q.get('x-user')};n()};
+ installManualPremiumAdmin(app,{rpc:async(name,body)=>{calls.push({name,body});return {data:{until:'2027-03-15T00:00:00Z',alreadyGranted:false},error:null}}},auth,'99','https://dropso.test');
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port,path='/api/admin/manual-premium';
+ const post=(body,user='99',origin='https://dropso.test')=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json','x-user':user,Origin:origin},body:JSON.stringify(body)});
+ try{
+  assert.equal((await post({product:'lite',login:'alice',days:30},'88')).status,403);
+  assert.equal((await post({product:'plus',login:'alice',days:30},'99','https://evil.test')).status,403);
+  assert.equal((await post({product:'plus',login:'alice',days:0})).status,400);
+  assert.equal((await post({product:'battlePass',login:'alice',actor:'88'})).status,400);
+  assert.equal(calls.length,0);
+  for(const product of ['lite','plus']){assert.equal((await post({product,login:'alice',days:30})).status,200);assert.equal(calls.at(-1).name,'rewards_membership_manual_grant');assert.equal(calls.at(-1).body.p_admin,'99');assert.equal(calls.at(-1).body.p_tier,product);assert(Date.parse(calls.at(-1).body.p_until)>Date.now())}
+  assert.equal((await post({product:'battlePass',login:'alice'})).status,200);assert.deepEqual(calls.at(-1),{name:'rewards_s2_manual_grant',body:{p_admin:'99',p_login:'alice'}});
+  assert.equal((await fetch(base+'/admin/manual-premium',{headers:{'x-user':'88'}})).status,403);assert.equal((await fetch(base+'/admin/manual-premium',{headers:{'x-user':'99'}})).status,200);
+  assert.equal((await fetch(base+path+'/access',{headers:{'x-user':'88'}})).status,403);
+  const access=await fetch(base+path+'/access',{headers:{'x-user':'99'}});
+  assert.equal(access.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(await access.json(),{allowed:true});
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 });

@@ -1,3 +1,5 @@
+import {installPlayerMembership} from './player-membership.js';
+import {installManualPremiumAdmin} from './manual-premium-admin.js';
 import {installSteamKeys} from './steam-keys.js';
 import {installS2PlayerPreview} from './s2-design-preview.js';
 import {installDecorativeArtwork} from './decorative-artwork.js';
@@ -142,7 +144,14 @@ installBossTwitchConnect(app,db,requireAdmin,{clientId:TWITCH_CLIENT_ID,clientSe
 installBossDonationAlertsOAuth(app,db,requireAdmin,{clientId:process.env.BOSS_DA_CLIENT_ID||'',clientSecret:process.env.BOSS_DA_CLIENT_SECRET||'',encryptionKey:process.env.BOSS_DA_ENCRYPTION_KEY||'',redirect:new URL('/auth/boss/donationalerts',APP_URL).href});
 startBossIhaq(db);
 installAdminStatistics(app,db,requireAdmin);
+app.get(
+ ['/admin/monetization', '/admin/monetization/stars', '/admin/monetization/premium', '/admin/monetization/readiness'],
+ requireAdmin,
+ (_req,res)=>res.set('Cache-Control','private, no-store').redirect('/admin'),
+);
 installMonetizationDraft(app,db,requireAdmin,new URL(APP_URL).origin);
+installPlayerMembership(app,requireUser,db);
+installManualPremiumAdmin(app,db,requireAdmin,TWITCH_PRIMARY_BROADCASTER_ID,new URL(APP_URL).origin);
 
 app.get('/api/admin/order-queue',requireAdmin,async(req,res)=>{
  res.set('Cache-Control','private, no-store');
