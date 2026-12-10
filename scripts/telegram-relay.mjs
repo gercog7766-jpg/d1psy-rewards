@@ -7,9 +7,9 @@ const miniUrl=DROPSO+'/telegram/app';
 const miniLabel='📱 DROPSO App';
 const menuRows = [['⚡ DROPSO LITE', '💎 DROPSO PLUS'], ['🌃 Battle Pass'], ['👤 Профиль', '🎁 Бонусы', '💬 Помощь'], ['🔔 Уведомления',miniLabel]];
 const menuCards = new Map([
- [menuRows[0][0], ['⚡ <b>DROPSO LITE</b> · 249 ⭐ за 30 дней', '50 приветственных монет при первой покупке. Оформление профиля, скидка 1% в магазине и 2% на Battle Pass. Лимит передачи монет — 100 в сутки.']],
- [menuRows[0][1], ['💎 <b>DROPSO PLUS</b> · 399 ⭐ за 30 дней', '100 приветственных монет суммарно (при переходе с LITE ещё 50). Анимированная рамка, расширенная статистика и оформление клана. Скидка 2% в магазине и 5% на Battle Pass.']],
- [menuRows[1][0], ['🌃 <b>NIGHT SHIFT · Сезон 02</b>', '50 уровней за 90 дней. В финале FREE — Tec-9 «Оранжевое Мурано», в PREMIUM — ★ Водительские перчатки «Гоночный зелёный». Базовая цена PREMIUM — 499 ⭐ за сезон.']],
+ [menuRows[0][0], ['⚡ <b>DROPSO LITE</b>', 'Оформление профиля, скидка 1% в магазине и повышенные лимиты. Покупки закрыты. Статус выдаёт администрация; действующие права сохраняются. <a href="https://dropso.site/membership">Мой статус</a>']],
+ [menuRows[0][1], ['💎 <b>DROPSO PLUS</b>', 'Анимированная рамка, расширенная статистика, оформление клана и скидка 2% в магазине. Покупки закрыты. Статус выдаёт администрация; действующие права сохраняются. <a href="https://dropso.site/membership">Мой статус</a>']],
+ [menuRows[1][0], ['🌃 <b>NIGHT SHIFT · Сезон 02</b>', 'FREE и PREMIUM остаются доступны по правилам сезона. Покупка PREMIUM закрыта; премиальный доступ выдаёт администрация. <a href="https://dropso.site/battle-pass/season-2">Открыть Battle Pass</a>']],
  [menuRows[2][0], ['👤 <b>Мой профиль</b>', '<a href="https://dropso.site/account">Открыть личный кабинет Dropso</a>']],
  [menuRows[2][1], ['🎁 <b>Бонусы</b>', '<a href="https://dropso.site/bonuses">Перейти к бонусам Dropso</a>']],
  [menuRows[2][2], ['💬 <b>Помощь</b>', 'По вопросам оплаты отправь /paysupport. Чтобы вернуться в меню, отправь /start.']]
@@ -76,9 +76,8 @@ export function createRelay({token='',webhookSecret='',relaySecret='',webhookUrl
  }
  async function starsUpdate(update){
   const p=update?.pre_checkout_query;
-  if(p){const id=orderId(p.invoice_payload);if(!id)return false;let ok=false;
-   if(idOk(p.from?.id)&&!p.from.is_bot&&p.currency==='XTR'&&Number.isInteger(p.total_amount))try{ok=Boolean((await stars('precheckout',p.from.id,{orderId:id,precheckoutId:p.id,stars:p.total_amount,currency:p.currency},3000)).ok)}catch{}
-   await tg('answerPreCheckoutQuery',{pre_checkout_query_id:p.id,ok,...(!ok?{error_message:'Оплата недоступна. Открой новый счёт в Dropso.'}:{})},4000);return true;
+  if(p){const id=orderId(p.invoice_payload);if(!id)return false;
+   await tg('answerPreCheckoutQuery',{pre_checkout_query_id:p.id,ok:false,error_message:'Продажи закрыты. Доступ выдаёт администрация DROPSO.'},4000);return true;
   }
   const m=update?.message;if(m?.chat?.type!=='private'||!idOk(m.chat.id))return false;
   const payment=m.successful_payment||m.refunded_payment;
@@ -91,9 +90,7 @@ export function createRelay({token='',webhookSecret='',relaySecret='',webhookUrl
    const result=await stars('check',m.chat.id).catch(()=>null);const text=result?.ok?'Dropso: связь со Stars работает. Аккаунт администратора привязан. '+(result.enabled?'Пилот включён.':'Оплаты закрыты.')+' '+(result.supportConfigured?'Поддержка настроена.':'Поддержка платежей ещё не настроена.')+' Звёзды не списывались.':result?.error==='admin_required'?'Проверка доступна только привязанному администратору Dropso.':'Не удалось проверить связь. Попробуй позднее.';await tg('sendMessage',{chat_id:m.chat.id,text});return true;
   }
   const cmd=/^\/start(?:@[A-Za-z0-9_]+)? stars_(lite|plus|battlePass)$/.exec(m.text);
-  if(cmd){if(!Number.isSafeInteger(update.update_id))return true;const h=hash('stars:'+m.chat.id+':'+update.update_id);const requestId=[h.slice(0,8),h.slice(8,12),'4'+h.slice(13,16),'8'+h.slice(17,20),h.slice(20,32)].join('-');
-   const result=await stars('create',m.chat.id,{product:cmd[1],requestId});if(result.ok)await tg('sendInvoice',{chat_id:m.chat.id,...result.invoice});else await tg('sendMessage',{chat_id:m.chat.id,text:'Оплата пока недоступна или счёт уже открыт.'});return true;
-  }
+  if(cmd){await tg('sendMessage',{chat_id:m.chat.id,text:'Продажи LITE, PLUS и Battle Pass PREMIUM закрыты. Действующие права сохраняются; новые выдаёт администрация DROPSO.'});return true;}
   if(/^\/paysupport(?:@[A-Za-z0-9_]+)?$/.test(m.text)){const result=await stars('support',m.chat.id).catch(()=>null);await tg('sendMessage',{chat_id:m.chat.id,text:'Поддержка платежей Dropso: '+(result?.url||DROPSO)});return true;}
   const refund=/^\/refund_stars ([0-9a-f-]{36})$/i.exec(m.text);
   if(refund&&orderId('stars_'+refund[1])){const result=await stars('prepare_refund',m.chat.id,{orderId:refund[1]});if(!result.ok||result.order.state==='refunded'){await tg('sendMessage',{chat_id:m.chat.id,text:'Возврат недоступен или уже выполнен.'});return true;}
@@ -189,7 +186,7 @@ export function createRelay({token='',webhookSecret='',relaySecret='',webhookUrl
     await tg('sendMessage',{chat_id:chat||message.chat.id,text:'DROPSO · Mini App\nТвой аккаунт, инвентарь, бонусы и события.',reply_markup:{inline_keyboard:[[{text:'Открыть DROPSO',web_app:{url:miniUrl}}]]}});return;
    }
    const welcome = /^\/start(?:@[A-Za-z0-9_]+)?$/.test(message.text);
-   const card = welcome ? ['👋 <b>Добро пожаловать в Dropso!</b>', 'Выбери подписку, чтобы посмотреть её возможности, или загляни в Battle Pass за наградами сезона.'] : menuCards.get(message.text);
+   const card = welcome ? ['👋 <b>Добро пожаловать в Dropso!</b>', 'Посмотри свой профиль, бонусы и награды Battle Pass. Платные статусы теперь выдаёт администрация.'] : menuCards.get(message.text);
    if (card) {
     await tg('sendMessage', {
      chat_id: message.chat.id, text: card.join('\n\n'), parse_mode: 'HTML',
