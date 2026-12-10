@@ -373,3 +373,21 @@ test('welcome coins cover first LITE, PLUS upgrade, renewals and refund reconcil
   await action('456','refund',directPlus);assert.equal(await total(),0);
  }finally{await db.close()}
 });
+
+test('owner manual grants do not use checkout, ledger writes or caller-supplied actor',async()=>{
+ const {default:express}=await import('express'),{installManualPremiumAdmin}=await import('../src/manual-premium-admin.ts');const app=express();app.use(express.json());const calls=[];
+ const auth=(q,r,n)=>{if(!q.get('x-user'))return r.sendStatus(401);r.locals.session={twitchUserId:q.get('x-user')};n()};
+ installManualPremiumAdmin(app,{rpc:async(name,body)=>{calls.push({name,body});return {data:{until:'2027-03-15T00:00:00Z',alreadyGranted:false},error:null}}},auth,'99','https://dropso.test');
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port,path='/api/admin/manual-premium';
+ const post=(body,user='99',origin='https://dropso.test')=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json','x-user':user,Origin:origin},body:JSON.stringify(body)});
+ try{
+  assert.equal((await post({product:'lite',login:'alice',days:30},'88')).status,403);
+  assert.equal((await post({product:'plus',login:'alice',days:30},'99','https://evil.test')).status,403);
+  assert.equal((await post({product:'plus',login:'alice',days:0})).status,400);
+  assert.equal((await post({product:'battlePass',login:'alice',actor:'88'})).status,400);
+  assert.equal(calls.length,0);
+  for(const product of ['lite','plus']){assert.equal((await post({product,login:'alice',days:30})).status,200);assert.equal(calls.at(-1).name,'rewards_membership_manual_grant');assert.equal(calls.at(-1).body.p_admin,'99');assert.equal(calls.at(-1).body.p_tier,product);assert(Date.parse(calls.at(-1).body.p_until)>Date.now())}
+  assert.equal((await post({product:'battlePass',login:'alice'})).status,200);assert.deepEqual(calls.at(-1),{name:'rewards_s2_manual_grant',body:{p_admin:'99',p_login:'alice'}});
+  assert.equal((await fetch(base+'/admin/manual-premium',{headers:{'x-user':'88'}})).status,403);assert.equal((await fetch(base+'/admin/manual-premium',{headers:{'x-user':'99'}})).status,200);
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+});
