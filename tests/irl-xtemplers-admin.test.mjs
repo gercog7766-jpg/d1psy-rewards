@@ -65,6 +65,20 @@ test('IRL is isolated, starts disabled, accepts only the configured channel/time
  await q("select rewards_live_economy_message('456','777','after-disable',clock_timestamp())");assert.equal(Number((await snapshot())[0].messages),150);
  assert.equal((await q('select count(*) n from legacy_calls')).rows[0].n,8);
  await db.exec('set role anon');await assert.rejects(q('select * from rewards_irl_donations'),/permission denied/);await assert.rejects(q('select * from rewards_irl_ticket_rows()'),/permission denied/);await db.exec('reset role');
+ await q('update rewards_irl_event set enabled=true where id');
+ const migration=await readFile(new URL('../supabase/migrations/20261210220000_irl_collection_start.sql',import.meta.url),'utf8');
+ await db.exec(migration);
+ const event=(await q('select starts_at,collection_starts_at,ticket_rub,ticket_count,revision from rewards_irl_event')).rows[0];
+ assert.equal(+new Date(event.starts_at),+new Date(start));
+ assert.equal(event.ticket_rub,100);
+ assert.equal(event.ticket_count,1);
+ await q("select rewards_live_economy_message('456','777','before-collection',$1)",[paidAt]);
+ await q("select rewards_live_economy_message('456','777','during-collection',clock_timestamp())");
+ assert.equal(Number((await snapshot())[0].messages),151);
+ await db.exec(migration);
+ const repeated=(await q('select collection_starts_at,revision from rewards_irl_event')).rows[0];
+ assert.equal(+new Date(repeated.collection_starts_at),+new Date(event.collection_starts_at));
+ assert.equal(repeated.revision,event.revision);
  }finally{await db.close()}
 });
 
