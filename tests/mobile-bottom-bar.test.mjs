@@ -9,7 +9,7 @@ test('mobile menu script initializes without matchMedia in nonvisual DOM',()=>{
  try{const w=dom.window;assert.doesNotThrow(()=>w.eval(w.document.getElementById('dropsoMobileMenuScript').textContent));}finally{dom.window.close()}
 });
 test('one mobile bar covers player pages without duplicating home cards, profile or primary navigation',()=>{
- for(const path of ['/account','/games','/games/night-run','/upgrader','/shop','/membership','/bank','/most-wanted','/challenges','/savings','/bosses/partners','/battle-pass/season-2','/profile/customize','/notifications','/community']){
+ for(const path of ['/account','/games','/games/night-run','/upgrader','/shop','/membership','/irl','/most-wanted','/challenges','/savings','/bosses/partners','/battle-pass/season-2','/profile/customize','/notifications','/community']){
   const html=withMobileBottomBar(page,path);assert.equal(withMobileBottomBar(html,path),html);
   const dom=new JSDOM(html);try{const d=dom.window.document;
    assert.equal(d.querySelectorAll('#dropso-mobile-bar').length,1,path);

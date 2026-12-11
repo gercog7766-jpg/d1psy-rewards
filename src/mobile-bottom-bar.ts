@@ -12,7 +12,7 @@ const groups = [
   {label:'Дополнительно',links:[['/suggestions','Предложения'],['/account#application','Приложение']]},
 ];
 // Coverage of the bottom bar is independent of the compact menu's contents.
-const supportedRoutes=[...entries.map(e=>e[0]),...destinationGroups.flatMap(g=>g.links.map(([href])=>href)),...groups.flatMap(g=>g.links.map(([href])=>href)),'/bank','/most-wanted','/bosses/partners','/battle-pass/season-2','/messages'];
+const supportedRoutes=[...entries.map(e=>e[0]),...destinationGroups.flatMap(g=>g.links.map(([href])=>href)),...groups.flatMap(g=>g.links.map(([href])=>href)),'/irl','/most-wanted','/bosses/partners','/battle-pass/season-2','/messages'];
 const icon=(drawing:string)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${drawing}"/></svg>`;
 const styles = `<style id="dropso-mobile-bar-style">
 #dropso-mobile-bar,#dropsoMobileMenu{display:none}

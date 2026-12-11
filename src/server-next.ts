@@ -30,7 +30,6 @@ import {installAdminRoleControls} from './admin-role-controls.js';
 import {installLiveChat} from './live-chat.js';
 import {installActivityFeed} from './activity-feed.js';
 import {installTwitchRewards} from './twitch-rewards.js';
-import {installBank} from './bank.js';
 import {installSavings} from './savings.js';
 import {installMostWanted} from './most-wanted.js';
 import {installStreamerOversight} from './streamer-oversight.js';
@@ -204,7 +203,6 @@ installIrlAdmin(app,db,requireAdmin,{origin:new URL(APP_URL).origin,ownerId:TWIT
 installIrlPublic(app,db,requireUser,TWITCH_PRIMARY_BROADCASTER_ID);
 installTelegramPersonalNotifications(app,db,winterfestTickets);
 installTelegramMiniApp(app,db,winterfestTickets,new URL(APP_URL).origin,SESSION_SECRET);
-installBank(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installTwitchRewards(app,db,requireAdmin,{origin:new URL(APP_URL).origin,clientId:TWITCH_CLIENT_ID,clientSecret:TWITCH_CLIENT_SECRET,key:process.env.SESSION_SECRET||'',broadcaster:TWITCH_PRIMARY_BROADCASTER_ID});
 installChallenges(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installDropsoBot(app,db,requireAdmin,{origin:new URL(APP_URL).origin,clientId:TWITCH_CLIENT_ID,clientSecret:TWITCH_CLIENT_SECRET,key:process.env.SESSION_SECRET||'',eventSecret:process.env.TWITCH_EVENTSUB_SECRET||'',broadcaster:TWITCH_PRIMARY_BROADCASTER_ID,user:requireUser,partnerChatReady});

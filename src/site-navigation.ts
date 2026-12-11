@@ -21,7 +21,7 @@ body[data-dropso-shell] .dropso-site-shortcuts{display:flex;flex-wrap:wrap;gap:8
 body[data-dropso-shell] .dropso-site-shortcuts a{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 13px;border:1px solid #70428f;border-radius:10px;background:#241431;color:#f2e6fc;font-size:13px;font-weight:650;line-height:1.3}
 body[data-dropso-shell] .dropso-mobile-premium{display:none!important}
 @media(max-width:1099px){body[data-dropso-shell] .dropso-site-shortcuts .dropso-mobile-premium{display:inline-flex!important;color:#ffe092;border-color:#9862d9;background:#251735;white-space:nowrap}}
-body[data-dropso-shell] .bank-header-link[href="/bank"]{color:#ffe49e;background:linear-gradient(135deg,#6823a4,#28153d);border-color:#b65ce9}
+
 @media(max-width:620px){body[data-dropso-shell]>.dropso-site-header{flex-wrap:wrap}body[data-dropso-shell] .dropso-site-shortcuts:has(.bank-header-link){order:3;flex:0 0 100%;justify-content:center}body[data-dropso-shell] .dropso-site-shortcuts .bank-header-link{font-size:12px;padding:8px 10px}}
 body[data-dropso-shell] .dropso-nav-toggle{display:none;flex:none;width:44px;height:44px;align-items:center;justify-content:center;color:#f1dfff;border:1px solid #684481;border-radius:10px;background:#241431;cursor:pointer}
 body[data-dropso-shell] .dropso-nav-toggle svg,#accountLogoMenuToggle svg{width:23px;height:23px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}

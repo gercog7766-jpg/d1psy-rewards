@@ -2,8 +2,6 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {readFile} from 'node:fs/promises';
-import {JSDOM} from 'jsdom';
-import {bankPage,bankScript} from '../src/bank-ui.ts';
 const req='10000000-0000-4000-8000-000000000001',req2='10000000-0000-4000-8000-000000000002',req3='10000000-0000-4000-8000-000000000003';
 test('Bank atomic lifecycle, entitlements, delivery guard, debt and server privileges',async()=>{
  const db=new PGlite();try{
@@ -61,17 +59,13 @@ test('Bank atomic lifecycle, entitlements, delivery guard, debt and server privi
  await db.exec("insert into rewards_coin_transactions select id,25,'adjustment','earned' from rewards_users where twitch_user_id='free'");
  assert.equal(await balance('free'),0);
  await db.exec("update rewards_wins set choice_status='claimed' where user_id=(select id from rewards_users where twitch_user_id='free');insert into rewards_orders(user_id,status) select id,'pending' from rewards_users where twitch_user_id='free'");
- await db.exec('reset role;set role authenticated');
- await assert.rejects(action('plus','state'),/permission denied/);
+ await db.exec('reset role');
+ await db.exec(await readFile(new URL('../supabase/migrations/20261211090100_retire_dropso_bank.sql',import.meta.url),'utf8'));
+ assert.equal((await db.query("select to_regprocedure('rewards_bank_settle_due()') as f")).rows[0].f,null);
+ assert.equal((await db.query("select enabled from rewards_bank_control")).rows[0].enabled,false);
+ await db.exec("insert into rewards_coin_transactions select id,-1,'adjustment','check' from rewards_users where twitch_user_id='free'");
+ await assert.rejects(db.exec("insert into rewards_orders(user_id,status) select id,'pending' from rewards_users where twitch_user_id='free'"),/bank_delivery_negative_balance/);
+ await db.exec('set role authenticated');
+ await assert.rejects(action('plus','state'),/does not exist/);
  }finally{await db.close()}
 });
-test('Bank UI shows actual tier and calculates rounded total; no fake tier selection',async()=>{
- const dom=new JSDOM(bankPage(),{runScripts:'outside-only',url:'https://dropso.test/bank'}),w=dom.window,d=w.document;
- try{w.fetch=async()=>({ok:true,json:async()=>({tier:'plus',enabled:true,balance:0,loan:null,history:[]})});w.eval(bankScript);await new Promise(r=>setTimeout(r,20));assert.equal(d.querySelector('[data-tier=plus]').dataset.selected,'true');assert.equal(d.getElementById('total').textContent,'120');d.getElementById('amount').value='201';d.getElementById('amount').dispatchEvent(new w.Event('input'));assert.equal(d.getElementById('total').textContent,'242');assert.equal(d.getElementById('submit').textContent,'Запросить одобрение');}finally{w.close()}
-});
-
-import {withSiteNavigation} from '../src/site-navigation.ts';
-import {withDropsoDashboard} from '../src/dropso-dashboard.ts';
-test('Bank is removed from legacy account header while Battle Pass remains',()=>{const html=withDropsoDashboard(withSiteNavigation('<!doctype html><html><head></head><body><main><b id="coinBalance">0</b></main></body></html>','/account'),'/account');const dom=new JSDOM(html,{runScripts:'outside-only',url:'https://dropso.test/account',pretendToBeVisual:true});try{const d=dom.window.document;assert.equal(d.querySelector('.dropso-site-shortcuts a[href="/bank"]'),null);assert(d.querySelector('.dropso-site-shortcuts a[href="/battle-pass/season-2"]'));dom.window.matchMedia=()=>({matches:false,addEventListener(){}});dom.window.eval(d.getElementById('dropsoDashboardScript').textContent);d.dispatchEvent(new dom.window.Event('DOMContentLoaded'));assert.equal([...d.querySelectorAll('.dropso-site-shortcuts a')].filter(a=>a.textContent==='Battle Pass').length,1);assert.equal(d.querySelector('.dropso-site-shortcuts a[href="/bank"]'),null)}finally{dom.window.close()}});
-
-test('Bank uses branded confirmation before issuing and repaying, cancellation is harmless',async()=>{const dom=new JSDOM(bankPage(),{runScripts:'outside-only',url:'https://dropso.test/bank'}),w=dom.window,d=w.document;const calls=[],dialogs=[];let accept=false,state={tier:'plus',enabled:true,balance:500,loan:null,history:[]};try{w.confirm=()=>{throw Error('native dialog')};w.dropsoConfirm=async(message,options)=>{dialogs.push({message,options});return accept};w.fetch=async(_path,opts)=>{if(opts?.method==='POST'){let b=JSON.parse(opts.body);calls.push(b);state={...state,loan:b.action==='request'?{id:req,status:'active',tier:'plus',principal:100,interest:20}:null}}return{ok:true,json:async()=>state}};w.eval(bankScript);await new Promise(r=>setTimeout(r,20));await d.getElementById('request').onsubmit({preventDefault(){}});assert.equal(calls.length,0);accept=true;await d.getElementById('request').onsubmit({preventDefault(){}});await new Promise(r=>setTimeout(r,20));assert.equal(calls[0].action,'request');assert.equal(dialogs.at(-1).options.title,'Подтверждение кредита');await d.getElementById('repay').onclick();await new Promise(r=>setTimeout(r,20));assert.equal(calls[1].action,'repay');assert.match(dialogs.at(-1).message,/120 монет/);assert.equal(dialogs.at(-1).options.accept,'Погасить')}finally{w.close()}});

@@ -9,10 +9,10 @@ import {withHomeProfile} from '../src/home-profile.ts';
 const config={broadcaster:'456',starts_at:'2026-12-25T11:00:00Z',ends_at:'2026-12-25T17:00:00Z',enabled:true,ticket_rub:100,ticket_count:2,prizes:[{name:'Gloves',wear:'FT',image_url:'https://example.test/skin.png',price:1234,item_id:'secret'},null,null],revision:99};
 const viewer={user_id:'u1',login:'viewer',seconds:5700,messages:237,kopecks:17500,watch_tickets:1,chat_tickets:1,donation_tickets:2};
 const other={user_id:'u2',login:'other',seconds:0,messages:150,kopecks:0,watch_tickets:0,chat_tickets:1,donation_tickets:0};
-test('IRL banner is between Winterfest and activities and uses the selected frame and glow',()=>{
+test('IRL occupies one home grid slot below Winterfest',()=>{
  const now=Date.now;Date.now=()=>Date.parse('2026-12-09T12:00:00Z');
  try{const html=withHomeProfile('<html><head></head><body data-account-design="neon"><main><div id="inventory"></div></main></body></html>','/account'),d=new JSDOM(html).window.document;
- const banner=d.querySelector('#dsIrl');assert.equal(banner.previousElementSibling.id,'dsWinterfest');assert(banner.nextElementSibling.classList.contains('ds-home-grid'));assert.equal(banner.getAttribute('href'),'/irl');assert(banner.querySelector('svg.route-art'));assert.match(html,/#dsIrl\{[^}]*border:1px solid var\(--chosen-frame/);assert.match(html,/#dsIrl\{[^}]*box-shadow:var\(--chosen-glow/);
+ const grid=d.querySelector('.ds-home-grid');assert.equal(grid.previousElementSibling.id,'dsWinterfest');assert.equal(grid.querySelectorAll('a[href="/irl"]').length,1);assert.equal(d.querySelectorAll('.ds-new-home a[href="/irl"]').length,1);assert.equal(d.querySelector('a[href="/bank"]'),null);
  }finally{Date.now=now}
 });
 test('public page excludes admin controls and displays progress based on confirmed ledger',async()=>{
