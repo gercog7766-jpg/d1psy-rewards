@@ -113,4 +113,10 @@ export const majorMatchResults: Record<number, Record<string, {winner:string; sc
     '4/aurora/navi': {winner:'navi',scores:{aurora:0,navi:2}},
     '4/legacy/nip': {winner:'nip',scores:{nip:2,legacy:1}},
   },
+  4: {
+    'qf-1': {winner:'g2', scores:{g2:2, nip:0}},
+    'qf-2': {winner:'navi', scores:{fut:0, navi:2}},
+    'qf-3': {winner:'1win', scores:{vitality:0, '1win':2}},
+    'qf-4': {winner:'furia', scores:{furia:2, spirit:1}},
+  },
 };

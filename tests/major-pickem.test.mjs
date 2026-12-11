@@ -485,5 +485,13 @@ test('Playoff UI opens four quarterfinals, derives two semis and final, and save
  for(const id of ['qf-1','qf-2','qf-3','qf-4','sf-1','sf-2','final'])d.querySelector('[data-match="'+id+'"]').click();
  assert.equal(d.getElementById('save').disabled,false);d.getElementById('save').click();await new Promise(r=>setImmediate(r));
  assert.equal(requests.length,1);assert.equal(requests[0].stage,4);assert.equal(Object.keys(requests[0].selections).length,7);
+ stage.status='locked';d.getElementById('tabs').querySelector('button').click();
+ d.getElementById('actualMode').click();
+ const teamsIn=round=>Array.from(d.querySelectorAll('[data-round="'+round+'"] [data-team]'),b=>b.dataset.team);
+ assert.deepEqual(teamsIn(1),['g2','navi','1win','furia']);
+ assert.deepEqual(teamsIn(2),['','']);
+ assert.deepEqual(Array.from(d.querySelectorAll('.map-score'),n=>n.textContent),['2','0','0','2','0','2','2','1']);
+ d.getElementById('predictionMode').click();assert.equal(d.querySelectorAll('.map-score').length,0);
+ assert.deepEqual(teamsIn(1),['g2','fut','vitality','furia']);
  }finally{window.close()}
 });

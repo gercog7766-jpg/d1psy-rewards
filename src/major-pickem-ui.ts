@@ -61,6 +61,7 @@ button:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:3px}
 .playoff-grid .match .team[data-team=""]{color:#a899b8;background:#30243c}
 .playoff-grid .match .team[data-team=""] .logo{visibility:hidden}
 .playoff-grid .match .team[aria-pressed=true]::after{content:'✓';font-size:12px;color:#a8f4c9}
+.playoff-grid .team:has(.map-score)::after{display:none}
 .playoff-grid .match .team:disabled{cursor:default}
 .playoff-grid .round:not(:last-child) .match::after,.playoff-grid .round:not(:first-child) .match::before{content:'';position:absolute;pointer-events:none;width:calc(var(--playoff-gap)/2 + 1px);border-color:#8c6ba7;border-style:solid;border-width:0;z-index:-1}
 .playoff-grid .round:not(:last-child) .match::after{left:100%;height:calc((var(--playoff-card) + var(--playoff-row-gap))/2);border-right-width:1px}
@@ -188,14 +189,21 @@ export const majorPickemScript = String.raw`(() => {
   }
   function drawPlayoffs(item){
     const grid=el('grid'),picks=item.picks||{},choices=open(item)?(Object.keys(draft(item)).length?draft(item):picks):picks;
-    const result=playoffMatches(item,choices),editable=open(item)&&!busy;
+    const results=actualResults[item.id]||{};
+    const available=!open(item)&&Object.keys(results).length>0;
+    const actual=available&&showActual;
+    const winners=Object.fromEntries(Object.entries(results).map(([id,result])=>[id,result.winner]));
+    const result=playoffMatches(item,actual?winners:choices),editable=open(item)&&!busy;
     grid.replaceChildren();grid.classList.add('playoff-grid');
-    el('resultModes').hidden=true;el('actualProgress').hidden=true;el('roundNav').hidden=true;
+    el('resultModes').hidden=!available;
+    el('actualMode').setAttribute('aria-pressed',String(actual));
+    el('predictionMode').setAttribute('aria-pressed',String(!actual));
+    el('actualProgress').hidden=true;el('roundNav').hidden=true;
     el('bracketScroll').hidden=!result;el('bracketHint').hidden=!result;el('reset').hidden=!editable||!result;
     el('save').hidden=!canSave(item)||!result;el('save').disabled=busy||!result||Object.keys(result.valid).length!==7;
     el('reset').disabled=busy||!Object.keys(choices).length;
-    el('bracketHint').textContent=open(item)?'Выбери победителей четырёх четвертьфиналов, двух полуфиналов и финала. BO3, финал BO5.':'Приём прогнозов закрыт. Показан сохранённый прогноз, если он есть.';
-    el('saved').textContent=result&&Object.keys(picks).length===7&&Object.keys(result.valid).length===7&&Object.keys(picks).every(k=>picks[k]===result.valid[k])?'Прогноз сохранён':result?'Выбрано матчей: '+Object.keys(result.valid).length+' / 7':'';
+    el('bracketHint').textContent=actual?'Завершено матчей: '+Object.keys(result?.valid||{}).length+' / 7':open(item)?'Выбери победителей четырёх четвертьфиналов, двух полуфиналов и финала. BO3, финал BO5.':'Приём прогнозов закрыт. Показан сохранённый прогноз, если он есть.';
+    el('saved').textContent=actual?'':result&&Object.keys(picks).length===7&&Object.keys(result.valid).length===7&&Object.keys(picks).every(k=>picks[k]===result.valid[k])?'Прогноз сохранён':result?'Выбрано матчей: '+Object.keys(result.valid).length+' / 7':'';
     if(!result)return;
     const teams=new Map(item.teams.map(t=>[t.id,t]));
     for(const [index,matches] of result.rounds.entries()){
@@ -203,7 +211,9 @@ export const majorPickemScript = String.raw`(() => {
       const flow=node('div',undefined,'round-flow');
       for(const m of matches){
         const match=node('div',undefined,'match');const time=node('small');time.append(node('span',localDateTime.format(new Date(m.at))),node('span',index===2?'BO5':'BO3','playoff-format'));match.append(time);
-        for(const id of [m.a,m.b]){const team=teams.get(id),button=node('button',undefined,'team'+(m.winner===id&&id?' won':m.winner?' lost':''));button.type='button';button.disabled=!editable||!m.a||!m.b;button.dataset.match=m.id;button.dataset.team=id||'';button.setAttribute('aria-pressed',String(Boolean(id&&m.winner===id)));const label=node('span',team?.name||'TBD');label.title=team?.name||'TBD';button.append(logo(team),label);button.onclick=()=>{const next={...result.valid,[m.id]:id};const validated=playoffMatches(item,next);updateDraft(item,validated.valid);drawPlayoffs(item)};match.append(button)}
+        for(const id of [m.a,m.b]){const team=teams.get(id),button=node('button',undefined,'team'+(m.winner===id&&id?' won':m.winner?' lost':''));button.type='button';button.disabled=!editable||!m.a||!m.b;button.dataset.match=m.id;button.dataset.team=id||'';button.setAttribute('aria-pressed',String(Boolean(id&&m.winner===id)));const label=node('span',team?.name||'TBD');label.title=team?.name||'TBD';button.append(logo(team),label);
+          if(actual && m.winner && Number.isInteger(results[m.id]?.scores[id]))button.append(node('b',String(results[m.id].scores[id]),'map-score'));
+          button.onclick=()=>{const next={...result.valid,[m.id]:id};const validated=playoffMatches(item,next);updateDraft(item,validated.valid);drawPlayoffs(item)};match.append(button)}
         flow.append(match);
       }
       round.append(flow);grid.append(round);
