@@ -6,9 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { JSDOM } from 'jsdom';
 import { redButtonPage, redButtonScript } from '../src/red-button-ui.ts';
 
-test('red button charges once per day, hides holds and settles the sum of holds once', async () => {
-  const db = new PGlite();
-  try {
+async function setupButton(db){
     await db.exec(`
       create role anon; create role authenticated; create role service_role bypassrls;
       create table rewards_users(id uuid primary key default gen_random_uuid(), twitch_user_id text unique, twitch_login text, twitch_display_name text, banned boolean default false, participation_restricted boolean default false);
@@ -33,6 +31,12 @@ test('red button charges once per day, hides holds and settles the sum of holds 
       insert into rewards_shop_items(name,image_url,status) values('Skin A','https://example.com/a.png','available'),('Skin B','https://example.com/b.png','available');
       insert into rewards_shop_item_variants select id,'normal','FT',100,true from rewards_shop_items;
     `);
+}
+
+test('red button charges once per day, hides holds and settles the sum of holds once', async () => {
+  const db = new PGlite();
+  try {
+    await setupButton(db);
     await db.exec(await readFile(new URL('../supabase/migrations/20261115133000_red_button.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261115141000_red_button_total_hold.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261115142000_red_button_admin_chat.sql',import.meta.url),'utf8'));
@@ -178,4 +182,86 @@ test('daily jackpot shows exact bank, carryover and Dropso bonus from the eleven
 test('daily press limit is shown and exhausted players cannot submit',async()=>{
  const dom=new JSDOM(redButtonPage,{url:'https://dropso.test/games/red-button',runScripts:'outside-only'}),w=dom.window;let posts=0;
  try{w.fetch=async(_url,opts)=>{if(opts?.method==='POST')posts++;return Response.json({now:new Date().toISOString(),canPlay:true,rules:{entryCost:10,cooldownMinutes:30,roundHours:24,holdMinutes:15,jackpot:true,pressLimit:6},round:{id:randomUUID(),endsAt:new Date(Date.now()+3600000).toISOString(),joined:true,holding:false,pressesRemaining:0},history:[]})};w.eval(redButtonScript);await new Promise(r=>setTimeout(r,40));const d=w.document;assert.equal(d.getElementById('pressRemaining').textContent,'Осталось нажатий: 0/6');assert.equal(d.getElementById('press').disabled,true);assert.equal(d.getElementById('pressLabel').textContent,'Лимит нажатий исчерпан');d.getElementById('press').click();assert.equal(posts,0)}finally{w.close()}
+});
+
+test('weekly button uses Moscow boundaries, private slots, exactly one fee and one payout',async()=>{
+ const db=new PGlite();
+ try{
+  await setupButton(db);
+  await db.exec("set test.rb_clock='2026-12-13T20:50:00Z'");
+  for(const name of ['20261115133000_red_button','20261119170000_red_button_nov20_rules','20261120170000_red_button_48h','20261122090000_red_button_jackpot','20261122210000_red_button_skin_jackpot','20261123120000_red_button_press_limit','20261211120000_red_button_weekly']){
+   const sql=await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8');
+   await db.exec(sql.replaceAll('clock_timestamp()', "current_setting('test.rb_clock')::timestamptz"));
+  }
+  const time=async t=>db.query("select set_config('test.rb_clock',$1,false)",[t]);
+  const read=async(actor='a')=>(await db.query('select rewards_red_button($1) data',[actor])).rows[0].data;
+  const act=async(actor,round,slot,request=randomUUID(),hour=14)=>(await db.query('select rewards_red_button_week($1,$2,$3,$4,$5) data',[actor,round,request,slot,hour])).rows[0].data;
+  await db.exec('set role service_role');
+  await time('2026-12-13T20:59:58Z');
+  const old=await read();
+  await db.query('select rewards_red_button($1,$2,$3)',['a',old.round.id,randomUUID()]);
+  await time('2026-12-13T21:00:00Z');
+  const monday=await read(),id=monday.round.id,entry=randomUUID();
+  assert(monday.rules.weekly); assert(monday.round.registration);assert.deepEqual(monday.history,[]);
+  assert.equal((await act('a',id,0,entry)).round.fund,45);
+  assert.equal((await act('a',id,0,entry)).round.fund,45);
+  assert.equal((await act('a',id,0)).round.fund,45);
+  assert.equal((await read('b')).round.slot,null);
+  await time('2026-12-14T20:59:59Z');
+  await db.exec("reset role; update rewards_shop_item_variants set price_coins=80; set role service_role");
+  const b=await act('b',id,0);
+  assert.equal(b.round.price,80);assert.equal(b.round.playerCount,2);assert.equal(b.round.fund,90);
+  assert.equal((await db.query('select count(*)::int n from rewards_coin_transactions where amount=-50')).rows[0].n,2);
+  const windows=(await db.query("select slot,opens_at from rewards_red_button_windows where round_id=$1 and user_id=(select id from rewards_users where twitch_user_id='a') order by slot",[id])).rows;
+  assert.equal(windows.length,30);
+  for(let i=1;i<30;i++)assert(Date.parse(windows[i].opens_at)>=Date.parse(windows[i-1].opens_at)+3600000);
+  assert(Date.parse(windows[29].opens_at)+3600000<=Date.parse('2026-12-20T21:00:00Z'));
+  await time('2026-12-14T21:00:00Z');
+  await assert.rejects(act('c',id,0),/registration_closed/);
+  await assert.rejects(act('a',id,1),/window_closed/);
+  await time(new Date(Date.parse(windows[0].opens_at)+3000).toISOString());
+  const token=randomUUID();
+  assert.equal((await act('a',id,1,token)).round.delay,3);
+  assert.equal((await act('a',id,1,token)).round.hits,1);
+  await assert.rejects(act('a',id,1),/window_closed/);
+  await time(new Date(Date.parse(windows[1].opens_at)+3600000).toISOString());
+  await assert.rejects(act('a',id,2),/window_closed/);
+  const progress=(await read()).round;
+  assert.equal(progress.missed,1);assert.equal(progress.delay,3603);
+  // Bob's two delays add up to the exact same weekly score as Alice's single hit.
+  await db.query("update rewards_red_button_windows set pressed_at=opens_at+make_interval(secs=>1800+slot),request_id=gen_random_uuid() where round_id=$1 and user_id=(select id from rewards_users where twitch_user_id='b') and slot in(1,2)",[id]);
+  await time('2026-12-20T21:00:00Z');
+  const next=await read();assert.notEqual(next.round.id,id);assert(next.round.registration);assert.equal(next.history.length,1);
+  assert.equal(next.history[0].nick,'Bob');assert.equal(next.history[0].duration,(29*3600+3)*1000);
+  await read();
+  assert.equal((await db.query("select count(*)::int n from rewards_wins where user_id=(select id from rewards_users where twitch_user_id='b')")).rows[0].n,1);
+  assert.equal((await db.query("select count(*)::int n from rewards_coin_transactions where amount=10")).rows[0].n,1);
+ }finally{await db.close()}
+});
+
+test('weekly page confirms only registration, then submits the displayed personal slot',async()=>{
+ const dom=new JSDOM(redButtonPage,{url:'https://dropso.test/games/red-button',runScripts:'outside-only'});
+ const w=dom.window,d=w.document,requests=[],confirmations=[];
+ const now=new Date(),after=ms=>new Date(+now+ms).toISOString();
+ const round={id:randomUUID(),registration:true,joined:false,registrationEnds:after(60000),endsAt:after(604800000),slot:null,readyAt:null,hits:0,missed:0,delay:0,playerCount:0,prize:'Монеты',fund:0};
+ try{
+  w.dropsoConfirm=async message=>{confirmations.push(message);return true};
+  w.fetch=async(_path,opts)=>{
+   if(opts.method==='POST'){
+    const body=JSON.parse(opts.body);requests.push(body);
+    if(body.slot===0)Object.assign(round,{registration:false,joined:true,playerCount:1,fund:45,slot:1,readyAt:after(-1000)});
+    else Object.assign(round,{hits:1,slot:2,readyAt:after(7200000)});
+   }
+   return Response.json({now:now.toISOString(),canPlay:true,rules:{weekly:true},round,history:[]});
+  };
+  w.eval(redButtonScript);
+  const settle=()=>new Promise(resolve=>setTimeout(resolve,30));await settle();
+  assert.equal(d.getElementById('dailyRules').hidden,true);
+  assert.equal(d.getElementById('weeklyRules').hidden,false);
+  d.getElementById('startHour').value='13';d.getElementById('press').click();await settle();
+  assert.equal(requests[0].slot,0);assert.equal(requests[0].hour,13);
+  assert.equal(d.getElementById('winnerPrize').textContent,'45 монет');
+  d.getElementById('press').click();await settle();assert.equal(requests[1].slot,1);
+  assert.equal(confirmations.length,1);assert.equal(d.getElementById('press').disabled,true);
+ }finally{w.close()}
 });

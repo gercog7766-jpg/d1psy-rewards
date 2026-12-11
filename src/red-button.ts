@@ -4,7 +4,7 @@ import type { Express, RequestHandler } from 'express';
 import { redButtonPage, redButtonScript } from './red-button-ui.js';
 
 const uuid = (v:unknown) => typeof v === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
-const failures = new Set(['user_unavailable','round_closed','cooldown','already_holding','insufficient_coins','invalid_request','press_limit']);
+const failures = new Set(['user_unavailable','round_closed','cooldown','already_holding','insufficient_coins','invalid_request','press_limit','window_closed','registration_closed']);
 
 export function installRedButton(app:Express,db:SupabaseClient,user:RequestHandler,origin:string) {
   const noStore:RequestHandler = (_req,res,next) => { res.set('Cache-Control','private, no-store'); next(); };
@@ -13,12 +13,17 @@ export function installRedButton(app:Express,db:SupabaseClient,user:RequestHandl
       res.sendStatus(403);
       return;
     }
-    const {roundId,requestId} = req.body ?? {};
+    const {roundId,requestId,slot,hour} = req.body ?? {};
     if (press && (!uuid(roundId) || !uuid(requestId))) {
       res.status(400).json({error:'invalid_request'});
       return;
     }
-    const {data,error} = await db.rpc('rewards_red_button',{
+    const weekly = press && slot !== undefined;
+    if (weekly && (!Number.isInteger(slot) || slot<0 || slot>30 || (slot===0 && (!Number.isInteger(hour) || hour<0 || hour>14)))) {
+      res.status(400).json({error:'invalid_request'}); return;
+    }
+    const {data,error} = await db.rpc(weekly?'rewards_red_button_week':'rewards_red_button',{
+      ...(weekly?{p_slot:slot,p_hour:slot===0?hour:null}:{}),
       p_actor:res.locals.session.twitchUserId,p_round:press ? roundId : null,p_request:press ? requestId : null
     });
     if (!error) { res.json(data); return; }

@@ -104,6 +104,7 @@ body[data-dropso-redesign=red-button] .red-button-main .jackpot-bank>div{positio
   <p id="countdown" class="clock"></p><p id="holder" class="muted"></p><p id="playerCount" class="muted"></p><p id="pressRemaining" class="clock" hidden></p>
   <div class="jackpot-bank" id="jackpotBank" hidden><div><span>Приз победителя</span><strong id="winnerPrize">—</strong></div><div><span>В следующий раунд</span><strong id="nextBank">—</strong></div><div><span>Общий банк</span><strong id="totalBank">—</strong></div><div><span>Перенесено из прошлого раунда</span><strong id="carryIn">—</strong></div><div class="jackpot-bonus" id="jackpotBonus"><span id="bonusStatus"></span><progress id="bonusProgress" max="10" value="0" aria-label="Участники до включения бонуса Dropso"></progress><small id="bonusAmount"></small></div></div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><clipPath id="redButtonCutout" clipPathUnits="objectBoundingBox"><path d="M .494 .181 C .602 .179 .688 .272 .711 .373 C .768 .420 .805 .520 .805 .633 C .805 .771 .661 .891 .493 .891 C .332 .890 .177 .793 .177 .645 C .177 .528 .218 .423 .277 .379 C .312 .274 .398 .181 .494 .181 Z"/></clipPath></defs></svg>
+  <label id="weekHours" hidden>Время игры каждый день (МСК) <select id="startHour"><option value="0">00:00–10:00</option><option value="1">01:00–11:00</option><option value="2">02:00–12:00</option><option value="3">03:00–13:00</option><option value="4">04:00–14:00</option><option value="5">05:00–15:00</option><option value="6">06:00–16:00</option><option value="7">07:00–17:00</option><option value="8">08:00–18:00</option><option value="9">09:00–19:00</option><option value="10" selected>10:00–20:00</option><option value="11">11:00–21:00</option><option value="12">12:00–22:00</option><option value="13">13:00–23:00</option><option value="14">14:00–24:00</option></select></label>
   <button type="button" id="press" class="press" disabled><span class="press-art"><img src="/games/red-button/button-v1.webp" width="768" height="512" alt=""></span><span id="pressLabel" class="press-label">Загрузка условий…</span></button>
   <p id="notice" role="status"></p>
 </section>
@@ -113,7 +114,7 @@ body[data-dropso-redesign=red-button] .red-button-main .jackpot-bank>div{positio
 </section>
 <section class="panel red-history"><h2>Прошлые игры</h2><div class="red-history-scroll"><table><thead><tr><th>Ник</th><th>Приз</th><th>Время удержания кнопки</th></tr></thead><tbody id="history"></tbody></table></div><p id="noHistory" class="muted">Пока нет завершённых раундов с победителем.</p></section>
 </div></div>
-<section class="panel red-rules"><h2>Как играть</h2><div class="red-rules-copy"><p>Вход в раунд стоит <b id="ruleEntry">—</b> монет. Первое нажатие оплачивает вход и передаёт кнопку тебе. После каждого успешного нажатия нужно подождать <b id="ruleCooldown">—</b> минут. <span id="holdRule">Если кнопку ещё никто не перехватил, ты продолжаешь держать её.</span></p><p id="legacyPrize">Призы: скины стоимостью от 50 до <b id="rulePrizeMax">—</b> монет.</p><p id="modernPrize" hidden>Один вход на 48 часов. Приз обновляется по мере вступления участников. Если подходящего скина нет, победитель получает монеты.</p><p id="jackpotRules" hidden>Каждый раунд длится 24 часа. Взносы и накопления формируют банк: 80% — бюджет скина победителя, 20% — в следующий раунд. Выбирается самый дорогой доступный скин в пределах бюджета. Остаток после округления вниз переносится в следующий раунд. Начиная с 11-го участника Dropso добавляет по 10 монет в приз и ещё 10 в следующий раунд за каждого нового участника. За первых 10 бонус не начисляется. Если победителя нет, весь банк переносится дальше.</p><p>Время всех твоих удержаний за раунд складывается. Побеждает игрок с наибольшей суммой. При равенстве побеждает тот, кто раньше впервые перехватил кнопку. Время победителя появится в истории после раунда.</p></div></section>
+<section class="panel red-rules"><h2>Как играть</h2><div class="red-rules-copy" id="dailyRules" hidden><p>Вход в раунд стоит <b id="ruleEntry">—</b> монет. Первое нажатие оплачивает вход и передаёт кнопку тебе. После каждого успешного нажатия нужно подождать <b id="ruleCooldown">—</b> минут. <span id="holdRule">Если кнопку ещё никто не перехватил, ты продолжаешь держать её.</span></p><p id="legacyPrize">Призы: скины стоимостью от 50 до <b id="rulePrizeMax">—</b> монет.</p><p id="modernPrize" hidden>Один вход на 48 часов. Приз обновляется по мере вступления участников. Если подходящего скина нет, победитель получает монеты.</p><p id="jackpotRules" hidden>Каждый раунд длится 24 часа. Взносы и накопления формируют банк: 80% — бюджет скина победителя, 20% — в следующий раунд. Выбирается самый дорогой доступный скин в пределах бюджета. Остаток после округления вниз переносится в следующий раунд. Начиная с 11-го участника Dropso добавляет по 10 монет в приз и ещё 10 в следующий раунд за каждого нового участника. За первых 10 бонус не начисляется. Если победителя нет, весь банк переносится дальше.</p><p>Время всех твоих удержаний за раунд складывается. Побеждает игрок с наибольшей суммой. При равенстве побеждает тот, кто раньше впервые перехватил кнопку. Время победителя появится в истории после раунда.</p></div><div class="red-rules-copy" id="weeklyRules" hidden><p>Регистрация по понедельникам с 00:00 до 23:59 МСК. Первый клик списывает 50 монет один раз за неделю. Выбери удобные часы игры на все шесть дней.</p><p>Со вторника по воскресенье открываются пять личных окон в день. У каждого своё время. На нажатие есть один час. Считаем секунды от открытия, за пропуск прибавляем 60 минут.</p><p>Побеждает участник с наименьшим общим отставанием. При равенстве выше тот, у кого больше попаданий. При полном совпадении выбираем одного из лидеров случайно. Бюджет приза растёт при регистрации. Победитель получает показанный скин и остаток бюджета монетами.</p></div></section>
 </main><script src="/games/red-button.js" defer></script><script src="/live-chat.js" defer></script></body></html>`;
 
 export const redButtonScript = String.raw`(() => {
@@ -123,6 +124,8 @@ export const redButtonScript = String.raw`(() => {
   const failures = {
     user_unavailable:'Для твоего аккаунта участие недоступно.',
     insufficient_coins:'Недостаточно монет для входа.',
+    registration_closed:'Регистрация завершена.',
+    window_closed:'Это окно уже недоступно. Обновляем расписание.',
     cooldown:'До следующего нажатия ещё нужно подождать.',
     press_limit:'Все 6 нажатий за раунд использованы.',
     already_holding:'Кнопка уже у тебя.',
@@ -137,6 +140,16 @@ export const redButtonScript = String.raw`(() => {
   }
   function clock() {
     const round = state?.round;
+    if(state?.rules?.weekly && round){
+      const inRegistration=round.registration && secondsUntil(round.registrationEnds)>0;
+      const wait=secondsUntil(round.readyAt);
+      const open=round.slot && !wait && Date.now()+offset<Date.parse(round.readyAt)+3600000;
+      button.disabled=busy || !state.canPlay || !secondsUntil(round.endsAt) || (round.joined ? !open : !inRegistration);
+      el('countdown').textContent=(inRegistration?'До конца регистрации: ':'До конца турнира: ')+duration(secondsUntil(inRegistration?round.registrationEnds:round.endsAt));
+      el('pressLabel').textContent=!round.joined ? (inRegistration?'Зарегистрироваться за 50 монет':'Регистрация завершена') :
+        open?'Нажать · окно открыто':wait?'До нажатия: '+duration(wait):round.slot?'Окно закрыто':'Все окна завершены';
+      return;
+    }
     const left = secondsUntil(round?.endsAt);
     const wait = secondsUntil(round?.readyAt);
     el('countdown').textContent = round ? 'До конца раунда: ' + duration(left) : '';
@@ -150,6 +163,23 @@ export const redButtonScript = String.raw`(() => {
   }
   function render() {
     const round = state.round;
+    if(state.rules?.weekly){
+      el('dailyRules').hidden=true;el('weeklyRules').hidden=false;
+      el('weekHours').hidden=!round.registration || round.joined;
+      el('jackpotBank').hidden=false;el('jackpotBonus').hidden=true;
+      const stats=[['Приз недели',round.fund+' монет'],['Попадания',round.hits+' / 30'],['Пропуски',round.missed],['Отставание',duration(round.delay)]];
+      [...el('jackpotBank').children].slice(0,4).forEach((box,i)=>{box.querySelector('span').textContent=stats[i][0];box.querySelector('strong').textContent=stats[i][1]});
+      el('prize').textContent=round.prize+(round.wear?' · '+round.wear:'');
+      el('prizeValue').hidden=!round.image;
+      el('prizeValue').textContent=round.price+' монет'+(round.fund>round.price?' + '+(round.fund-round.price)+' монет на баланс':'');
+      el('image').hidden=!round.image;
+      if(round.image)el('image').src=round.image;else el('image').removeAttribute('src');
+      el('pressRemaining').hidden=true;
+      const msk=t=>new Date(t).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      el('holder').textContent=round.slot?'Личное окно №'+round.slot+' · '+msk(round.readyAt)+' — '+msk(Date.parse(round.readyAt)+3600000)+' МСК':'';
+      document.querySelector('.red-history th:last-child').textContent='Отставание';
+    }else{
+    el('dailyRules').hidden=false;
     const rules=terms();el('ruleEntry').textContent=rules.entryCost;el('ruleCooldown').textContent=rules.cooldownMinutes;el('rulePrizeMax').textContent=rules.modern?'':rules.prizeMax;
     el('legacyPrize').hidden=rules.modern;el('modernPrize').hidden=!rules.modern||rules.jackpot;el('jackpotRules').hidden=!rules.jackpot;el('jackpotBank').hidden=!rules.jackpot||!round;
     if(rules.jackpot&&round){const coins=n=>Number.isSafeInteger(n)?n.toLocaleString('ru-RU'):'—';el('winnerPrize').textContent=coins(round.winnerPrize);el('nextBank').textContent=coins(round.nextBank);el('totalBank').textContent=coins(round.bank);el('carryIn').textContent=coins(round.carryIn);const n=round.playerCount||0,active=n>10;el('jackpotBonus').dataset.active=String(active);el('bonusProgress').value=Math.min(n,10);el('bonusStatus').textContent=active?'Бонус Dropso активен':n===10?'Следующий участник активирует бонус Dropso':'До бонуса Dropso: ещё '+(11-n)+' участников';el('bonusAmount').textContent=active?'+'+coins(round.dropsoBonusEach)+' в приз и +'+coins(round.dropsoBonusEach)+' в следующий раунд':'За каждого участника после 10-го: +10 / +10 монет';}
@@ -162,10 +192,11 @@ export const redButtonScript = String.raw`(() => {
     if (round?.image && image.getAttribute('src') !== round.image) image.src = round.image;
     if (!round?.image) image.removeAttribute('src');
     el('holder').textContent = round?.holder ? 'Кнопку держит ' + round.holder : 'Кнопку пока никто не держит';
+    }
     el('playerCount').textContent = Number.isInteger(round?.playerCount) ? 'Игроков в раунде: ' + round.playerCount : '';
     chat.dataset.room = round?.id || '';
     chat.dataset.chatParticipant = String(Boolean(round?.joined));
-    if (pending?.roundId !== round?.id) pending = undefined;
+    if (pending?.roundId !== round?.id || (state.rules?.weekly && pending && pending.slot!==(round.joined?round.slot:0))) pending = undefined;
     const list = el('history');
     const key = JSON.stringify(state.history);
     if (list.dataset.key !== key) {
@@ -173,7 +204,7 @@ export const redButtonScript = String.raw`(() => {
       list.replaceChildren(...state.history.map(row => {
         const tr = document.createElement('tr');
         tr.title = row.day;
-        for (const text of [row.nick,row.skin,duration(Math.floor(row.duration/1000))]) {
+        for (const text of [row.nick,row.extra ? row.skin+' + '+row.extra+' монет' : row.skin,duration(Math.floor(row.duration/1000))]) {
           const td = document.createElement('td');
           td.textContent = text;
           tr.append(td);
@@ -199,7 +230,7 @@ export const redButtonScript = String.raw`(() => {
       render();
     } catch (error) {
       if (failures[error.message]) pending = undefined;
-      el('notice').textContent = error.message==='insufficient_coins'?'Для входа нужно '+terms().entryCost+' монет.':failures[error.message] || 'Не удалось обновить раунд. Попробуй ещё раз.';
+      el('notice').textContent = error.message==='insufficient_coins'?'Для входа нужно '+(state?.rules?.weekly?50:terms().entryCost)+' монет.':failures[error.message] || 'Не удалось обновить раунд. Попробуй ещё раз.';
     } finally { loading = false; }
   }
   button.addEventListener('click', async () => {
@@ -207,8 +238,9 @@ export const redButtonScript = String.raw`(() => {
     busy = true;
     clock();
     try {
-      if (!state.round.joined && !await window.dropsoConfirm('Войти за '+terms().entryCost+' монет и сразу нажать кнопку?')) return;
-      pending ||= {roundId:state.round.id,requestId:crypto.randomUUID()};
+      if(state.rules?.weekly && !state.round.joined && !await window.dropsoConfirm('Зарегистрироваться на неделю за 50 монет?'))return;
+      if (!state.rules?.weekly && !state.round.joined && !await window.dropsoConfirm('Войти за '+terms().entryCost+' монет и сразу нажать кнопку?')) return;
+      pending ||= {roundId:state.round.id,requestId:crypto.randomUUID(),...(state.rules?.weekly?{slot:state.round.joined?state.round.slot:0,hour:Number(el('startHour').value)}:{})};
       await refresh(true);
     } finally { busy = false; clock(); }
   });
