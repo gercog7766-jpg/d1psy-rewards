@@ -189,13 +189,13 @@ test('weekly button uses Moscow boundaries, private slots, exactly one fee and o
  try{
   await setupButton(db);
   await db.exec("set test.rb_clock='2026-12-13T20:50:00Z'");
-  for(const name of ['20261115133000_red_button','20261119170000_red_button_nov20_rules','20261120170000_red_button_48h','20261122090000_red_button_jackpot','20261122210000_red_button_skin_jackpot','20261123120000_red_button_press_limit','20261211120000_red_button_weekly']){
+  for(const name of ['20261115133000_red_button','20261119170000_red_button_nov20_rules','20261120170000_red_button_48h','20261122090000_red_button_jackpot','20261122210000_red_button_skin_jackpot','20261123120000_red_button_press_limit','20261211120000_red_button_weekly','20261211150000_red_button_16h']){
    const sql=await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8');
    await db.exec(sql.replaceAll('clock_timestamp()', "current_setting('test.rb_clock')::timestamptz"));
   }
   const time=async t=>db.query("select set_config('test.rb_clock',$1,false)",[t]);
   const read=async(actor='a')=>(await db.query('select rewards_red_button($1) data',[actor])).rows[0].data;
-  const act=async(actor,round,slot,request=randomUUID(),hour=14)=>(await db.query('select rewards_red_button_week($1,$2,$3,$4,$5) data',[actor,round,request,slot,hour])).rows[0].data;
+  const act=async(actor,round,slot,request=randomUUID(),hour=8)=>(await db.query('select rewards_red_button_week($1,$2,$3,$4,$5) data',[actor,round,request,slot,hour])).rows[0].data;
   await db.exec('set role service_role');
   await time('2026-12-13T20:59:58Z');
   const old=await read();
@@ -209,11 +209,16 @@ test('weekly button uses Moscow boundaries, private slots, exactly one fee and o
   assert.equal((await read('b')).round.slot,null);
   await time('2026-12-14T20:59:59Z');
   await db.exec("reset role; update rewards_shop_item_variants set price_coins=80; set role service_role");
+  await assert.rejects(act('b',id,0,randomUUID(),9),/invalid_request/);
   const b=await act('b',id,0);
   assert.equal(b.round.price,80);assert.equal(b.round.playerCount,2);assert.equal(b.round.fund,90);
   assert.equal((await db.query('select count(*)::int n from rewards_coin_transactions where amount=-50')).rows[0].n,2);
   const windows=(await db.query("select slot,opens_at from rewards_red_button_windows where round_id=$1 and user_id=(select id from rewards_users where twitch_user_id='a') order by slot",[id])).rows;
   assert.equal(windows.length,30);
+  for(const [i,w] of windows.entries()){
+   const block=Date.parse('2026-12-15T08:00:00+03:00')+Math.floor(i/5)*86400000+(i%5)*192*60000;
+   assert(Date.parse(w.opens_at)>=block && Date.parse(w.opens_at)+3600000<=block+192*60000);
+  }
   for(let i=1;i<30;i++)assert(Date.parse(windows[i].opens_at)>=Date.parse(windows[i-1].opens_at)+3600000);
   assert(Date.parse(windows[29].opens_at)+3600000<=Date.parse('2026-12-20T21:00:00Z'));
   await time('2026-12-14T21:00:00Z');
@@ -258,8 +263,8 @@ test('weekly page confirms only registration, then submits the displayed persona
   const settle=()=>new Promise(resolve=>setTimeout(resolve,30));await settle();
   assert.equal(d.getElementById('dailyRules').hidden,true);
   assert.equal(d.getElementById('weeklyRules').hidden,false);
-  d.getElementById('startHour').value='13';d.getElementById('press').click();await settle();
-  assert.equal(requests[0].slot,0);assert.equal(requests[0].hour,13);
+  d.getElementById('startHour').value='7';d.getElementById('press').click();await settle();
+  assert.equal(requests[0].slot,0);assert.equal(requests[0].hour,7);
   assert.equal(d.getElementById('winnerPrize').textContent,'45 монет');
   d.getElementById('press').click();await settle();assert.equal(requests[1].slot,1);
   assert.equal(confirmations.length,1);assert.equal(d.getElementById('press').disabled,true);

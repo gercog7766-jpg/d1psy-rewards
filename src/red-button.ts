@@ -19,7 +19,7 @@ export function installRedButton(app:Express,db:SupabaseClient,user:RequestHandl
       return;
     }
     const weekly = press && slot !== undefined;
-    if (weekly && (!Number.isInteger(slot) || slot<0 || slot>30 || (slot===0 && (!Number.isInteger(hour) || hour<0 || hour>14)))) {
+    if (weekly && (!Number.isInteger(slot) || slot<0 || slot>30 || (slot===0 && (!Number.isInteger(hour) || hour<0 || hour>8)))) {
       res.status(400).json({error:'invalid_request'}); return;
     }
     const {data,error} = await db.rpc(weekly?'rewards_red_button_week':'rewards_red_button',{
