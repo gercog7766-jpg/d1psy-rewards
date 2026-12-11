@@ -75,5 +75,18 @@ test('game XP and future Battle Pass dailies: once per win/day, correct predicti
  await db.query('update public.rewards_users set xp_total=xp_total+20 where id=$1',[b]);await guestWin();assert.equal((await rows('select xp_total from public.rewards_users where id=$1',[b]))[0].xp_total,60);
  // Re-seeding tomorrow cannot rewrite current tasks or duplicate the future three.
  await db.exec('select public.rewards_s1_seed_daily_schedule()');assert.equal((await rows("select count(*)::int as n from public.rewards_season_daily_schedule where day='2026-11-07'"))[0].n,3);
+ await db.exec('reset role');
+ const red=await file('../supabase/migrations/20261115140000_night_shift_new_tasks.sql');
+ await db.exec(red.slice(red.indexOf('create function public.rewards_s1_sync_red_hold'),red.indexOf('create function public.rewards_s1_new_game_tasks')));
+ const extension=(await file('../supabase/migrations/20261211140000_night_shift_weekly_extension.sql')).replace('if clock_timestamp()', 'if public.test_bp_now()');
+ await db.exec(extension);await db.exec(extension);
+ const tally=async task=>(await rows('select coalesce(sum(progress),0)::int n from rewards_season_task_progress where user_id=$1 and task_key=$2',[a,task]))[0].n;
+ const advance=(task,period,daily=false)=>db.query('select rewards_season_add_task_progress($1,$2,1,3,150,$3,$4)',[a,task,period,daily]);
+ await db.exec("update test_bp_clock set value='2026-12-13 01:59:59+03'");
+ await advance('weekly_extension','M2026-12-07');assert.equal(await tally('weekly_extension'),1);
+ await advance('blocked_challenge','season');assert.equal(await tally('blocked_challenge'),0);
+ assert.equal((await rows("select count(*)::int n from rewards_season_daily_schedule where day='2026-12-13'"))[0].n,0);
+ await db.exec("update test_bp_clock set value='2026-12-13 02:00:00+03'");
+ await advance('weekly_extension','M2026-12-07');assert.equal(await tally('weekly_extension'),1);
  }finally{await db.close()}
 });

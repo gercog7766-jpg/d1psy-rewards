@@ -1,10 +1,10 @@
+import {seasonOneEnd as END} from './season-one-dates.js';
 import express from 'express';
 import {vaultAccountBanner} from './vault-account-banner.js';
 import {adventAccountBanner} from './advent-ui.js';
 import {bossAccountBanner} from './boss-account-banner.js';
 
 const START=Date.parse('2026-11-01T21:00:00.000Z');
-const END=Date.parse('2026-12-12T21:00:00.000Z');
 
 export function installSeasonAccountBannerHotfix(){
   const response:any=(express as any).response;
