@@ -489,8 +489,8 @@ test('Playoff UI opens four quarterfinals, derives two semis and final, and save
  d.getElementById('actualMode').click();
  const teamsIn=round=>Array.from(d.querySelectorAll('[data-round="'+round+'"] [data-team]'),b=>b.dataset.team);
  assert.deepEqual(teamsIn(1),['g2','navi','1win','furia']);
- assert.deepEqual(teamsIn(2),['','']);
- assert.deepEqual(Array.from(d.querySelectorAll('.map-score'),n=>n.textContent),['2','0','0','2','0','2','2','1']);
+ assert.deepEqual(teamsIn(2),['navi','furia']);
+ assert.deepEqual(Array.from(d.querySelectorAll('.map-score'),n=>n.textContent),['2','0','0','2','0','2','2','1','0','2','0','2']);
  d.getElementById('predictionMode').click();assert.equal(d.querySelectorAll('.map-score').length,0);
  assert.deepEqual(teamsIn(1),['g2','fut','vitality','furia']);
  }finally{window.close()}
