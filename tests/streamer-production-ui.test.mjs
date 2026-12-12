@@ -26,3 +26,28 @@ test('trial offer explains 100 administrator-funded coins without mixing wallets
  }finally{w.close()}
  const admin=new JSDOM(pilotHtml(true));assert.equal(admin.window.document.getElementById('streamerTrialOffer'),null);admin.window.close();
 });
+
+test('next stream restores the last giveaway and enables only its mode field',async()=>{
+ const dom=new JSDOM(pilotHtml(false),{url:'https://example.com/streamer',runScripts:'outside-only'});
+ const w=dom.window, state=base(), posts=[];
+ state.history=[{mode:'messages',threshold:50,seconds:60,min_price:10,max_price:75}];
+ w.crypto.randomUUID=randomUUID;
+ w.fetch=async(path,opts)=>{
+   if(opts?.method==='POST')posts.push(JSON.parse(opts.body));
+   return {ok:true,json:async()=>path.endsWith('/connection')?{ready:true}:state};
+ };
+ try{
+   w.eval(pilotJs);await pause();
+   const form=w.document.getElementById('start'),f=form.elements;
+   assert.equal(f.mode.value,'messages');assert.equal(f.threshold.value,'50');
+   assert.equal(f.minPrice.value,'10');assert.equal(f.maxPrice.value,'75');
+   assert.equal(f.seconds.closest('label').hidden,true);assert.equal(f.threshold.disabled,false);
+   f.threshold.value='';
+   f.mode.value='time';f.mode.dispatchEvent(new w.Event('change'));
+   assert.equal(f.threshold.closest('label').hidden,true);assert.equal(f.seconds.closest('label').hidden,false);
+   assert.equal(f.threshold.disabled,true);assert.equal(f.seconds.disabled,false);
+   f.seconds.value='90';w.document.getElementById('reload').click();await pause();
+   assert.equal(f.seconds.value,'90');assert.equal(form.checkValidity(),true);
+   form.requestSubmit();await pause();assert.equal(posts[0].seconds,90);assert.equal(posts[0].threshold,5);
+ }finally{w.close()}
+});
