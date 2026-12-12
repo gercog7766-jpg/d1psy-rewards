@@ -33,3 +33,22 @@ test('mobile menu opens and closes, restores focus and closes when switching to 
   assert.equal(d.querySelector('#dropso-mobile-bar [aria-current]').getAttribute('href'),'/games');toggle.click();assert(dialog.open);assert.equal(toggle.getAttribute('aria-expanded'),'true');d.getElementById('dropsoMobileMenuClose').click();assert(!dialog.open);assert.equal(toggle.getAttribute('aria-expanded'),'false');assert.equal(d.activeElement,toggle);toggle.click();media.matches=false;onChange();assert(!dialog.open);
  }finally{w.close()}
 });
+
+test('mobile installation guide opens on the first tap before PWA initialization',()=>{
+ const dom=new JSDOM(withMobileBottomBar(page,'/shop'),{url:'https://dropso.test/shop',runScripts:'outside-only'});
+ const w=dom.window,d=w.document;
+ try{
+  w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
+  w.HTMLDialogElement.prototype.close=function(){this.open=false};
+  for(const id of ['dropsoMobileMenuScript','d1PwaDialogScript'])w.eval(d.getElementById(id).textContent);
+  const menu=d.getElementById('dropsoMobileMenu'),panel=d.getElementById('d1PwaPanel');
+  const toggle=d.getElementById('dropsoMobileMenuToggle'),link=menu.querySelector('[href="/account#application"]');
+  for(let i=0;i<2;i++){
+   toggle.click();assert(menu.open);
+   link.click();assert(panel.open);assert(!menu.open);
+   assert.match(panel.textContent,/Поделиться/);assert.match(panel.textContent,/Google Chrome/);
+   assert.equal(w.location.href,'https://dropso.test/shop');
+   d.getElementById('d1PwaClose').click();assert.equal(d.activeElement,toggle);
+  }
+ }finally{w.close()}
+});

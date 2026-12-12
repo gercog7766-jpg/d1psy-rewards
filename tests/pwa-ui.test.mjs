@@ -8,7 +8,7 @@ test('PWA UI: opt-in permission, subscribe, test, unsubscribe and install instru
  w.Notification={permission:'default',requestPermission:async()=>{permissionCalls++;w.Notification.permission='granted';return 'granted'}};w.PushManager=function(){};
  Object.defineProperty(w.navigator,'serviceWorker',{value:{register:async()=>({pushManager:{getSubscription:async()=>null,subscribe:async opts=>{assert(opts.userVisibleOnly);subscribed++;return sub}}}),ready:Promise.resolve()}});
  w.fetch=async(path,opts)=>{requests.push([path,opts]);return {ok:true,json:async()=>path==='/api/me/push'&&!opts?.method?{ready:true,publicKey:'BA',endpoints:[]}:{ok:true}}};
- w.eval(pwaJs);await tick();assert.equal(permissionCalls,0);const q=id=>w.document.getElementById(id);
+ w.eval(w.document.getElementById('d1PwaDialogScript').textContent);w.eval(pwaJs);await tick();assert.equal(permissionCalls,0);const q=id=>w.document.getElementById(id);
  assert.equal(q('d1PwaPanel').open,false);q('d1PwaOpen').click();assert(q('d1PwaPanel').open);assert(q('d1InstallHelp').textContent.includes('Android'));assert(q('d1InstallHelp').textContent.includes('iPhone'));
  q('d1PwaClose').click();assert.equal(q('d1PwaPanel').open,false);assert.equal(w.document.activeElement,q('d1PwaOpen'));q('d1PwaOpen').click();q('d1PwaPanel').dispatchEvent(new w.Event('cancel',{cancelable:true}));assert.equal(q('d1PwaPanel').open,false);q('d1PwaOpen').click();
  let prompts=0;const event=new w.Event('beforeinstallprompt',{cancelable:true});event.prompt=async()=>prompts++;event.userChoice=Promise.resolve({outcome:'accepted'});w.dispatchEvent(event);assert.equal(q('d1Install').hidden,false);q('d1Install').click();await tick();assert.equal(prompts,1);

@@ -35,9 +35,37 @@ export const pwaPanel=String.raw`<style id="d1PwaDialogStyle">
 #d1PwaStatus{color:#d3b6e5;font-size:13px;margin:12px 0 0;min-height:20px}
 @media(max-width:560px){#d1PwaPanel .pwa-inner{padding:20px 16px}#d1PwaPanel .pwa-platforms{grid-template-columns:1fr}#d1PwaPanel h2{font-size:22px}#d1PwaPanel .pwa-action{flex:1}}
 </style><dialog id="d1PwaPanel" aria-labelledby="d1PwaTitle" aria-describedby="d1PwaSubtitle"><div class="pwa-inner"><div class="pwa-header"><div><h2 id="d1PwaTitle">Приложение Dropso</h2><p class="pwa-subtitle" id="d1PwaSubtitle">Установи сайт на главный экран и включи уведомления о своих дропах.</p></div><button type="button" class="pwa-close" id="d1PwaClose" aria-label="Закрыть окно приложения">×</button></div>
-<div id="d1InstallHelp" class="pwa-platforms"><section class="pwa-guide"><h3>Android</h3><ol><li>Открой сайт Dropso в <b>Google Chrome</b> и войди в аккаунт.</li><li>Нажми <b>«Установить приложение»</b> ниже. Если кнопки установки нет: меню Chrome <b>⋮ → «Установить приложение»</b> или <b>«Добавить на главный экран»</b>.</li><li>Подтверди установку и запусти Dropso с новой иконки.</li></ol></section><section class="pwa-guide"><h3>iPhone / iPad</h3><ol><li>Открой сайт Dropso в <b>Safari</b> и войди в аккаунт.</li><li>Нажми <b>«Поделиться» → «На экран Домой» → «Добавить»</b>.</li><li>Закрой Safari и запусти Dropso с новой иконки на главном экране.</li></ol><p class="pwa-note">Для push нужен iOS / iPadOS 16.4 или новее и запуск именно с иконки приложения.</p></section></div>
+<div id="d1InstallHelp" class="pwa-platforms"><section class="pwa-guide"><h3>Android</h3><ol><li>Открой сайт Dropso в <b>Google Chrome</b> и войди в аккаунт.</li><li>Нажми <b>«Установить приложение»</b> ниже. Если кнопки установки нет: меню Chrome <b>⋮ → «Установить приложение»</b> или <b>«Добавить на главный экран»</b>.</li><li>Подтверди установку и запусти Dropso с новой иконки.</li></ol></section><section class="pwa-guide" data-platform="ios"><h3>iPhone / iPad</h3><ol><li>Открой сайт Dropso в <b>Safari</b> и войди в аккаунт.</li><li>Нажми <b>«Поделиться» → «На экран Домой» → «Добавить»</b>.</li><li>Закрой Safari и запусти Dropso с новой иконки на главном экране.</li></ol><p class="pwa-note">Для push нужен iOS / iPadOS 16.4 или новее и запуск именно с иконки приложения.</p></section></div>
 <p class="pwa-note">На компьютере: меню Chrome / Edge → «Установить Dropso» или значок установки в адресной строке.</p><p class="pwa-note">Вход сохраняется между запусками. Если установленное приложение попросит войти впервые — войди в нём один раз.</p><div class="pwa-actions"><button type="button" id="d1Install" class="pwa-action pwa-primary" hidden>Установить приложение</button></div>
-<section class="pwa-push"><h3>Уведомления о дропах</h3><ol><li>В установленном приложении открой <b>«Приложение»</b> и нажми <b>«Включить уведомления»</b>.</li><li>В запросе телефона выбери <b>«Разрешить»</b>.</li><li>Нажми <b>«Проверить push»</b> — должно прийти тестовое уведомление.</li></ol><p class="pwa-note">Когда тебе выпадет предмет в стримовом розыгрыше, придёт уведомление. Если push не приходит, проверь разрешение уведомлений для Dropso и ограничения работы браузера в фоне в настройках телефона.</p><div class="pwa-actions"><button type="button" id="d1Push" class="pwa-action pwa-primary" disabled>Загрузка уведомлений…</button><button type="button" id="d1PushTest" class="pwa-action" hidden>Проверить push</button></div><p id="d1PwaStatus" role="status" aria-live="polite"></p></section></div></dialog>`;
+<section class="pwa-push"><h3>Уведомления о дропах</h3><ol><li>В установленном приложении открой <b>«Приложение»</b> и нажми <b>«Включить уведомления»</b>.</li><li>В запросе телефона выбери <b>«Разрешить»</b>.</li><li>Нажми <b>«Проверить push»</b> — должно прийти тестовое уведомление.</li></ol><p class="pwa-note">Когда тебе выпадет предмет в стримовом розыгрыше, придёт уведомление. Если push не приходит, проверь разрешение уведомлений для Dropso и ограничения работы браузера в фоне в настройках телефона.</p><div class="pwa-actions"><button type="button" id="d1Push" class="pwa-action pwa-primary" disabled>Загрузка уведомлений…</button><button type="button" id="d1PushTest" class="pwa-action" hidden>Проверить push</button></div><p id="d1PwaStatus" role="status" aria-live="polite"></p></section></div></dialog><script id="d1PwaDialogScript">(()=>{
+ const dialog=document.getElementById('d1PwaPanel');
+ const guides=document.getElementById('d1InstallHelp');
+ if(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)){
+   guides.prepend(guides.querySelector('[data-platform="ios"]'));
+ }
+ let opener;
+ function show(trigger){
+   if(dialog.open)return;
+   const menu=trigger?.closest('#dropsoMobileMenu');
+   opener=menu?document.getElementById('dropsoMobileMenuToggle'):trigger;
+   if(menu?.open)menu.close();
+   dialog.showModal();
+ }
+ document.addEventListener('click',e=>{
+   const trigger=e.target.closest?.('#d1PwaOpen,a[href="/account#application"]');
+   if(!trigger||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+   e.preventDefault();show(trigger);
+ });
+ function close(){dialog.close();opener?.focus()}
+ document.getElementById('d1PwaClose').onclick=close;
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
+ dialog.addEventListener('click',e=>{
+   if(e.target!==dialog)return;
+   const rect=dialog.getBoundingClientRect();
+   if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)close();
+ });
+ if(location.pathname==='/account'&&location.hash==='#application')show(document.getElementById('d1PwaOpen'));
+})();</script>`;
 export const pwaJs=String.raw`(()=>{
 let installEvent=null,registration=null,config=null,subscription=null,busy=false;
 const $=id=>document.getElementById(id),status=s=>{if($('d1PwaStatus'))$('d1PwaStatus').textContent=s};
@@ -82,11 +110,6 @@ if($('d1Push'))$('d1Push').onclick=async()=>{
  finally{busy=false;syncPush()}
 };
 if($('d1PushTest'))$('d1PushTest').onclick=async()=>{const b=$('d1PushTest');b.disabled=true;try{await request('/api/me/push/test',{});status('Проверочное уведомление отправлено в очередь.')}catch(e){status(e.message)}finally{b.disabled=false}};
-const dialog=$('d1PwaPanel'),open=$('d1PwaOpen');
-function closeApp(){if(dialog?.open){dialog.close();open?.focus()}}
-if(open&&dialog)open.onclick=()=>{if(!dialog.open)dialog.showModal()};
-if($('d1PwaClose'))$('d1PwaClose').onclick=closeApp;
-if(dialog){dialog.addEventListener('cancel',e=>{e.preventDefault();closeApp()});dialog.addEventListener('click',e=>{if(e.target===dialog){const rect=dialog.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)closeApp()}})}
 syncInstall();
 if(!('serviceWorker' in navigator)||!window.isSecureContext){if($('d1Push')){$('d1Push').textContent='Push не поддерживается';$('d1Push').disabled=true}status('Открой сайт в современном браузере по HTTPS. Инструкции по установке приведены выше.')}else init();
 })();`;
