@@ -98,6 +98,17 @@ test('boss lifecycle, capped damage, paused cooldown, donor identity and proport
  await d.query('update rewards_boss_runs set hp=max_hp-1 where id=$1',[titan]);await back(60);assert.equal(await regen(),1);await back(60);assert.equal(await regen(),0,'HP cannot exceed maximum');
  assert.equal((await d.query('select hp from rewards_boss_runs where id=$1',[titan])).rows[0].hp,25000);
  const undone=(await d.query("select id from rewards_boss_hits where event_id='crit-donation'")).rows[0].id;await control('reject_donation',{hitId:undone});assert.equal((await d.query('select hp from rewards_boss_runs where id=$1',[titan])).rows[0].hp,25000,'refund after regen cannot overflow HP');
+ await d.exec(await readFile(new URL('../supabase/migrations/20261212120000_primary_boss_hit_cooldown.sql',import.meta.url),'utf8'));
+ const setCooldown=(actor,minutes)=>d.query('select rewards_boss_set_free_cooldown($1,$2,$3)',[actor,titan,minutes]);
+ await assert.rejects(setCooldown('22',5),/owner_required/);
+ await assert.rejects(setCooldown('11',0),/invalid_minutes/);
+ await d.query("update rewards_boss_cooldowns set remaining_seconds=1200 where run_id=$1 and user_id=(select id from rewards_users where twitch_user_id='33')",[titan]);
+ await setCooldown('11',5);await setCooldown('11',5);
+ assert.equal((await status('33',titan)).cooldown,0);
+ assert.equal((await status('44',titan)).cooldown,300);
+ await sample(['33','44']);await roll(99,0);
+ assert.equal((await free('shortened')).cooldown,300);
+ await assert.rejects(free('repeat-shortened'),/cooldown/);
  await roll(50,0);await hit('donationalerts','finish-titan',null,'alpha',20000);await control('pay');
  const total=(await d.query('select sum(coins)::int coins,sum(xp)::int xp from rewards_boss_awards where run_id=$1',[titan])).rows[0];assert(total.coins<=2500&&total.xp<=12500,'regen does not mint extra rewards');assert.equal(await regen(),0,'defeated boss cannot regenerate');
  await d.exec(await readFile(new URL('../scripts/sql/void-overlord-owner.sql',import.meta.url),'utf8'));
