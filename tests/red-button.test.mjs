@@ -264,6 +264,10 @@ test('weekly page confirms only registration, then submits the displayed persona
   assert.equal(d.getElementById('dailyRules').hidden,true);
   assert.equal(d.getElementById('weeklyRules').hidden,false);
   d.getElementById('startHour').value='7';d.getElementById('press').click();await settle();
+  const localTime=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const start=Date.parse(round.readyAt);
+  assert.equal(d.getElementById('holder').textContent,'Личное окно №1 · '+localTime.format(start)+' — '+localTime.format(start+3600000)+' (местное время)');
+  assert.match(d.getElementById('weekHours').textContent,/МСК/);
   assert.equal(requests[0].slot,0);assert.equal(requests[0].hour,7);
   assert.equal(d.getElementById('winnerPrize').textContent,'45 монет');
   d.getElementById('press').click();await settle();assert.equal(requests[1].slot,1);
