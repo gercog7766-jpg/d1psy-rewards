@@ -1,12 +1,11 @@
 import {replacementUiAssets} from './order-replacement-ui.js';
-import {irlRouteArtwork} from './irl-chat-control-preview.js';
 import {homeCategoryArt} from './home-category-art.js';
 import {destinationGroups} from './site-navigation.js';
 import {brandLogoUrl} from './site-branding.js';
 import {cacheDecorativeArtwork,registerDecorativeArtwork} from './decorative-artwork.js';
 import {readFileSync} from 'node:fs';
 import {profileStyleCss,profileStyleJs} from './profile-customization-ui.js';
-const cards=[["boss","/bosses","LIVE BOSS","Актуальный босс · Побеждай и забирай награды"],["advent","/advent","АДВЕНТ-КАЛЕНДАРЬ","31 день подарков до Нового года"],["vault","/vault","THE VAULT","Путь к эксклюзивным наградам"],["season","/season","NIGHT SHIFT","Текущий сезон · Задания и награды"],["streamers","/streamers","СТРИМЕРЫ","Трансляции и дропы партнёров"],["games","/games","ИГРЫ","Игровые режимы и награды"],["wanted","/most-wanted","MOST WANTED","Контракты стримеров и награды"],["irl","/irl","IRL CONTROL","Управляй маршрутом xtemplers и собирай билеты"],["clans","/clans","DROPSO SYNDICATE","Объединяйся · Участвуй · Побеждай"],["major","/predict/major-pickem","Major Pick’em","Турнир · Прогнозы"],["red","/games/red-button","КРАСНАЯ КНОПКА","Рискни и забери максимум"],["black","/black-box","Чёрный ящик","Неизвестная награда"],["savings","/savings","Накопления","Откладывай монеты на свою цель"],["users","/users","Пользователи","Рейтинг, активность и достижения"],["level","/level","DROPSO LEVEL","Повышай уровень и открывай привилегии"],["challenges","/challenges","Челленджи","Предлагай челленджи стримеру — получай награды за их выполнение"]];
+const cards=[["boss","/bosses","LIVE BOSS","Актуальный босс · Побеждай и забирай награды"],["advent","/advent","АДВЕНТ-КАЛЕНДАРЬ","31 день подарков до Нового года"],["vault","/vault","THE VAULT","Путь к эксклюзивным наградам"],["season","/season","NIGHT SHIFT","Текущий сезон · Задания и награды"],["streamers","/streamers","СТРИМЕРЫ","Трансляции и дропы партнёров"],["games","/games","ИГРЫ","Игровые режимы и награды"],["wanted","/most-wanted","MOST WANTED","Контракты стримеров и награды"],["winterfest","/winterfest","WINTER FEST","30 призов · Собирай билеты до 31 декабря"],["clans","/clans","DROPSO SYNDICATE","Объединяйся · Участвуй · Побеждай"],["major","/predict/major-pickem","Major Pick’em","Турнир · Прогнозы"],["red","/games/red-button","КРАСНАЯ КНОПКА","Рискни и забери максимум"],["black","/black-box","Чёрный ящик","Неизвестная награда"],["savings","/savings","Накопления","Откладывай монеты на свою цель"],["users","/users","Пользователи","Рейтинг, активность и достижения"],["level","/level","DROPSO LEVEL","Повышай уровень и открывай привилегии"],["challenges","/challenges","Челленджи","Предлагай челленджи стримеру — получай награды за их выполнение"]];
 const top=[['/membership','♛ Dropso Premium'],['/upgrader','Апгрейдер'],['/contracts','Контракты'],['/shop','Магазин'],['/bonuses','Бонусы'],['/community','Сообщения']];
 const profileLinks=[['/profile/customize','Оформление'],['/membership','Подписка'],['/statistics','Статистика'],['/referrals','Рефералы']];
 const featured=new Set([...cards.map(c=>c[1]),...top.map(c=>c[0]),...profileLinks.map(c=>c[0]),'/account','/account#inventory','/notifications','/streamer','/bosses/partners']);
@@ -49,7 +48,7 @@ body[data-ds-home-profile=profile] .ds-inventory-panel{padding:20px!important;bo
 .ds-home-tile[data-art=level]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeArt('level')})}
 .ds-home-tile[data-art=streamers]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeCategoryArt('streamers')})}
 .ds-home-tile[data-art=games]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeCategoryArt('games')})}
-.ds-home-tile[data-art=irl]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${registerDecorativeArtwork(Buffer.from(irlRouteArtwork),'svg+xml')})}
+.ds-home-tile[data-art=winterfest]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(/winterfest/art.webp)}
 .ds-home-tile[data-art=wanted]:before{background-image:linear-gradient(180deg,transparent 44%,#160d24 100%),url(/most-wanted/art.webp);background-position:center,75% center;background-size:100% 100%,cover}
 .ds-home-tile[data-art=challenges]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeArt('challenges')})}
 @media(max-width:1250px){.ds-new-header{flex-wrap:wrap}.ds-new-header nav{order:3;flex:0 0 100%;flex-wrap:wrap}body[data-ds-home-profile=profile] #inventory.inventory{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
@@ -130,10 +129,8 @@ export function withHomeProfile(html:string,path:string,profileView=false){
  if(path!=='/account'||!html.includes('id="inventory"')||!html.includes('data-account-design="neon"')||html.includes('id="dsHomeProfileStyle"'))return html;
  html=html.replace('<a class="dropso-streamer-entry" href="/streamer">Стримерская</a>','');
 
- const winterfestBanner=Date.now()>=Date.parse('2026-12-06T21:00:00Z')?'<a id="dsWinterfest" href="/winterfest" aria-label="DROPSO WINTERFEST"><span>❄ НОВОГОДНЕЕ СОБЫТИЕ · 7–31 ДЕКАБРЯ</span><strong>DROPSO WINTERFEST 2026</strong><small>30 призов · 5 ножей · 25 скинов · Собирай билеты →</small></a>':'';
- const winterfestCss='<style>#dsWinterfest{display:flex;flex-direction:column;justify-content:center;gap:7px;min-height:180px;padding:24px;margin:12px 0;border:1px solid var(--chosen-frame,#d5b66b);border-radius:16px;background:linear-gradient(90deg,#140c22,#140c22d0 45%,transparent),url(/winterfest/art.webp) center right/cover;color:#fff;text-decoration:none;box-shadow:var(--chosen-glow,0 0 15px #8e3cff33)}#dsWinterfest span{font-size:12px;font-weight:800;color:#f5ce70}#dsWinterfest strong{font-size:clamp(25px,4vw,48px);font-style:italic;line-height:1;font-weight:950}#dsWinterfest small{font-size:14px;color:#e3d6ec}</style>';
 
- return insertHeaderStyle(html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="'+(profileView?'profile':'home')+'">'+initialView+header).replace(/<main\b[^>]*>/i,m=>m+home.replace('<div class="ds-home-grid">',winterfestBanner+'<div class="ds-home-grid">')+profile),cachedHomeCss+winterfestCss+replacementUiAssets).replace('</body>',()=>script+'</body>');
+ return insertHeaderStyle(html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="'+(profileView?'profile':'home')+'">'+initialView+header).replace(/<main\b[^>]*>/i,m=>m+home+profile),cachedHomeCss+replacementUiAssets).replace('</body>',()=>script+'</body>');
 }
 function insertHeaderStyle(html:string,style:string){return /<\/head>/i.test(html)?html.replace(/<\/head>/i,()=>style+'</head>'):html.replace(/<body\b/i,()=>style+'<body')}
 
