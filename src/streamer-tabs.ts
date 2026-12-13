@@ -6,7 +6,8 @@ export const streamerTabs=[
  ['center','/streamer/live?tab=center','LIVE CENTER'],
  ['connect','/streamer/connect','DROPSO Connect'],
  ['integrations','/streamer/live?tab=integrations','Интеграции'],
- ['bot','/streamer/dropso-bot','DROPSO BOT']
+ ['bot','/streamer/dropso-bot','DROPSO BOT'],
+ ['faceit','/streamer/faceit','FACEIT · OBS']
 ] as const;
 export type StreamerTab=typeof streamerTabs[number][0];
 export const streamerTabsCss=String.raw`

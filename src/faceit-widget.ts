@@ -1,3 +1,4 @@
+import {streamerTabsCss,streamerTabsHtml} from './streamer-tabs.js';
 import {createHmac} from 'node:crypto';
 import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
@@ -53,8 +54,19 @@ export function recentForm(items:{stats?:StatLine}[]){
   form:rows.slice(0,5).map(row=>String(row.Result)==='1'?'W':String(row.Result)==='0'?'L':'—')};
 }
 
-export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string,secret:string,key=process.env.FACEIT_API_KEY,request=fetch){
- const table='rewards_faceit_widget',token=createHmac('sha256',secret).update('faceit-overlay:'+ownerId).digest('base64url');
+export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string,secret:string,key=process.env.FACEIT_API_KEY,request=fetch,partners?:{user:RequestHandler;origin:string}){
+ const partnerTable='rewards_partner_faceit_widgets';
+ function tokenFor(id:string){
+  const signature=createHmac('sha256',secret).update('faceit-overlay:'+id).digest('base64url');
+  return id===ownerId?signature:id+'.'+signature;
+ }
+ async function approved(id:string){
+  if(id===ownerId)return true;
+  if(!/^\d{1,30}$/.test(id))return false;
+  const {data,error}=await db.from('rewards_streamer_live_profiles').select('broadcaster_id').eq('broadcaster_id',id).eq('status','approved').maybeSingle();
+  if(error)throw error;
+  return !!data;
+ }
  const owner:RequestHandler=(_q,r,next)=>{if(r.locals.session?.twitchUserId===ownerId)next();else r.sendStatus(403)};
  async function api(path:string){
   if(!key)throw Error('Добавь FACEIT_API_KEY в окружение сервера.');
@@ -62,65 +74,118 @@ export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string
   if(!r.ok)throw Error(r.status===404?'Профиль FACEIT не найден.':r.status===401||r.status===403?'Проверь серверный ключ FACEIT.':'FACEIT временно недоступен.');
   return r.json();
  }
- async function config(){
-  const {data,error}=await db.from(table).select('player_id,nickname,day,opening_elo').eq('id',true).maybeSingle();
-  if(error)throw Error('Настройки недоступны. Проверь миграцию FACEIT.');
-  return data;
- }
- async function sample(){
-  const row=await config();if(!row)return null;
-  const profile=await api('/players/'+row.player_id);
-  const stats=await faceitStats(profile,Date.now(),api);
-  let opening=row.day===stats.day?row.opening_elo:null;
-  if(opening==null&&stats.wins+stats.losses===0)opening=stats.elo;
-  if(row.day!==stats.day||opening!==row.opening_elo){
-   const {error}=await db.from(table).update({day:stats.day,opening_elo:opening}).eq('id',true).eq('player_id',row.player_id);
-   if(error)throw Error('Не удалось сохранить начальный ELO.');
+ function createRuntime(id:string){
+  const primary=id===ownerId,table=primary?'rewards_faceit_widget':partnerTable;
+  const column=primary?'id':'broadcaster_id',value=primary?true:id;
+  async function config(){
+   const {data,error}=await db.from(table).select('player_id,nickname,day,opening_elo').eq(column,value).maybeSingle();
+   if(error)throw Error('Настройки недоступны. Проверь миграцию FACEIT.');
+   return data;
   }
-  return {...stats,playerId:row.player_id as string,delta:opening==null?null:stats.elo-opening};
- }
- type Snapshot=Awaited<ReturnType<typeof sample>>;
- let snapshot:Snapshot=null,lastTry=0,stale=true,queue:Promise<unknown>=Promise.resolve();
- function serial<T>(fn:()=>Promise<T>){const work=queue.then(fn);queue=work.catch(()=>{});return work}
- function refresh(){return serial(async()=>{
-  if(Date.now()-lastTry>=minute||dayOf(lastTry)!==dayOf(Date.now())){
-   lastTry=Date.now();
-   try{snapshot=await sample();stale=false}catch{stale=true}
+  async function sample(){
+   const row=await config();if(!row)return null;
+   const profile=await api('/players/'+row.player_id);
+   const stats=await faceitStats(profile,Date.now(),api);
+   let opening=row.day===stats.day?row.opening_elo:null;
+   if(opening==null&&stats.wins+stats.losses===0)opening=stats.elo;
+   if(row.day!==stats.day||opening!==row.opening_elo){
+    const {error}=await db.from(table).update({day:stats.day,opening_elo:opening}).eq(column,value).eq('player_id',row.player_id);
+    if(error)throw Error('Не удалось сохранить начальный ELO.');
+   }
+   return {...stats,playerId:row.player_id as string,delta:opening==null?null:stats.elo-opening};
   }
-  return {stats:snapshot?.day===dayOf(Date.now())?snapshot:null,stale};
- })}
- let formCache:{id:string,at:number,pending:Promise<ReturnType<typeof recentForm>|null>}|undefined;
- function extended(id:string){
-  if(formCache?.id===id&&Date.now()-formCache.at<minute)return formCache.pending;
-  const pending=api('/players/'+encodeURIComponent(id)+'/games/cs2/stats?limit=20&offset=0')
-   .then(page=>recentForm(page.items)).catch(()=>null);
-  formCache={id,at:Date.now(),pending};
-  return pending;
+  type Snapshot=Awaited<ReturnType<typeof sample>>;
+  let snapshot:Snapshot=null,lastTry=0,stale=true,queue:Promise<unknown>=Promise.resolve();
+  function serial<T>(fn:()=>Promise<T>){const work=queue.then(fn);queue=work.catch(()=>{});return work}
+  function refresh(){return serial(async()=>{
+   if(Date.now()-lastTry>=minute||dayOf(lastTry)!==dayOf(Date.now())){
+    lastTry=Date.now();
+    try{snapshot=await sample();stale=false}catch{stale=true}
+   }
+   return {stats:snapshot?.day===dayOf(Date.now())?snapshot:null,stale};
+  })}
+  let formCache:{id:string,at:number,pending:Promise<ReturnType<typeof recentForm>|null>}|undefined;
+  function extended(id:string){
+   if(formCache?.id===id&&Date.now()-formCache.at<minute)return formCache.pending;
+   const pending=api('/players/'+encodeURIComponent(id)+'/games/cs2/stats?limit=20&offset=0')
+    .then(page=>recentForm(page.items)).catch(()=>null);
+   formCache={id,at:Date.now(),pending};
+   return pending;
+  }
+  const save:RequestHandler=async(q,r)=>{
+   const nickname=q.body?.nickname,opening=q.body?.opening;
+   if(typeof nickname!=='string'||!/^[-_a-z0-9]{1,32}$/i.test(nickname)||!(opening==null||Number.isSafeInteger(opening)&&opening>=0&&opening<=100000))return void r.status(400).json({error:'Проверь ник и начальный ELO.'});
+   try{await serial(async()=>{
+    const p:Profile=await api('/players?nickname='+encodeURIComponent(nickname)+'&game=cs2');
+    if(!p.games?.cs2||!p.player_id)throw Error('У игрока нет профиля CS2.');
+    const old=await config(),day=dayOf(Date.now());
+    const {error}=await db.from(table).upsert({[column]:value,player_id:p.player_id,nickname:p.nickname,day,opening_elo:opening??(old?.player_id===p.player_id&&old.day===day?old.opening_elo:null)});
+    if(error)throw Error('Не удалось сохранить профиль.');
+    snapshot=null;lastTry=0;
+   });await refresh();r.json({ok:true})}catch(e){r.status(503).json({error:(e as Error).message})}
+  };
+  return {config,refresh,extended,save};
  }
- if(key){const timer=setInterval(()=>{void refresh()},minute);timer.unref()}
- app.get('/admin/faceit',owner,(_q,r)=>r.send(faceitAdminHtml));
- app.get('/api/admin/faceit',owner,async(_q,r)=>{
-  try{const row=await config();r.json({nickname:row?.nickname||'',keyReady:!!key,url:row?'/obs/faceit#'+token:null,opening:row?.day===dayOf(Date.now())?row.opening_elo:null})}
+ const runtimes=new Map<string,ReturnType<typeof createRuntime>>();
+ function runtime(id:string){
+  let instance=runtimes.get(id);
+  if(!instance){instance=createRuntime(id);runtimes.set(id,instance)}
+  return instance;
+ }
+ const settings:RequestHandler=async(_q,r)=>{
+  const id=r.locals.session.twitchUserId;
+  try{const row=await runtime(id).config();r.json({nickname:row?.nickname||'',keyReady:!!key,url:row?'/obs/faceit#'+tokenFor(id):null,opening:row?.day===dayOf(Date.now())?row.opening_elo:null})}
   catch(e){r.status(503).json({error:(e as Error).message})}
- });
- app.post('/api/admin/faceit',owner,async(q,r)=>{
-  const nickname=q.body?.nickname,opening=q.body?.opening;
-  if(typeof nickname!=='string'||!/^[-_a-z0-9]{1,32}$/i.test(nickname)||!(opening==null||Number.isSafeInteger(opening)&&opening>=0&&opening<=100000))return void r.status(400).json({error:'Проверь ник и начальный ELO.'});
-  try{await serial(async()=>{
-   const p:Profile=await api('/players?nickname='+encodeURIComponent(nickname)+'&game=cs2');
-   if(!p.games?.cs2||!p.player_id)throw Error('У игрока нет профиля CS2.');
-   const old=await config(),day=dayOf(Date.now());
-   const {error}=await db.from(table).upsert({id:true,player_id:p.player_id,nickname:p.nickname,day,opening_elo:opening??(old?.player_id===p.player_id&&old.day===day?old.opening_elo:null)});
-   if(error)throw Error('Не удалось сохранить профиль.');
-   snapshot=null;lastTry=0;
-  });r.json({ok:true})}catch(e){r.status(503).json({error:(e as Error).message})}
- });
+ };
+ const save:RequestHandler=(q,r,n)=>runtime(r.locals.session.twitchUserId).save(q,r,n);
+ app.get('/admin/faceit',owner,(_q,r)=>r.send(faceitAdminHtml));
+ app.get('/api/admin/faceit',owner,settings);
+ app.post('/api/admin/faceit',owner,save);
+ if(partners){
+  const access:RequestHandler=async(q,r,n)=>{
+   r.set('Cache-Control','private, no-store');
+   if(q.method==='POST'&&(q.get('origin')!==partners.origin||!q.is('application/json')||q.get('sec-fetch-site')==='cross-site'))return void r.sendStatus(403);
+   try{if(await approved(r.locals.session.twitchUserId))return n();r.sendStatus(403)}catch{r.sendStatus(503)}
+  };
+  const page=faceitAdminHtml.replaceAll('/api/admin/faceit','/api/streamer/faceit')
+   .replace('<a href="/admin">← Админка</a>',streamerTabsHtml('faceit'))
+   .replace('</style>',streamerTabsCss+'</style>')
+   .replace('Для подключения нужен FACEIT_API_KEY в окружении сервера.','Подключение FACEIT временно недоступно.');
+  app.get('/streamer/faceit',partners.user,access,(_q,r)=>r.send(page));
+  app.get('/api/streamer/faceit',partners.user,access,settings);
+  app.post('/api/streamer/faceit',partners.user,access,save);
+ }
+ // Capture the opening rating after Moscow midnight even when OBS is closed.
+ let collecting=false;
+ async function collect(){
+  if(collecting)return;
+  collecting=true;
+  try{
+   await runtime(ownerId).refresh();
+   if(!partners)return;
+   let cursor='';
+   for(;;){
+    const {data,error}=await db.from(partnerTable).select('broadcaster_id,rewards_streamer_live_profiles!inner(status)')
+     .eq('rewards_streamer_live_profiles.status','approved').lt('day',dayOf(Date.now()))
+     .gt('broadcaster_id',cursor).order('broadcaster_id').limit(50);
+    if(error)throw error;
+    if(!data?.length)break;
+    for(const row of data)await runtime(row.broadcaster_id).refresh();
+    cursor=data[data.length-1].broadcaster_id;
+    if(data.length<50)break;
+   }
+  }finally{collecting=false}
+ }
+ if(key){const timer=setInterval(()=>{void collect().catch(()=>console.warn('faceit_collection_unavailable'))},minute);timer.unref()}
  app.get('/obs/faceit',(_q,r)=>r.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}).send(faceitOverlayHtml));
  app.get('/api/obs/faceit',async(q,r)=>{
   r.set('Cache-Control','private, no-store');
-  if(q.get('authorization')!=='Bearer '+token)return void r.sendStatus(403);
-  const state=await refresh();
-  const recent=q.query.stats==='1'&&state.stats?await extended(state.stats.playerId):undefined;
+  const authorization=q.get('authorization')||'';
+  const id=authorization.match(/^Bearer (\d{1,30})\./)?.[1]??ownerId;
+  if(authorization!=='Bearer '+tokenFor(id))return void r.sendStatus(403);
+  try{if(!await approved(id))return void r.sendStatus(403)}catch{return void r.sendStatus(503)}
+  const widget=runtime(id),state=await widget.refresh();
+  const recent=q.query.stats==='1'&&state.stats?await widget.extended(state.stats.playerId):undefined;
   r.status(state.stats?200:503).json({...state,recent});
  });
 }

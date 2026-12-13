@@ -125,7 +125,7 @@ app.use((req:express.Request,res:express.Response,next:express.NextFunction)=>{
   if(!res.headersSent)res.status(503).json({error:'admin_lookup_failed'});
  });
 });
-installFaceitWidget(app,db,TWITCH_PRIMARY_BROADCASTER_ID,SESSION_SECRET);
+installFaceitWidget(app,db,TWITCH_PRIMARY_BROADCASTER_ID,SESSION_SECRET,process.env.FACEIT_API_KEY,fetch,{user:requireUser,origin:new URL(APP_URL).origin});
 installPartnerLive(app,db,requireUser,new URL(APP_URL).origin);
 installPartnerWidgetThemes(app,db,requireUser,new URL(APP_URL).origin,TWITCH_PRIMARY_BROADCASTER_ID);
 installPartnerBossProviders(app,db,requireUser,{origin:new URL(APP_URL).origin,twitchRedirect:TWITCH_REDIRECT_URI,twitchClient:TWITCH_CLIENT_ID,twitchSecret:TWITCH_CLIENT_SECRET,eventSecret:process.env.TWITCH_EVENTSUB_SECRET||'',daClient:process.env.BOSS_DA_CLIENT_ID||'',daSecret:process.env.BOSS_DA_CLIENT_SECRET||'',encryptionKey:process.env.BOSS_DA_ENCRYPTION_KEY||''});

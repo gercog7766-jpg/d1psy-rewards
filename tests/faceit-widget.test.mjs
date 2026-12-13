@@ -56,3 +56,38 @@ test('recent form deduplicates games and keeps missing metrics distinct from zer
   const form=recentForm([game,game,{stats:{'Match Id':'two',Result:'1',Kills:20,ADR:'80'}}]);
   assert.deepEqual(form,{count:2,kills:10,adr:80,hs:30,kr:null,kd:0.5,winrate:50,form:['L','W']});
 });
+
+test('two approved streamers have isolated configurations, revocable OBS access and a shared server key',async t=>{
+ const partners=new Set(['11','22']),configs=new Map();
+ const db={from(table){
+  const filters={};
+  return {select(){return this},eq(k,v){filters[k]=v;return this},
+   async maybeSingle(){const id=filters.broadcaster_id;return {data:table==='rewards_streamer_live_profiles'?(partners.has(id)?{broadcaster_id:id}:null):configs.get(id)||null}},
+   async upsert(row){configs.set(row.broadcaster_id,row);return {}}
+  };
+ }};
+ const app=express();app.use(express.json());
+ const user=(q,r,n)=>{const id=q.get('user');if(!id)return r.sendStatus(401);r.locals.session={twitchUserId:id};n()};
+ installFaceitWidget(app,db,'33','secret','key',async url=>{
+  if(url.includes('/history?'))return Response.json({items:[]});
+  const name=new URL(url).searchParams.get('nickname')||url.split('/').pop();
+  return Response.json({...profile,player_id:name,nickname:name});
+ },{user,origin:'https://dropso.test'});
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>server.close());
+ const base='http://127.0.0.1:'+server.address().port;
+ const call=(id,path='/api/streamer/faceit',init={})=>fetch(base+path,{...init,headers:{user:id,...init.headers}});
+ const save=(id,name,origin)=>call(id,undefined,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({nickname:name,opening:1700,broadcaster_id:'22'})});
+ assert.equal((await call('44','/streamer/faceit')).status,403);
+ assert.equal((await call('','/streamer/faceit')).status,401);
+ assert.match(await (await call('11','/streamer/faceit')).text(),/api\/streamer\/faceit/);
+ assert.equal((await save('11','A','https://other.test')).status,403);
+ for(const [id,name] of [['11','A'],['22','B']])assert.equal((await save(id,name,'https://dropso.test')).status,200);
+ const a=await (await call('11')).json(),b=await (await call('22')).json();
+ assert.equal(a.nickname,'A');assert.equal(b.nickname,'B');assert.notEqual(a.url,b.url);
+ const obs=token=>fetch(base+'/api/obs/faceit',{headers:{authorization:'Bearer '+token}});
+ const token=a.url.split('#')[1];
+ assert.equal((await (await obs(token)).json()).stats.nickname,'A');
+ assert.equal((await (await obs(b.url.split('#')[1])).json()).stats.nickname,'B');
+ assert.equal((await obs(token.replace('11.','22.'))).status,403);
+ partners.delete('11');assert.equal((await obs(token)).status,403);
+});
