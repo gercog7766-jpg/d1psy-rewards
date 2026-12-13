@@ -67,3 +67,23 @@ test('future Vault form sends the pool, personal cap and key goal together',asyn
   assert.deepEqual(fields,{week:'2026-11-16',pool:2100,cap:72,requiredKeys:2600});
  }finally{w.close()}
 });
+
+test('contributors can type after the last key and keep their code when the host opens verification',async()=>{
+ const dom=new JSDOM(vaultHtml,{runScripts:'outside-only',url:'https://test.local/vault'});
+ const w=dom.window,s=state(),q=id=>w.document.getElementById(id),attempts=[];
+ Object.assign(s,{total:s.threshold,balance:0,hasCode:true,codeEntry:false});
+ w.fetch=async(path,opts)=>{
+  if(opts?.body)attempts.push(JSON.parse(opts.body));
+  return {ok:true,json:async()=>path.endsWith('/code')?{accepted:true}:{...s}};
+ };
+ try{
+  w.eval(vaultJs);await until(()=>!q('vaultCode').disabled);
+  q('vaultCode').value='0007';
+  const submit=()=>q('vaultCodeForm').dispatchEvent(new w.Event('submit',{cancelable:true}));
+  submit();assert.equal(attempts.length,0);assert(q('vaultCodeSubmit').disabled);
+  s.codeEntry=true;q('vaultReload').click();await until(()=>!q('vaultCodeSubmit').disabled);
+  assert.equal(q('vaultCode').value,'0007');submit();await until(()=>attempts.length===1);
+  assert.equal(attempts[0].code,'0007');
+  await until(()=>q('vaultCode').value==='');
+ }finally{w.close()}
+});
