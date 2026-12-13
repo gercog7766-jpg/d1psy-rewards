@@ -18,26 +18,35 @@ test('Steam wallet quotes, durable debit, replay and refund use one ledger',asyn
    create table rewards_faceit_widget(id boolean);create table rewards_partner_faceit_widgets(broadcaster_id text);`);
   const sql=await readFile(new URL('../supabase/migrations/20261213200000_steam_topups.sql',import.meta.url),'utf8');
   await db.exec(sql);await db.exec(sql);
+  await db.exec(await readFile(new URL('../supabase/migrations/20261213210000_steam_minimums.sql',import.meta.url),'utf8'));
   const quote=async(c,a)=>(await db.query("select rewards_steam_quote('42',$1,$2) q",[c,a])).rows[0].q;
   assert.equal((await quote('KZT',1000)).coins,225);assert.equal((await quote('USD',1)).coins,129);assert.equal((await quote('RUB',100)).coins,135);
   await db.exec("update rewards_users set tier='lite'");assert.equal((await quote('RUB',1000)).coins,1337);
   await db.exec("update rewards_users set tier='plus'");assert.equal((await quote('RUB',1000)).coins,1330);
   await db.exec("update rewards_users set tier='free'");
+  for(const [currency,minimum] of [['RUB',50],['KZT',300],['USD',0.65]]){
+   const below=(minimum-.01).toFixed(2);
+   await assert.rejects(quote(currency,below),/below_minimum/);
+   const request=crypto.randomUUID(),cost=(await quote(currency,minimum)).coins;
+   const send=amount=>db.query("select rewards_steam_submit('42',$1,'example',$2,$3,$4) id",[request,currency,amount,cost]);
+   await assert.rejects(send(below),/below_minimum/);
+   const {rows}=await send(minimum);await db.query("select rewards_steam_review('123',$1,'cancelled')",[rows[0].id]);
+  }
   const debit=(id,amount,expected)=>db.query("select rewards_steam_submit('42',$1,'example',$2,$3,$4) id",[id,'RUB',amount,expected]);
   const request=crypto.randomUUID();
   await assert.rejects(debit(request,100,130),/price_changed/);
   await assert.rejects(debit(request,1000,1350),/insufficient_coins/);
   const id=(await debit(request,100,135)).rows[0].id;
-  assert.equal((await debit(request,100,135)).rows[0].id,id);assert.equal((await quote('RUB',1)).balance,865);
+  assert.equal((await debit(request,100,135)).rows[0].id,id);assert.equal((await quote('RUB',50)).balance,865);
   const review=(status,actor='123')=>db.query('select rewards_steam_review($1,$2,$3)',[actor,id,status]);
   await assert.rejects(review('cancelled','42'),/admin_required/);
   await db.exec("update rewards_steam_rates set fee=50 where currency='RUB'");
   await review('cancelled');await review('cancelled');await assert.rejects(review('sent'),/already_reviewed/);
-  assert.equal((await quote('RUB',1)).balance,1000);
+  assert.equal((await quote('RUB',50)).balance,1000);
   const sent=(await debit(crypto.randomUUID(),100,150)).rows[0].id;
   await db.query("select rewards_steam_review('123',$1,'sent')",[sent]);
   await assert.rejects(db.query("select rewards_steam_review('123',$1,'cancelled')",[sent]),/already_reviewed/);
-  assert.equal((await quote('RUB',1)).balance,850);
+  assert.equal((await quote('RUB',50)).balance,850);
  }finally{await db.close()}
 });
 test('player sees three currencies, private rate editor belongs to admin page',()=>{
