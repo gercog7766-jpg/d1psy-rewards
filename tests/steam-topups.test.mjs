@@ -48,3 +48,25 @@ test('player sees three currencies, private rate editor belongs to admin page',(
   }finally{dom.window.close()}
  }
 });
+
+test('Steam presets follow currency and manual amounts, and quote uses server price',async()=>{
+ const dom=new JSDOM(steamPage(false),{url:'https://dropso.test/steam-topup',runScripts:'outside-only'});
+ const w=dom.window,d=w.document,requests=[];
+ w.fetch=async(path,options)=>{
+  if(path.endsWith('/history'))return {ok:true,json:async()=>[]};
+  const payload=JSON.parse(options.body);requests.push(payload);
+  return {ok:true,json:async()=>({data:{coins:129,balance:5000,discount:0}})};
+ };
+ try{
+  w.eval(d.querySelector('script').textContent);
+  d.getElementById('loginHelp').click();assert.equal(d.getElementById('hint').hidden,false);
+  d.querySelector('[data-value="USD"]').click();d.querySelector('#presets button[value="5"]').click();
+  assert.equal(d.getElementById('amount').value,'5');
+  assert.equal(d.querySelector('#presets [aria-pressed="true"]').value,'5');
+  const amount=d.getElementById('amount');amount.value='1';amount.dispatchEvent(new w.Event('input'));
+  await new Promise(resolve=>setTimeout(resolve,220));
+  assert.deepEqual(requests.at(-1),{amount:1,currency:'USD'});
+  assert.equal(d.getElementById('cost').textContent,'129 монет');
+  assert.equal(d.querySelector('#presets [aria-pressed="true"]'),null);
+ }finally{w.close()}
+});

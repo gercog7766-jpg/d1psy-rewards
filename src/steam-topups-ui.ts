@@ -9,11 +9,22 @@ label{display:block;color:#dccde4;margin:12px 0 5px}input,select,button{font:inh
 .row{border-top:1px solid #463452;padding:12px 0;overflow-wrap:anywhere}.row button{margin:6px 6px 0 0}.rate{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end}.rate label{font-size:13px}.rate button{height:44px}
 @media(max-width:700px){.grid{grid-template-columns:1fr;gap:0}.hero{padding:14px 0}.hero:after{opacity:.65;width:38%}.hero h1{max-width:65%}.hero p{max-width:70%}.rate{grid-template-columns:1fr 1fr}.panel{padding:16px}}
 `;
-const player=`<header class="hero"><h1>Пополнение баланса <em>Steam</em></h1><p>Пополняй кошелёк Steam монетами Dropso.</p></header>
-<div class="grid"><section class="panel"><h2>Пополнение Steam</h2><label for="login">Логин Steam</label><input id="login" maxlength="64" autocomplete="off" placeholder="Логин для входа в Steam"><small>Нужен логин аккаунта. Ник в профиле может отличаться.</small>
-<label>Валюта кошелька</label><div class="choices" id="currencies"><button data-value="RUB" aria-pressed="true">₽ Рубли</button><button data-value="KZT" aria-pressed="false">₸ Тенге</button><button data-value="USD" aria-pressed="false">$ Доллары</button></div><label for="amount">Сумма пополнения</label><input id="amount" type="number" step=".01" min=".01" value="100" inputmode="decimal"></section>
-<section class="panel"><h2>Расчёт</h2><p>На кошелёк Steam поступит <b id="receive">—</b></p><div>Итоговая стоимость</div><div id="cost">—</div><p id="balance"></p><small>Скидка Lite — 1%, Plus — 1,5%. <span id="discount"></span></small><button id="submit" disabled>Отправить заявку →</button></section></div>
-<p id="feedback" role="status"></p><section class="panel"><h2>Мои заявки</h2><div id="rows"></div></section>`;
+const playerStyles=`
+body{background:radial-gradient(ellipse at 70% 8%,#321649 0%,transparent 47%),#100b1b}
+main{width:min(1210px,94%)}.hero{isolation:isolate;display:grid;align-content:center;min-height:clamp(240px,24vw,310px);padding:20px 2%;margin:0}.hero:after{inset:auto 0 auto auto;align-self:center;width:57%;aspect-ratio:808/373;border-radius:0;background:url('/steam-topup/art.webp') right 10.9%/179.21% auto no-repeat;mask-image:linear-gradient(90deg,transparent,#000 20%);opacity:1}
+.hero h1{position:relative;font-size:clamp(38px,4.6vw,64px);font-weight:850;max-width:60%;line-height:1;letter-spacing:-.045em;margin:0 0 12px}.hero h1:before{content:'';position:absolute;left:-15px;top:4%;height:90%;width:4px;transform:skew(-4deg);background:linear-gradient(#d764ff,#762bb8)}.hero p{margin:0;color:#e5d7ed;max-width:48%}
+.hero-tags,.quick{display:flex;flex-wrap:wrap;gap:8px}.hero-tags{margin-top:20px}.hero-tags span{font-size:13px;border:1px solid #664581;border-radius:8px;padding:5px 12px;background:#23152ecc}
+.grid{gap:20px}.grid>.panel{min-width:0;background:linear-gradient(162deg,#2c1c40 0%,#20142f 22%,#130e20 80%);box-shadow:inset 0 1px 0 #c493e638,inset 0 -12px 30px #602a8014}.panel h2{display:flex;align-items:center;gap:10px;font-weight:780}.symbol{color:#dda7fd;font:700 1.15em/1 system-ui}.inset,.receive,.total,.perk{border:1px solid #55415e;border-radius:13px;padding:16px;background:#181225}
+.inset label{font-weight:650;margin:15px 0 7px}.field-title{display:flex;align-items:baseline;justify-content:space-between}.field-title label{margin:0 0 6px}.help{font-size:13px;padding:0;border:none;background:none;color:#dfb3fa;text-decoration:underline}.inset input{background:#211b2c;min-height:46px}.choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.choices button,.quick button{background:linear-gradient(#30223f,#22192d);border-color:#543d68;font-weight:600}.choices [aria-pressed=true],.quick [aria-pressed=true]{border-color:#d397ff;background:linear-gradient(#59327a,#331e4f);box-shadow:inset 0 0 12px #bc57ef36,0 0 8px #ae43f323}.quick{margin-top:10px}.quick button{flex:1;padding:7px 3px;font-size:13px;white-space:nowrap}
+.receive,.total{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}.receive b{font-size:20px}.total{margin:12px 0;border-color:#bc915c;background:linear-gradient(110deg,#35263b,#33202e 60%,#4a2d28);box-shadow:inset 0 0 12px #f4bc5e12}.total #cost{font-size:clamp(23px,2.4vw,36px);line-height:1.1}.perk{display:flex;align-items:center;gap:14px;background:linear-gradient(120deg,#2e2041,#251631 75%,#472464);color:#e9ddf1}.perk strong{color:#ffda8b}.perk .symbol{font-size:26px;color:#ffda8b}.perk small{display:block}.note{font-size:13px;color:#d9c9e2;margin:13px 0 0}.note:empty,#feedback:empty{display:none}#submit{font-size:19px;border:1px solid #ffe6aa;box-shadow:0 4px 16px #eea12d21}#submit:disabled{opacity:.78}button:focus-visible,input:focus-visible{outline:2px solid #e0a4ff;outline-offset:3px}
+@media(max-width:700px){main{width:min(94%,560px)}.hero{min-height:190px;padding:20px 8px}.hero h1{font-size:clamp(29px,7vw,43px);max-width:70%}.hero h1:before{left:-7px;width:3px}.hero p{font-size:14px;max-width:60%}.hero:after{width:50%;right:-2%;opacity:.82}.hero-tags{margin-top:12px;gap:5px}.hero-tags span{font-size:11px;padding:3px 7px}.grid{gap:0}.inset,.receive,.total,.perk{padding:12px}.quick button{min-height:40px}}
+`;
+const player=`<header class="hero"><h1>Пополнение<br>баланса <em>Steam</em></h1><p>Пополняй кошелёк Steam монетами Dropso.</p><div class="hero-tags"><span>₽ Рубли</span><span>₸ Тенге</span><span>$ Доллары</span></div></header>
+<div class="grid"><section class="panel"><h2><i class="symbol" aria-hidden="true">▣</i> Пополнение Steam</h2><div class="inset"><div class="field-title"><label for="login">Логин Steam</label><button class="help" id="loginHelp" aria-expanded="false" aria-controls="hint">Как узнать?</button></div><input id="login" maxlength="64" autocomplete="off" placeholder="Введите логин Steam"><small id="hint" hidden>Укажи имя аккаунта, с которым входишь в Steam. Оно может отличаться от имени в профиле.</small>
+<label>Выбор валюты</label><div class="choices" id="currencies"><button data-value="RUB" aria-pressed="true">₽ Рубль</button><button data-value="KZT" aria-pressed="false">₸ Тенге</button><button data-value="USD" aria-pressed="false">$ Доллар</button></div>
+<label for="amount">Сумма пополнения</label><input id="amount" type="number" step=".01" min=".01" value="1000" inputmode="decimal"><div class="quick" id="presets" role="group" aria-label="Быстрый выбор суммы"></div><p class="note">Статус пополнения появится в разделе «Мои заявки».</p></div></section>
+<section class="panel"><h2><i class="symbol" aria-hidden="true">▦</i> Расчёт</h2><div class="receive">На кошелёк Steam <b id="receive">—</b></div><div class="total">Итоговая стоимость <b id="cost" aria-live="polite">—</b></div><div class="perk"><span class="symbol" aria-hidden="true">♛</span><div>Скидка Lite — <strong>1%</strong><br>Скидка Plus — <strong>1,5%</strong><small id="discount"></small></div></div><button id="submit" disabled>Пополнить Steam →</button><p class="note" id="balance"></p><p id="feedback" role="status"></p></section></div>
+<section class="panel"><h2>Мои заявки</h2><div id="rows"></div></section>`;
 const admin=`<h1>Пополнения Steam</h1><section class="panel"><h2>Курсы и комиссия</h2><div id="rates"></div></section><section class="panel"><h2>Заявки</h2><select id="filter"><option value="pending">Ожидают отправки</option><option value="sent">Отправлены</option><option value="cancelled">Отменены</option></select><p id="feedback" role="status"></p><div id="rows"></div><button id="prev">← Назад</button> <button id="next">Дальше →</button></section>`;
 const shared=`
 const el=id=>document.getElementById(id);
@@ -40,27 +51,36 @@ function renderRows(rows){
 `;
 const playerScript=`
 let currency='RUB', quote=null,seq=0,timer,busy=false;
+const presets={RUB:[500,1000,2000,5000],KZT:[1000,3000,6000,12000],USD:[5,10,20,50]};
+const number=new Intl.NumberFormat('ru-RU');
+function drawPresets(){
+ const buttons=presets[currency].map(value=>{const b=document.createElement('button');b.type='button';b.value=String(value);b.textContent=number.format(value)+' '+symbols[currency];return b});
+ el('presets').replaceChildren(...buttons);
+}
+el('presets').onclick=e=>{const b=e.target.closest('button');if(b&&!busy){el('amount').value=b.value;calculate()}};
+el('loginHelp').onclick=()=>{el('hint').hidden=!el('hint').hidden;el('loginHelp').setAttribute('aria-expanded',String(!el('hint').hidden))};
 function valid(){return /^[A-Za-z0-9_]{2,64}$/.test(el('login').value.trim())}
 function enabled(){el('submit').disabled=busy||!quote||!valid()||quote.balance<quote.coins}
 async function calculate(){
- const n=++seq,amount=Number(el('amount').value);quote=null;enabled();el('cost').textContent='—';el('receive').textContent=amount>0?amount+' '+symbols[currency]:'—';clearTimeout(timer);
+ const n=++seq,amount=Number(el('amount').value);quote=null;enabled();el('cost').textContent='—';el('receive').textContent=amount>0?number.format(amount)+' '+symbols[currency]:'—';clearTimeout(timer);
+ for(const b of el('presets').children)b.setAttribute('aria-pressed',String(Number(b.value)===amount));
  if(!Number.isFinite(amount)||amount<=0)return;
  timer=setTimeout(async()=>{try{const {data}=await api('/api/steam-topup/quote',{amount,currency});if(n!==seq)return;
- quote=data;el('cost').textContent=data.coins+' монет';el('balance').textContent='Баланс: '+data.balance+' монет'+(data.balance<data.coins?' · Недостаточно монет':'');el('discount').textContent=data.discount?'Твоя скидка '+data.discount+'% учтена.':'';
+ quote=data;el('cost').textContent=number.format(data.coins)+' монет';el('balance').textContent='Баланс: '+data.balance+' монет'+(data.balance<data.coins?' · Недостаточно монет':'');el('discount').textContent=data.discount?'Твоя скидка '+data.discount+'% учтена.':'';
  enabled()}catch(e){if(n===seq)show(e.message)}},160);
 }
-el('currencies').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;currency=b.dataset.value;for(const item of el('currencies').children)item.setAttribute('aria-pressed',String(item===b));calculate()};
+el('currencies').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;if(currency!==b.dataset.value){currency=b.dataset.value;el('amount').value=presets[currency][1];drawPresets()}for(const item of el('currencies').children)item.setAttribute('aria-pressed',String(item===b));calculate()};
 el('amount').oninput=calculate;el('login').oninput=enabled;
-async function history(){renderRows(await api('/api/steam-topup/history'))}
+async function loadHistory(){renderRows(await api('/api/steam-topup/history'))}
 el('submit').onclick=async()=>{
  if(!quote||busy)return;
  const payload={amount:Number(el('amount').value),currency,login:el('login').value.trim(),expected:quote.coins},key=JSON.stringify(payload);
  let saved;try{saved=JSON.parse(sessionStorage.getItem('steam-request')||'null')}catch{}
  const request=saved?.key===key?saved.request:crypto.randomUUID();
  sessionStorage.setItem('steam-request',JSON.stringify({key,request}));busy=true;enabled();
- try{await api('/api/steam-topup/submit',{...payload,request});sessionStorage.removeItem('steam-request');show('Заявка принята. Статус появится в истории.');await history()}catch(e){show(e.message)}finally{busy=false;calculate()}
+ try{await api('/api/steam-topup/submit',{...payload,request});sessionStorage.removeItem('steam-request');show('Заявка принята. Статус появится в истории.');await loadHistory()}catch(e){show(e.message)}finally{busy=false;calculate()}
 };
-calculate();history().catch(e=>show(e.message));
+drawPresets();calculate();loadHistory().catch(e=>show(e.message));
 `;
 const adminScript=`
 let offset=0,sequence=0;
@@ -77,4 +97,4 @@ async function load(){const n=++sequence;try{const d=await api('/api/admin/steam
  if(!d.rows.length&&offset){offset-=50;return load()}renderRows(d.rows);if(!el('rates').children.length)renderRates(d.rates);el('prev').disabled=!offset;el('next').disabled=d.rows.length<50}catch(e){show(e.message)}}
 el('filter').onchange=()=>{offset=0;load()};el('prev').onclick=()=>{offset=Math.max(0,offset-50);load()};el('next').onclick=()=>{offset+=50;load()};load();
 `;
-export function steamPage(manage:boolean){return '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Пополнение Steam · Dropso</title><style>'+styles+'</style></head><body><main><nav><a href="'+(manage?'/admin':'/account')+'">← '+(manage?'Админка':'Главная')+'</a></nav>'+(manage?admin:player)+'<script>'+shared+(manage?adminScript:playerScript)+'</script></main></body></html>'}
+export function steamPage(manage:boolean){return '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Пополнение Steam · Dropso</title><style>'+styles+(manage?'':playerStyles)+'</style></head><body><main><nav><a href="'+(manage?'/admin':'/account')+'">← '+(manage?'Админка':'Главная')+'</a></nav>'+(manage?admin:player)+'<script>'+shared+(manage?adminScript:playerScript)+'</script></main></body></html>'}
