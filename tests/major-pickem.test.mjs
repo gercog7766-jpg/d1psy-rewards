@@ -461,6 +461,17 @@ test('Playoff migration settles Stage 3 exactly once and validates all seven pic
  assert.equal(saved.tokens,21);assert.equal(saved.medal,3);
  await db.exec("reset role;update rewards_major_pickem_stages set lock_at=now()-interval '1 second' where stage=4;set role service_role");
  await assert.rejects(call('alice',picks),/stage_locked/);
+ await db.exec("reset role; update rewards_major_pickem_picks set saved_at=(select lock_at-interval '1 second' from rewards_major_pickem_stages where stage=4) where stage=4; insert into rewards_major_pickem_entries(user_id,paid,tokens,medal) select id,250,2,4 from rewards_users where twitch_user_id='bob'");
+ const finalMigration=await readFile(new URL('../supabase/migrations/20261213200000_major_pickem_final.sql',import.meta.url),'utf8');
+ await assert.rejects(db.exec(finalMigration),/swiss_stages_not_settled/);
+ const winners={"qf-1":"g2","qf-2":"navi","qf-3":"1win","qf-4":"furia","sf-1":"navi","sf-2":"furia","final":"furia"};
+ await db.query("insert into rewards_major_pickem_picks(stage,user_id,selections,saved_at) select 4,id,$1,(select lock_at-interval '1 second' from rewards_major_pickem_stages where stage=4) from rewards_users where twitch_user_id='bob'",[winners]);
+ // The preceding Swiss stages have already been settled in production.
+ await db.exec("insert into rewards_major_pickem_results(stage,results) values(1,'{}'),(2,'{}')");
+ await db.exec(finalMigration);await db.exec(finalMigration);
+ assert.deepEqual((await db.query("select u.twitch_user_id,e.tokens,e.medal from rewards_major_pickem_entries e join rewards_users u on u.id=e.user_id order by u.twitch_user_id")).rows,[{twitch_user_id:'alice',tokens:24,medal:3},{twitch_user_id:'bob',tokens:9,medal:5}]);
+ assert.deepEqual((await db.query("select results from rewards_major_pickem_results where stage=4")).rows[0].results,winners);
+ await assert.rejects(db.query('select rewards_major_pickem_settle(4,$1)',[{...winners,final:'navi'}]),/stage_already_settled/);
  }finally{await db.close()}
 });
 test('Playoff UI opens four quarterfinals, derives two semis and final, and saves seven winners',async()=>{
@@ -490,7 +501,10 @@ test('Playoff UI opens four quarterfinals, derives two semis and final, and save
  const teamsIn=round=>Array.from(d.querySelectorAll('[data-round="'+round+'"] [data-team]'),b=>b.dataset.team);
  assert.deepEqual(teamsIn(1),['g2','navi','1win','furia']);
  assert.deepEqual(teamsIn(2),['navi','furia']);
- assert.deepEqual(Array.from(d.querySelectorAll('.map-score'),n=>n.textContent),['2','0','0','2','0','2','2','1','0','2','0','2']);
+ assert.deepEqual(Array.from(d.querySelectorAll('.map-score'),n=>n.textContent),['2','0','0','2','0','2','2','1','0','2','0','2','1','3']);
+ assert.equal(d.querySelector('[data-match="final"][data-team="furia"]').getAttribute('aria-pressed'),'true');
+ assert.equal(d.querySelector('[data-match="final"][data-team="navi"]').getAttribute('aria-pressed'),'false');
+ assert.equal(d.getElementById('bracketHint').textContent,'Завершено матчей: 7 / 7');
  d.getElementById('predictionMode').click();assert.equal(d.querySelectorAll('.map-score').length,0);
  assert.deepEqual(teamsIn(1),['g2','fut','vitality','furia']);
  }finally{window.close()}

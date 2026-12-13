@@ -120,5 +120,6 @@ export const majorMatchResults: Record<number, Record<string, {winner:string; sc
     'qf-4': {winner:'furia', scores:{furia:2, spirit:1}},
     'sf-1': {winner:'navi', scores:{g2:0, navi:2}},
     'sf-2': {winner:'furia', scores:{'1win':0, furia:2}},
+    final: {winner:'furia', scores:{navi:1, furia:3}},
   },
 };
