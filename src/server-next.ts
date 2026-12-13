@@ -9,6 +9,7 @@ import {installClans} from './clans.js';
 import {installClanChatAuthorization,startClanPresencePoller} from './clan-chat-presence.js';
 import {installLiveBoost} from './live-boost.js';
 import {installLiveEconomy} from './live-economy.js';
+import {installSteamTopups} from './steam-topups.js';
 import {installFaceitWidget} from './faceit-widget.js';
 import {installPartnerLive} from './partner-live.js';
 import {installPartnerWidgetThemes} from './partner-widget-theme.js';
@@ -125,6 +126,7 @@ app.use((req:express.Request,res:express.Response,next:express.NextFunction)=>{
   if(!res.headersSent)res.status(503).json({error:'admin_lookup_failed'});
  });
 });
+installSteamTopups(app,db,requireUser,TWITCH_PRIMARY_BROADCASTER_ID,new URL(APP_URL).origin);
 installFaceitWidget(app,db,TWITCH_PRIMARY_BROADCASTER_ID,SESSION_SECRET,process.env.FACEIT_API_KEY,fetch,{user:requireUser,origin:new URL(APP_URL).origin});
 installPartnerLive(app,db,requireUser,new URL(APP_URL).origin);
 installPartnerWidgetThemes(app,db,requireUser,new URL(APP_URL).origin,TWITCH_PRIMARY_BROADCASTER_ID);

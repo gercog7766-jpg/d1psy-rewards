@@ -60,8 +60,8 @@ test('recent form deduplicates games and keeps missing metrics distinct from zer
 test('two approved streamers have isolated configurations, revocable OBS access and a shared server key',async t=>{
  const partners=new Set(['11','22']),configs=new Map();
  const db={from(table){
-  const filters={};
-  return {select(){return this},eq(k,v){filters[k]=v;return this},
+  const filters={};let change;
+  return {update(v){change=v;return this},async single(){const row=configs.get(filters.broadcaster_id);if(!row)return {error:{message:'missing'}};Object.assign(row,change);return {data:row}},select(){return this},eq(k,v){filters[k]=v;return this},
    async maybeSingle(){const id=filters.broadcaster_id;return {data:table==='rewards_streamer_live_profiles'?(partners.has(id)?{broadcaster_id:id}:null):configs.get(id)||null}},
    async upsert(row){configs.set(row.broadcaster_id,row);return {}}
   };
@@ -86,6 +86,13 @@ test('two approved streamers have isolated configurations, revocable OBS access 
  assert.equal(a.nickname,'A');assert.equal(b.nickname,'B');assert.notEqual(a.url,b.url);
  const obs=token=>fetch(base+'/api/obs/faceit',{headers:{authorization:'Bearer '+token}});
  const token=a.url.split('#')[1];
+ const style={accent:'#6040ff',panel:'#0f1122',glow:false};
+ const setTheme=body=>call('11','/api/streamer/faceit/appearance',{method:'POST',headers:{Origin:'https://dropso.test','Content-Type':'application/json'},body:JSON.stringify(body)});
+ assert.equal((await setTheme({...style,accent:'bad'})).status,400);
+ assert.equal((await setTheme(style)).status,200);
+ assert.deepEqual((await (await obs(token)).json()).stats.appearance,style);
+ assert.deepEqual((await (await call('11')).json()).appearance,style);
+ assert.deepEqual((await (await call('22')).json()).appearance,{});
  assert.equal((await (await obs(token)).json()).stats.nickname,'A');
  assert.equal((await (await obs(b.url.split('#')[1])).json()).stats.nickname,'B');
  assert.equal((await obs(token.replace('11.','22.'))).status,403);

@@ -1,4 +1,5 @@
 import {streamerTabsCss,streamerTabsHtml} from './streamer-tabs.js';
+import {z} from 'zod';
 import {createHmac} from 'node:crypto';
 import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
@@ -8,6 +9,7 @@ type Match={match_id:string;finished_at:number;teams:Record<string,{players:{pla
 type Profile={player_id:string;nickname:string;games?:{cs2?:{faceit_elo:number;skill_level:number}}};
 const dayOf=(at:number)=>new Date(at+3*3600000).toISOString().slice(0,10);
 const minute=60000;
+const themeSchema=z.object({accent:z.string().regex(/^#[a-f0-9]{6}$/i),panel:z.string().regex(/^#[a-f0-9]{6}$/i),glow:z.boolean()}).strict();
 
 export async function faceitStats(profile:Profile,at:number,get:(path:string)=>Promise<{items:Match[]}>){
  const game=profile.games?.cs2;
@@ -78,7 +80,7 @@ export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string
   const primary=id===ownerId,table=primary?'rewards_faceit_widget':partnerTable;
   const column=primary?'id':'broadcaster_id',value=primary?true:id;
   async function config(){
-   const {data,error}=await db.from(table).select('player_id,nickname,day,opening_elo').eq(column,value).maybeSingle();
+   const {data,error}=await db.from(table).select('player_id,nickname,day,opening_elo,appearance').eq(column,value).maybeSingle();
    if(error)throw Error('Настройки недоступны. Проверь миграцию FACEIT.');
    return data;
   }
@@ -92,7 +94,7 @@ export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string
     const {error}=await db.from(table).update({day:stats.day,opening_elo:opening}).eq(column,value).eq('player_id',row.player_id);
     if(error)throw Error('Не удалось сохранить начальный ELO.');
    }
-   return {...stats,playerId:row.player_id as string,delta:opening==null?null:stats.elo-opening};
+   return {...stats,appearance:row.appearance??{},playerId:row.player_id as string,delta:opening==null?null:stats.elo-opening};
   }
   type Snapshot=Awaited<ReturnType<typeof sample>>;
   let snapshot:Snapshot=null,lastTry=0,stale=true,queue:Promise<unknown>=Promise.resolve();
@@ -124,7 +126,15 @@ export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string
     snapshot=null;lastTry=0;
    });await refresh();r.json({ok:true})}catch(e){r.status(503).json({error:(e as Error).message})}
   };
-  return {config,refresh,extended,save};
+  const appearance:RequestHandler=async(q,r)=>{
+   const parsed=themeSchema.safeParse(q.body);if(!parsed.success)return void r.sendStatus(400);
+   try{await serial(async()=>{
+    const {error}=await db.from(table).update({appearance:parsed.data}).eq(column,value).select(column).single();
+    if(error)throw error;
+    if(snapshot)snapshot={...snapshot,appearance:parsed.data};
+   });r.json({ok:true})}catch{r.status(503).json({error:'Не удалось сохранить оформление.'})}
+  };
+  return {config,refresh,extended,save,appearance};
  }
  const runtimes=new Map<string,ReturnType<typeof createRuntime>>();
  function runtime(id:string){
@@ -134,10 +144,12 @@ export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string
  }
  const settings:RequestHandler=async(_q,r)=>{
   const id=r.locals.session.twitchUserId;
-  try{const row=await runtime(id).config();r.json({nickname:row?.nickname||'',keyReady:!!key,url:row?'/obs/faceit#'+tokenFor(id):null,opening:row?.day===dayOf(Date.now())?row.opening_elo:null})}
+  try{const row=await runtime(id).config();r.json({appearance:row?.appearance??{},nickname:row?.nickname||'',keyReady:!!key,url:row?'/obs/faceit#'+tokenFor(id):null,opening:row?.day===dayOf(Date.now())?row.opening_elo:null})}
   catch(e){r.status(503).json({error:(e as Error).message})}
  };
  const save:RequestHandler=(q,r,n)=>runtime(r.locals.session.twitchUserId).save(q,r,n);
+ const appearance:RequestHandler=(q,r,n)=>runtime(r.locals.session.twitchUserId).appearance(q,r,n);
+ app.post('/api/admin/faceit/appearance',owner,appearance);
  app.get('/admin/faceit',owner,(_q,r)=>r.send(faceitAdminHtml));
  app.get('/api/admin/faceit',owner,settings);
  app.post('/api/admin/faceit',owner,save);
@@ -153,6 +165,7 @@ export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string
    .replace('Для подключения нужен FACEIT_API_KEY в окружении сервера.','Подключение FACEIT временно недоступно.');
   app.get('/streamer/faceit',partners.user,access,(_q,r)=>r.send(page));
   app.get('/api/streamer/faceit',partners.user,access,settings);
+  app.post('/api/streamer/faceit/appearance',partners.user,access,appearance);
   app.post('/api/streamer/faceit',partners.user,access,save);
  }
  // Capture the opening rating after Moscow midnight even when OBS is closed.
