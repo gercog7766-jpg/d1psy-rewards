@@ -22,6 +22,8 @@ body[data-ds-home-profile]{background:radial-gradient(ellipse at 50% 30%,#3f125d
 body[data-ds-home-profile]>.dropso-site-header,body[data-ds-home-profile] .desktop-account-sidebar,body[data-ds-home-profile] .account-art-rails{display:none!important}
 body[data-ds-home-profile] .desktop-account-layout{display:block!important;width:min(100%,1720px)!important;max-width:1720px!important;padding:0!important;margin:0 auto!important}
 body[data-ds-home-profile] main{box-sizing:border-box!important;width:min(100%,1720px)!important;max-width:1720px!important;min-height:0!important;margin:0 auto!important;padding:18px 24px 36px!important;border:0!important;background:transparent!important;box-shadow:none!important}
+body[data-ds-home-profile=home] main:not([data-ds-home-ready])>:not(.ds-new-home),
+body[data-ds-home-profile=profile] main:not([data-ds-home-ready])>:not(.ds-new-profile){display:none!important}
 body[data-ds-home-profile] main>.top{display:none!important}
 body[data-ds-home-profile] main>[data-ds-section-hidden]{display:none!important}
 body[data-ds-home-profile] .ds-new-header{width:min(100%,1720px);max-width:1720px;margin:0 auto;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 24px;border-bottom:1px solid #633b7b;position:relative;z-index:60}
@@ -90,6 +92,8 @@ body[data-ds-home-profile] .ds-profile-hero.profile-head{padding:24px 32px;borde
 .ds-profile-avatar{position:relative}.ds-profile-decorations{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.ds-profile-decorations:empty{display:none}.ds-profile-identity #dsProfileBio{font-weight:400;color:#dccce6;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}.ds-profile-identity #dsProfileBio[hidden]{display:none!important}
 @media(max-width:700px){body[data-ds-home-profile] .ds-profile-hero.profile-head{padding:18px 14px}}`;
 const cachedHomeCss=cacheDecorativeArtwork(css).replace('</style>',tradeSettingsCss+profileCosmeticsCss+navigationPolishCss+activeRaidsCss+'</style>');
+const profileRequested="new URLSearchParams(location.search).get('view')==='profile'||['#inventory','#trade-settings'].includes(location.hash)";
+const initialView='<script id="dsInitialView">document.body.dataset.dsHomeProfile=('+profileRequested+')?"profile":"home"</script>';
 const script=String.raw`<script id="dsHomeProfileScript">(()=>{
  ${profileStyleJs}
  ${menuBehaviorJs}
@@ -107,7 +111,7 @@ const script=String.raw`<script id="dsHomeProfileScript">(()=>{
 
  let styleLoading=false,styleLoaded=false;
  function loadProfileStyle(){if(styleLoading||styleLoaded)return;styleLoading=true;fetch('/api/me/profile-style',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(!data||!window.document)return;const style=data.style||{},hero=profile.querySelector('.ds-profile-hero'),face=profile.querySelector('.ds-profile-avatar');applyStyle(hero,face,style);const decorations=el('dsProfileDecorations'),nodes=[];if(style.advent?.includes('cold_blood')){const t=document.createElement('span');t.className='advent-profile-title';t.textContent='COLD BLOOD';nodes.push(t)}if(style.title)nodes.push(titleNode(style.title));nodes.push(...starsNodes(style),...s2Nodes(style));if(style.advent?.includes('advent_drops_2026')){const t=document.createElement('span');t.className='advent-profile-medal';t.textContent='❄ Advent Drops 2026';nodes.push(t)}decorations.replaceChildren(...nodes);const bio=el('dsProfileBio');bio.textContent=typeof style.bio==='string'?style.bio:'';bio.hidden=!bio.textContent;const headerAvatar=document.querySelector('.ds-header-avatar');if(headerAvatar){headerAvatar.classList.add('avatar');for(const key of ['frame','starsFrame','s2Frame']){if(face.dataset[key])headerAvatar.dataset[key]=face.dataset[key];else delete headerAvatar.dataset[key]}}styleLoaded=true}).catch(()=>{}).finally(()=>{styleLoading=false})}
- function switchView(){const isProfile=new URLSearchParams(location.search).get('view')==='profile'||['#inventory','#trade-settings'].includes(location.hash);document.body.dataset.dsHomeProfile=isProfile?'profile':'home';
+ function switchView(){const isProfile=${profileRequested};document.body.dataset.dsHomeProfile=isProfile?'profile':'home';
  if(panel.parentElement!==main)main.append(panel);if(tradeSettings&&tradeSettings.parentElement!==main)main.append(tradeSettings);for(const n of main.children){if(n.matches('script,style'))continue;n.toggleAttribute('data-ds-section-hidden',isProfile?n!==profile&&n!==panel&&n!==tradeSettings:n!==home)}
  if(isProfile){profile.after(panel);if(tradeSettings)panel.after(tradeSettings);loadProfileStyle();if(location.hash==='#trade-settings'&&tradeSettings)requestAnimationFrame(()=>tradeSettings.scrollIntoView?.({block:'start'}))}else{main.prepend(home);void refreshRaids();}}
  switchView();window.addEventListener('hashchange',switchView);
@@ -121,7 +125,7 @@ const script=String.raw`<script id="dsHomeProfileScript">(()=>{
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();</script>`;
-export function withHomeProfile(html:string,path:string){
+export function withHomeProfile(html:string,path:string,profileView=false){
  if(path!=='/account')return withSharedPlayerHeader(html,path);
  if(path!=='/account'||!html.includes('id="inventory"')||!html.includes('data-account-design="neon"')||html.includes('id="dsHomeProfileStyle"'))return html;
  html=html.replace('<a class="dropso-streamer-entry" href="/streamer">Стримерская</a>','');
@@ -129,7 +133,7 @@ export function withHomeProfile(html:string,path:string){
  const winterfestBanner=Date.now()>=Date.parse('2026-12-06T21:00:00Z')?'<a id="dsWinterfest" href="/winterfest" aria-label="DROPSO WINTERFEST"><span>❄ НОВОГОДНЕЕ СОБЫТИЕ · 7–31 ДЕКАБРЯ</span><strong>DROPSO WINTERFEST 2026</strong><small>30 призов · 5 ножей · 25 скинов · Собирай билеты →</small></a>':'';
  const winterfestCss='<style>#dsWinterfest{display:flex;flex-direction:column;justify-content:center;gap:7px;min-height:180px;padding:24px;margin:12px 0;border:1px solid var(--chosen-frame,#d5b66b);border-radius:16px;background:linear-gradient(90deg,#140c22,#140c22d0 45%,transparent),url(/winterfest/art.webp) center right/cover;color:#fff;text-decoration:none;box-shadow:var(--chosen-glow,0 0 15px #8e3cff33)}#dsWinterfest span{font-size:12px;font-weight:800;color:#f5ce70}#dsWinterfest strong{font-size:clamp(25px,4vw,48px);font-style:italic;line-height:1;font-weight:950}#dsWinterfest small{font-size:14px;color:#e3d6ec}</style>';
 
- return insertHeaderStyle(html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="home">'+header).replace(/<main\b[^>]*>/i,m=>m+home.replace('<div class="ds-home-grid">',winterfestBanner+'<div class="ds-home-grid">')+profile),cachedHomeCss+winterfestCss+replacementUiAssets).replace('</body>',()=>script+'</body>');
+ return insertHeaderStyle(html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="'+(profileView?'profile':'home')+'">'+initialView+header).replace(/<main\b[^>]*>/i,m=>m+home.replace('<div class="ds-home-grid">',winterfestBanner+'<div class="ds-home-grid">')+profile),cachedHomeCss+winterfestCss+replacementUiAssets).replace('</body>',()=>script+'</body>');
 }
 function insertHeaderStyle(html:string,style:string){return /<\/head>/i.test(html)?html.replace(/<\/head>/i,()=>style+'</head>'):html.replace(/<body\b/i,()=>style+'<body')}
 

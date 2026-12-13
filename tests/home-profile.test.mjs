@@ -87,3 +87,17 @@ test('contracts appear in the desktop header and phone Menu, never as a bottom t
  }finally{w.close()}
  }
 });
+
+test('profile and inventory deep links select their view before deferred scripts or API calls',()=>{
+ for(const [suffix,serverProfile,view] of [['',false,'home'],['?view=profile',true,'profile'],['#inventory',false,'profile'],['#trade-settings',false,'profile']]){
+  const dom=new JSDOM(withHomeProfile(fixture,'/account',serverProfile),{url:'https://dropso.test/account'+suffix,runScripts:'outside-only'});
+  try{
+   const w=dom.window,d=w.document;
+   assert.equal(d.body.dataset.dsHomeProfile,serverProfile?'profile':'home');
+   w.eval(d.getElementById('dsInitialView').textContent);
+   assert.equal(d.body.dataset.dsHomeProfile,view);
+   const other=d.querySelector(view==='home'?'.ds-new-profile':'.ds-new-home');
+   assert.equal(w.getComputedStyle(other).display,'none');
+  }finally{dom.window.close()}
+ }
+});

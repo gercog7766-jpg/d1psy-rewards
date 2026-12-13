@@ -1,3 +1,4 @@
+import {routeStyles} from './route-styles.js';
 // Final, route-scoped presentation layer. It deliberately leaves application
 // markup, game boards, control IDs and the existing API contracts intact.
 export function dropsoPageKind(path:string):string|null {
@@ -232,9 +233,11 @@ body[data-dropso-page=game] main :where(button,.cell){touch-action:manipulation}
 @media(max-width:760px){body[data-dropso-page=game] main :where(.leaderboard p,.rules p,.lead,.intro,.description){font-size:15px}body[data-dropso-page=game] main :where(h1,.hero h1){font-size:clamp(30px,7vw,40px)}}
 </style>`;
 
+const stylesForPage=routeStyles(css,'page');
+
 export function withDropsoPagePolish(html:string,path:string){
   const kind=dropsoPageKind(path);
   if(!kind||!html.includes('data-dropso-shell')||html.includes('id="dropsoPagePolish"')||!/<body\b/i.test(html))return html;
   const body=html.replace(/<body\b([^>]*)>/i,(_match,attrs)=>`<body${attrs} data-dropso-page="${kind}">`);
-  return /<\/head>/i.test(body)?body.replace(/<\/head>/i,()=>css+'</head>'):body.replace(/<body\b/i,()=>css+'<body');
+  return /<\/head>/i.test(body)?body.replace(/<\/head>/i,()=>stylesForPage(kind)+'</head>'):body.replace(/<body\b/i,()=>stylesForPage(kind)+'<body');
 }

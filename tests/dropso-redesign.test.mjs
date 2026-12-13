@@ -43,13 +43,13 @@ test('versioned HTML points at one release and does not retain obsolete HTML',as
  const release='a'.repeat(40),old='b'.repeat(40);
  const page='<!doctype html><html><head><script src="/vault.js?v=1"></script><link rel="stylesheet" href="/live-chat.css"><script src="https://cdn.example.test/a.js"></script><script>const sample=\'<script src="/fake.js">\';</script></head><body><main>Current</main></body></html>';
  const fresh=withReleaseAssets(page,release);assert(fresh.includes('/vault.js?v=1&amp;release='+release));assert(fresh.includes('/live-chat.css?release='+release));assert(fresh.includes('https://cdn.example.test/a.js'));assert(!fresh.includes('/fake.js?release'));assert.equal(withReleaseAssets(fresh,release),fresh);assert(!withReleaseAssets(fresh,old).includes(release));assert.equal(withReleaseAssets(page,'bad'),page);
- installSiteScrollbars();const app=express();app.get('/bonuses',(_q,r)=>r.send(page));const server=app.listen(0);try{const res=await fetch('http://127.0.0.1:'+server.address().port+'/bonuses');assert.equal(res.headers.get('cache-control'),htmlCacheControl);assert.equal(res.headers.get('pragma'),'no-cache');assert((await res.text()).includes('dropsoFirstPaint'));}finally{await new Promise(r=>server.close(r))}
+ installSiteScrollbars();const app=express();app.get('/bonuses',(_q,r)=>r.send(page));const server=app.listen(0);try{const res=await fetch('http://127.0.0.1:'+server.address().port+'/bonuses');assert.equal(res.headers.get('cache-control'),htmlCacheControl);assert.equal(res.headers.get('pragma'),'no-cache');assert(!(await res.text()).includes('dropsoFirstPaint'));}finally{await new Promise(r=>server.close(r))}
 });
 
 import {destinationGroups} from '../src/site-navigation.ts';
-test('every player route receives the shared width and initial-paint guard; wide market routes stay wide',()=>{
+test('every player route receives the shared width and visible first paint; wide market routes stay wide',()=>{
  const page='<!doctype html><html><head></head><body><main>Page</main></body></html>';
- for(const [href] of destinationGroups.flatMap(g=>g.links)){const path=href.split('#')[0],html=withDropsoRedesign(withSiteNavigation(page,path),path);assert(html.includes('id="dropsoFirstPaint"'),path);assert(html.includes('--ds-page-max:1720px'),path);assert.equal(html.includes('id="dropsoSiteSidebar"'),!['/account','/shop','/upgrader'].includes(path),path)}
+ for(const [href] of destinationGroups.flatMap(g=>g.links)){const path=href.split('#')[0],html=withDropsoRedesign(withSiteNavigation(page,path),path);assert(!html.includes('id="dropsoFirstPaint"'),path);assert(html.includes('--ds-page-max:1720px'),path);assert.equal(html.includes('id="dropsoSiteSidebar"'),!['/account','/shop','/upgrader'].includes(path),path)}
 });
 
-test('implicit head receives the same first-paint guard',()=>{const html=withDropsoRedesign(withSiteNavigation('<!doctype html><html><meta charset="utf-8"><body><main>Page</main></body></html>','/bonuses'),'/bonuses');assert(html.includes('id="dropsoFirstPaint"'));assert(html.includes('data-dropso-redesign="bonuses"'))});
+test('implicit head renders without a JavaScript visibility gate',()=>{const html=withDropsoRedesign(withSiteNavigation('<!doctype html><html><meta charset="utf-8"><body><main>Page</main></body></html>','/bonuses'),'/bonuses');assert(!html.includes('id="dropsoFirstPaint"'));assert(html.includes('data-dropso-redesign="bonuses"'))});
