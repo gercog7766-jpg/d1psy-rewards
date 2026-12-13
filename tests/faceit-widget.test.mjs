@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import {faceitStats,installFaceitWidget} from '../src/faceit-widget.ts';
+import {faceitStats,recentForm,installFaceitWidget} from '../src/faceit-widget.ts';
 
 const profile={player_id:'p',nickname:'Raven',games:{cs2:{faceit_elo:1988,skill_level:9}}};
 function match(id,time,winner){
@@ -19,7 +19,7 @@ test('Moscow day uses match end, winner side, deduplication and every history pa
   assert.deepEqual(stats,{day:'2026-12-14',nickname:'Raven',elo:1988,level:9,wins:1,losses:1});
 });
 test('owner connects profile and protected OBS reads cached data with optional opening ELO',async t=>{
-  let row,historyReads=0;
+  let row,historyReads=0,extendedReads=0;
   const db={from(){return {
     select(){return {eq(){return {maybeSingle:async()=>({data:row})}}}},
     upsert:async value=>{row=value;return {}}
@@ -27,6 +27,7 @@ test('owner connects profile and protected OBS reads cached data with optional o
   const app=express();app.use(express.json(),(q,r,next)=>{r.locals.session={twitchUserId:q.get('test-user')};next()});
   installFaceitWidget(app,db,'owner','secret','server-only',async(url,options)=>{
     assert.equal(options.headers.Authorization,'Bearer server-only');
+    if(url.includes('/games/cs2/stats?')){extendedReads++;return Response.json({items:[{stats:{'Match Id':'x',Result:'1',Kills:'18'}}]})}
     if(url.includes('/history?')){historyReads++;return Response.json({items:[match('a',Math.floor(Date.now()/1000),'faction1')]})}
     return Response.json(profile);
   });
@@ -38,10 +39,20 @@ test('owner connects profile and protected OBS reads cached data with optional o
   assert.equal((await save(null)).status,200);
   const config=await (await get('/api/admin/faceit',{headers})).json();
   assert.ok(!JSON.stringify(config).includes('server-only'));
-  const overlay=()=>get('/api/obs/faceit',{headers:{Authorization:'Bearer '+config.url.split('#')[1]}}).then(r=>r.json());
+  const overlay=(query='')=>get('/api/obs/faceit'+query,{headers:{Authorization:'Bearer '+config.url.split('#')[1]}}).then(r=>r.json());
   assert.equal((await overlay()).stats.delta,null);
   assert.equal((await overlay()).stats.wins,1);
   assert.equal(historyReads,1);
+  assert.equal(extendedReads,0);
+  assert.equal((await overlay('?stats=1')).recent.kills,18);
+  assert.deepEqual((await overlay('?stats=1')).recent.form,['W']);
+  assert.equal(extendedReads,1);
   assert.equal((await save(2010)).status,200);
   assert.equal((await overlay()).stats.delta,-22);
+});
+
+test('recent form deduplicates games and keeps missing metrics distinct from zero',()=>{
+  const game={stats:{'Match Id':'one',Result:'0',Kills:'0',ADR:'','Headshots %':'30','K/D Ratio':'0.5'}};
+  const form=recentForm([game,game,{stats:{'Match Id':'two',Result:'1',Kills:20,ADR:'80'}}]);
+  assert.deepEqual(form,{count:2,kills:10,adr:80,hs:30,kr:null,kd:0.5,winrate:50,form:['L','W']});
 });

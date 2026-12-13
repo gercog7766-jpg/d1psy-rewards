@@ -31,6 +31,28 @@ export async function faceitStats(profile:Profile,at:number,get:(path:string)=>P
  throw Error('FACEIT вернул слишком много матчей.');
 }
 
+type StatLine=Record<string,unknown>;
+export function recentForm(items:{stats?:StatLine}[]){
+ const unique=new Map<string,StatLine>();
+ for(const {stats} of items){
+  const id=stats?.['Match Id'];
+  if(stats&&typeof id==='string'&&!unique.has(id))unique.set(id,stats);
+ }
+ const rows=[...unique.values()].slice(0,20);
+ function values(field:string){
+  return rows.map(row=>row[field]).filter(v=>typeof v==='number'||typeof v==='string'&&v.trim()!=='')
+   .map(Number).filter(v=>Number.isFinite(v)&&v>=0);
+ }
+ function mean(field:string){
+  const numbers=values(field);
+  return numbers.length?numbers.reduce((a,b)=>a+b,0)/numbers.length:null;
+ }
+ const results=rows.map(row=>String(row.Result)).filter(v=>v==='0'||v==='1');
+ return {count:rows.length,winrate:results.length?100*results.filter(v=>v==='1').length/results.length:null,
+  kills:mean('Kills'),kd:mean('K/D Ratio'),kr:mean('K/R Ratio'),adr:mean('ADR'),hs:mean('Headshots %'),
+  form:rows.slice(0,5).map(row=>String(row.Result)==='1'?'W':String(row.Result)==='0'?'L':'—')};
+}
+
 export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string,secret:string,key=process.env.FACEIT_API_KEY,request=fetch){
  const table='rewards_faceit_widget',token=createHmac('sha256',secret).update('faceit-overlay:'+ownerId).digest('base64url');
  const owner:RequestHandler=(_q,r,next)=>{if(r.locals.session?.twitchUserId===ownerId)next();else r.sendStatus(403)};
@@ -55,7 +77,7 @@ export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string
    const {error}=await db.from(table).update({day:stats.day,opening_elo:opening}).eq('id',true).eq('player_id',row.player_id);
    if(error)throw Error('Не удалось сохранить начальный ELO.');
   }
-  return {...stats,delta:opening==null?null:stats.elo-opening};
+  return {...stats,playerId:row.player_id as string,delta:opening==null?null:stats.elo-opening};
  }
  type Snapshot=Awaited<ReturnType<typeof sample>>;
  let snapshot:Snapshot=null,lastTry=0,stale=true,queue:Promise<unknown>=Promise.resolve();
@@ -67,6 +89,14 @@ export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string
   }
   return {stats:snapshot?.day===dayOf(Date.now())?snapshot:null,stale};
  })}
+ let formCache:{id:string,at:number,pending:Promise<ReturnType<typeof recentForm>|null>}|undefined;
+ function extended(id:string){
+  if(formCache?.id===id&&Date.now()-formCache.at<minute)return formCache.pending;
+  const pending=api('/players/'+encodeURIComponent(id)+'/games/cs2/stats?limit=20&offset=0')
+   .then(page=>recentForm(page.items)).catch(()=>null);
+  formCache={id,at:Date.now(),pending};
+  return pending;
+ }
  if(key){const timer=setInterval(()=>{void refresh()},minute);timer.unref()}
  app.get('/admin/faceit',owner,(_q,r)=>r.send(faceitAdminHtml));
  app.get('/api/admin/faceit',owner,async(_q,r)=>{
@@ -89,6 +119,8 @@ export function installFaceitWidget(app:Express,db:SupabaseClient,ownerId:string
  app.get('/api/obs/faceit',async(q,r)=>{
   r.set('Cache-Control','private, no-store');
   if(q.get('authorization')!=='Bearer '+token)return void r.sendStatus(403);
-  const state=await refresh();r.status(state.stats?200:503).json(state);
+  const state=await refresh();
+  const recent=q.query.stats==='1'&&state.stats?await extended(state.stats.playerId):undefined;
+  r.status(state.stats?200:503).json({...state,recent});
  });
 }
