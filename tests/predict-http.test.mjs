@@ -6,12 +6,17 @@ import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 
 test('real app: navigation, signed user identity, own predictions and admin-only settlement',{timeout:75000},async()=>{
+ // Exercise the scheduled tasks during Night Shift S1, independently of the deploy date.
+ const seasonTime='2026-12-10T12:00:00+03:00';
+ const seasonClock='data:text/javascript,'+encodeURIComponent(
+  "import {mock} from 'node:test';mock.timers.enable({apis:['Date'],now:Date.parse("+JSON.stringify(seasonTime)+")});"
+ );
  const userId='00000000-0000-4000-8000-000000000001';let rpcBody,readFilter;
  const mock=http.createServer(async(req,res)=>{
   res.setHeader('Content-Type','application/json');const url=new URL(req.url,'http://test');
   if(url.pathname.endsWith('/rewards_users'))return res.end(JSON.stringify({id:userId,twitch_display_name:'Test'}));
   if(url.pathname.endsWith('/rewards_season_daily_schedule'))return res.end(JSON.stringify(['ttt_win','wordly_win','predict_winner'].map(task_key=>({task_key,target:1,reward:150}))));
-  if(url.pathname.endsWith('/rewards_season_task_progress'))return res.end(JSON.stringify([{task_key:'ttt_win',period_key:new Date(Date.now()+10800000).toISOString().slice(0,10),progress:1,completed_at:new Date().toISOString()}]));
+  if(url.pathname.endsWith('/rewards_season_task_progress'))return res.end(JSON.stringify([{task_key:'ttt_win',period_key:seasonTime.slice(0,10),progress:1,completed_at:seasonTime}]));
   if(url.pathname.endsWith('/rewards_admins'))return res.end('[]');
   if(url.pathname.endsWith('/rewards_predict_matches'))return res.end(JSON.stringify([{id:'test-match',starts_at:'2099-01-01T00:00:00Z',status:'scheduled'}]));
   if(url.pathname.endsWith('/rewards_predictions')){readFilter=url.searchParams.get('user_id');return res.end('[]')}
@@ -21,9 +26,9 @@ test('real app: navigation, signed user identity, own predictions and admin-only
  });
  await new Promise(r=>mock.listen(0,'127.0.0.1',r));const mockPort=mock.address().port;
  const reserve=http.createServer();await new Promise(r=>reserve.listen(0,'127.0.0.1',r));const appPort=reserve.address().port;await new Promise(r=>reserve.close(r));
- const server=spawn(process.execPath,['--import','tsx','src/server-entry.ts'],{cwd:new URL('..',import.meta.url),env:{...process.env,PORT:String(appPort),SESSION_SECRET:'prediction-http-test',SUPABASE_URL:'http://127.0.0.1:'+mockPort,SUPABASE_SECRET_KEY:'test-key',TWITCH_CLIENT_ID:'',TWITCH_EVENTSUB_SECRET:''},stdio:['ignore','ignore','pipe']});
+ const server=spawn(process.execPath,['--import',seasonClock,'--import','tsx','src/server-entry.ts'],{cwd:new URL('..',import.meta.url),env:{...process.env,PORT:String(appPort),SESSION_SECRET:'prediction-http-test',SUPABASE_URL:'http://127.0.0.1:'+mockPort,SUPABASE_SECRET_KEY:'test-key',TWITCH_CLIENT_ID:'',TWITCH_EVENTSUB_SECRET:''},stdio:['ignore','ignore','pipe']});
  const origin='http://127.0.0.1:'+appPort;
- const payload=Buffer.from(JSON.stringify({twitchUserId:'twitch-test',exp:Date.now()+60000})).toString('base64url');
+ const payload=Buffer.from(JSON.stringify({twitchUserId:'twitch-test',exp:Date.parse(seasonTime)+60000})).toString('base64url');
  const cookie='rewards_session='+payload+'.'+createHmac('sha256','prediction-http-test').update(payload).digest('base64url');
  const headers={Cookie:cookie,'Content-Type':'application/json'};
  try{
