@@ -57,6 +57,7 @@ function freshHtml(res:any){
 }
 
 function decorateHtml(html:string,path:string,profile:boolean){
+ if(path==='/obs/faceit')return html;
  let page=withSiteBranding(html,path);
  page=withMobileLayout(page,path);
  page=withSiteScrollbars(page,path);

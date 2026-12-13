@@ -1,0 +1,47 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import {faceitStats,installFaceitWidget} from '../src/faceit-widget.ts';
+
+const profile={player_id:'p',nickname:'Raven',games:{cs2:{faceit_elo:1988,skill_level:9}}};
+function match(id,time,winner){
+  return {match_id:id,finished_at:time,teams:{faction1:{players:[{player_id:'p'}]},faction2:{players:[]}},results:{winner}};
+}
+test('Moscow day uses match end, winner side, deduplication and every history page',async()=>{
+  const at=Date.parse('2026-12-13T21:03:00Z'),start=at/1000-180;
+  const win=match('a',start,'faction1'),loss=match('b',start+1,'faction2');
+  const pages=[Array(100).fill(win),[loss,match('old',start-1,'faction2'),match('unfinished',0,'faction1')]];
+  const stats=await faceitStats(profile,at,async path=>{
+    const url=new URL(path,'https://example.test');
+    assert.equal(url.searchParams.get('offset'),pages.length===2?'0':'100');
+    return {items:pages.shift()};
+  });
+  assert.deepEqual(stats,{day:'2026-12-14',nickname:'Raven',elo:1988,level:9,wins:1,losses:1});
+});
+test('owner connects profile and protected OBS reads cached data with optional opening ELO',async t=>{
+  let row,historyReads=0;
+  const db={from(){return {
+    select(){return {eq(){return {maybeSingle:async()=>({data:row})}}}},
+    upsert:async value=>{row=value;return {}}
+  }}};
+  const app=express();app.use(express.json(),(q,r,next)=>{r.locals.session={twitchUserId:q.get('test-user')};next()});
+  installFaceitWidget(app,db,'owner','secret','server-only',async(url,options)=>{
+    assert.equal(options.headers.Authorization,'Bearer server-only');
+    if(url.includes('/history?')){historyReads++;return Response.json({items:[match('a',Math.floor(Date.now()/1000),'faction1')]})}
+    return Response.json(profile);
+  });
+  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>server.close());
+  const get=(path,init)=>fetch('http://127.0.0.1:'+server.address().port+path,init);
+  for(const path of ['/admin/faceit','/api/admin/faceit','/api/obs/faceit'])assert.equal((await get(path)).status,403);
+  const headers={'test-user':'owner','Content-Type':'application/json'};
+  const save=opening=>get('/api/admin/faceit',{method:'POST',headers,body:JSON.stringify({nickname:'Raven',opening})});
+  assert.equal((await save(null)).status,200);
+  const config=await (await get('/api/admin/faceit',{headers})).json();
+  assert.ok(!JSON.stringify(config).includes('server-only'));
+  const overlay=()=>get('/api/obs/faceit',{headers:{Authorization:'Bearer '+config.url.split('#')[1]}}).then(r=>r.json());
+  assert.equal((await overlay()).stats.delta,null);
+  assert.equal((await overlay()).stats.wins,1);
+  assert.equal(historyReads,1);
+  assert.equal((await save(2010)).status,200);
+  assert.equal((await overlay()).stats.delta,-22);
+});
