@@ -1,4 +1,4 @@
-import {steamMinimums} from './steam-minimums.js';
+import {steamMinimums,steamMaximums} from './steam-minimums.js';
 const styles=`
 *{box-sizing:border-box}body{margin:0;color:#f8f2ff;background:radial-gradient(ellipse at 75% 4%,#302048,transparent 45%),#100b1b;font:16px/1.5 system-ui,sans-serif}
 main{width:min(1140px,94%);margin:0 auto 60px}a{color:#dab5ff}nav{padding:18px 0}.hero{position:relative;isolation:isolate;overflow:hidden;padding:32px 0;margin-bottom:16px}
@@ -23,7 +23,7 @@ main{width:min(1210px,94%)}.hero{isolation:isolate;display:grid;align-content:ce
 const player=`<header class="hero"><h1>Пополнение<br>баланса <em>Steam</em></h1><p>Пополняй кошелёк Steam монетами Dropso.</p><div class="hero-tags"><span>₽ Рубли</span><span>₸ Тенге</span><span>$ Доллары</span></div></header>
 <div class="grid"><section class="panel"><h2><i class="symbol" aria-hidden="true">▣</i> Пополнение Steam</h2><div class="inset"><div class="field-title"><label for="login">Логин Steam</label><button class="help" id="loginHelp" aria-expanded="false" aria-controls="hint">Как узнать?</button></div><input id="login" maxlength="64" autocomplete="off" placeholder="Введите логин Steam"><small id="hint" hidden>Укажи имя аккаунта, с которым входишь в Steam. Оно может отличаться от имени в профиле.</small>
 <label>Выбор валюты</label><div class="choices" id="currencies"><button data-value="RUB" aria-pressed="true">₽ Рубль</button><button data-value="KZT" aria-pressed="false">₸ Тенге</button><button data-value="USD" aria-pressed="false">$ Доллар</button></div>
-<label for="amount">Сумма пополнения</label><input id="amount" type="number" step=".01" min="${steamMinimums.RUB}" aria-describedby="minimum" value="1000" inputmode="decimal"><small id="minimum"></small><div class="quick" id="presets" role="group" aria-label="Быстрый выбор суммы"></div><p class="note">Статус пополнения появится в разделе «Мои заявки».</p></div></section>
+<label for="amount">Сумма пополнения</label><input id="amount" type="number" step=".01" min="${steamMinimums.RUB}" max="${steamMaximums.RUB}" aria-describedby="minimum" value="1000" inputmode="decimal"><small id="minimum"></small><div class="quick" id="presets" role="group" aria-label="Быстрый выбор суммы"></div><p class="note">Статус пополнения появится в разделе «Мои заявки».</p></div></section>
 <section class="panel"><h2><i class="symbol" aria-hidden="true">▦</i> Расчёт</h2><div class="receive">На кошелёк Steam <b id="receive">—</b></div><div class="total">Итоговая стоимость <b id="cost" aria-live="polite">—</b></div><div class="perk"><span class="symbol" aria-hidden="true">♛</span><div>Скидка Lite — <strong>1%</strong><br>Скидка Plus — <strong>1,5%</strong><small id="discount"></small></div></div><button id="submit" disabled>Пополнить Steam →</button><p class="note" id="balance"></p><p id="feedback" role="status"></p></section></div>
 <section class="panel"><h2>Мои заявки</h2><div id="rows"></div></section>`;
 const admin=`<h1>Пополнения Steam</h1><section class="panel"><h2>Курсы и комиссия</h2><div id="rates"></div></section><section class="panel"><h2>Заявки</h2><select id="filter"><option value="pending">Ожидают отправки</option><option value="sent">Отправлены</option><option value="cancelled">Отменены</option></select><p id="feedback" role="status"></p><div id="rows"></div><button id="prev">← Назад</button> <button id="next">Дальше →</button></section>`;
@@ -52,7 +52,7 @@ function renderRows(rows){
 `;
 const playerScript=`
 let currency='RUB', quote=null,seq=0,timer,busy=false;
-const minimums=${JSON.stringify(steamMinimums)};
+const minimums=${JSON.stringify(steamMinimums)},maximums=${JSON.stringify(steamMaximums)};
 const presets={RUB:[500,1000,2000,5000],KZT:[1000,3000,6000,12000],USD:[5,10,20,50]};
 const number=new Intl.NumberFormat('ru-RU');
 function drawPresets(){
@@ -66,9 +66,9 @@ function enabled(){el('submit').disabled=busy||!quote||!valid()||quote.balance<q
 async function calculate(){
  const n=++seq,amount=Number(el('amount').value);quote=null;enabled();el('cost').textContent='—';el('receive').textContent=amount>0?number.format(amount)+' '+symbols[currency]:'—';clearTimeout(timer);
  for(const b of el('presets').children)b.setAttribute('aria-pressed',String(Number(b.value)===amount));
- const minimum=minimums[currency];el('amount').min=String(minimum);
- el('minimum').textContent='Минимум — '+number.format(minimum)+' '+symbols[currency];
- if(!Number.isFinite(amount)||amount<minimum){el('balance').textContent='';el('discount').textContent='';return}
+ const minimum=minimums[currency],maximum=maximums[currency];el('amount').min=String(minimum);el('amount').max=String(maximum);
+ el('minimum').textContent='От '+number.format(minimum)+' до '+number.format(maximum)+' '+symbols[currency];
+ if(!Number.isFinite(amount)||amount<minimum||amount>maximum){el('balance').textContent='';el('discount').textContent='';return}
  timer=setTimeout(async()=>{try{const {data}=await api('/api/steam-topup/quote',{amount,currency});if(n!==seq)return;
  quote=data;el('cost').textContent=number.format(data.coins)+' монет';el('balance').textContent='Баланс: '+data.balance+' монет'+(data.balance<data.coins?' · Недостаточно монет':'');el('discount').textContent=data.discount?'Твоя скидка '+data.discount+'% учтена.':'';
  enabled()}catch(e){if(n===seq)show(e.message)}},160);

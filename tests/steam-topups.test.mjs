@@ -19,6 +19,7 @@ test('Steam wallet quotes, durable debit, replay and refund use one ledger',asyn
   const sql=await readFile(new URL('../supabase/migrations/20261213200000_steam_topups.sql',import.meta.url),'utf8');
   await db.exec(sql);await db.exec(sql);
   await db.exec(await readFile(new URL('../supabase/migrations/20261213210000_steam_minimums.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261213220000_steam_maximums.sql',import.meta.url),'utf8'));
   const quote=async(c,a)=>(await db.query("select rewards_steam_quote('42',$1,$2) q",[c,a])).rows[0].q;
   assert.equal((await quote('KZT',1000)).coins,225);assert.equal((await quote('USD',1)).coins,129);assert.equal((await quote('RUB',100)).coins,135);
   await db.exec("update rewards_users set tier='lite'");assert.equal((await quote('RUB',1000)).coins,1337);
@@ -32,6 +33,16 @@ test('Steam wallet quotes, durable debit, replay and refund use one ledger',asyn
    await assert.rejects(send(below),/below_minimum/);
    const {rows}=await send(minimum);await db.query("select rewards_steam_review('123',$1,'cancelled')",[rows[0].id]);
   }
+  await db.exec("insert into rewards_coin_transactions select id,7000,'adjustment','max tests' from rewards_users");
+  for(const [currency,max] of [['RUB',5000],['KZT',28000],['USD',50]]){
+   const cost=(await quote(currency,max)).coins,above=(max+.01).toFixed(2);
+   const send=amount=>db.query("select rewards_steam_submit('42',$1,'example',$2,$3,$4) id",[crypto.randomUUID(),currency,amount,cost]);
+   await assert.rejects(quote(currency,above),/above_maximum/);
+   await assert.rejects(send(above),/above_maximum/);
+   assert.equal((await quote(currency,max)).balance,8000);
+   const {rows}=await send(max);await db.query("select rewards_steam_review('123',$1,'cancelled')",[rows[0].id]);
+  }
+  await db.exec("insert into rewards_coin_transactions select id,-7000,'adjustment','end max tests' from rewards_users");
   const debit=(id,amount,expected)=>db.query("select rewards_steam_submit('42',$1,'example',$2,$3,$4) id",[id,'RUB',amount,expected]);
   const request=crypto.randomUUID();
   await assert.rejects(debit(request,100,130),/price_changed/);
