@@ -32,3 +32,30 @@ const wid=await win(db,child,125);await db.query("update rewards_wins set choice
 test('attribution is immutable, stable across renames, rejects self/cycles/shared Steam/banned and has no browser RPC grants',async()=>{const db=await fixture();try{const a=await user(db),b=await user(db),c=await user(db);await db.exec('set role service_role');assert.equal((await bind(db,a,a)).status,'self_referral');const code=await call(db,'rewards_referral_code',[a]);await db.query("update rewards_users set twitch_login='renamed' where id=$1",[a]);assert.equal(await call(db,'rewards_referral_code',[a]),code);await bind(db,b,a);assert.equal((await bind(db,b,c)).status,'already_bound');assert.equal((await bind(db,a,b)).status,'referral_cycle');await db.query('update rewards_users set steam_trade_url=(select steam_trade_url from rewards_users where id=$1) where id=$2',[a,c]);assert.equal((await bind(db,c,a)).status,'self_referral');await db.query('update rewards_users set banned=true where id=$1',[a]);await tx(db,b,50);await call(db,'rewards_referral_settle',[30]);assert.equal(await balance(db,a),0);await db.exec('reset role;set role anon');await assert.rejects(call(db,'rewards_referral_settle',[30]),/permission denied/);await assert.rejects(call(db,'rewards_referral_bind',[a,code]),/permission denied/);await assert.rejects(db.query('select * from rewards_referral_events'),/permission denied/);await db.exec('reset role;set role authenticated');await assert.rejects(call(db,'rewards_referral_state',[a,1]),/permission denied/);
 }finally{await db.close()}});
 test('coin and skin promo rewards qualify; admin sees accurate searchable relations without public access',async()=>{const db=await fixture();try{const parent=await user(db),child=await user(db),child2=await user(db);await db.exec('set role service_role');await db.query("update rewards_users set twitch_login='owner' where id=$1",[parent]);await db.query("update rewards_users set twitch_login='friendPromo' where id=$1",[child]);await bind(db,child,parent);await bind(db,child2,parent);await tx(db,child,30,'adjustment','Промокод TEST30');const bought=await win(db,child,600,'shop',null);await call(db,'rewards_sell_win',[bought,child]);assert.equal((await db.query('select eligible_earned_coins n from rewards_referrals where referred_user_id=$1',[child])).rows[0].n,30);const promo=await win(db,child,20,null,null);await db.query('insert into rewards_promo_redemptions values($1,$2)',[child,promo]);await call(db,'rewards_sell_win',[promo,child]);await tx(db,child2,10,'adjustment','Промокод стримера 12345');const streamerPromo=await win(db,child2,40,null,null);await db.query('insert into rewards_streamer_live_awards values($1,null)',[streamerPromo]);await call(db,'rewards_sell_win',[streamerPromo,child2]);await call(db,'rewards_referral_settle',[30]);assert.equal(await balance(db,parent),30);const admin=await call(db,'rewards_referral_admin',['friendPromo',1]);assert.equal(admin.total,1);assert.equal(admin.qualified,1);assert.equal(admin.items[0].referrerLogin,'owner');assert.equal(admin.items[0].referredLogin,'friendPromo');assert.equal(admin.items[0].earnedCoins,50);assert.equal(admin.items[0].earnedHundredths,1500);assert(admin.items[0].tradeReady);assert(!JSON.stringify(admin).includes('steamcommunity'));assert.equal((await call(db,'rewards_referral_admin',['%',1])).total,0);await db.exec('reset role;set role anon');await assert.rejects(call(db,'rewards_referral_admin',['',1]),/permission denied/)}finally{await db.close()}});
+
+test('sent Steam topups and paid keys earn the same withdrawal bonus as skins exactly once',async()=>{
+ const db=await fixture();
+ try{
+  await db.exec(`create table rewards_steam_topups(id uuid primary key default gen_random_uuid(),user_id uuid,status text,coins int);
+   create table rewards_steam_keys(id uuid primary key default gen_random_uuid(),issued_to uuid,issued_by text,purchase_price int);
+   grant select,insert,update on rewards_steam_topups,rewards_steam_keys to service_role;`);
+  const migration=await readFile(new URL('../supabase/migrations/20261213230000_referrals_steam.sql',import.meta.url),'utf8');
+  await db.exec(migration);await db.exec(migration);
+  const parent=await user(db),child=await user(db);
+  await db.exec('set role service_role');await bind(db,child,parent);
+  await db.query("insert into rewards_steam_topups(user_id,status,coins) values($1,'pending',125),($1,'pending',500)",[child]);
+  await db.exec("update rewards_steam_topups set status='cancelled' where coins=500");
+  await db.exec('insert into rewards_steam_keys default values');
+  await db.query("update rewards_steam_keys set issued_to=$1,issued_by='admin'",[child]);
+  assert.equal(await count(db,'rewards_referral_events'),0);
+  await db.exec("update rewards_steam_topups set status='sent' where coins=125;update rewards_steam_topups set status='sent' where coins=125");
+  const key=uuid();await db.query('insert into rewards_steam_keys(id) values($1)',[key]);
+  await db.query("update rewards_steam_keys set issued_to=$1,purchase_price=125,issued_by='purchase:11' where id=$2",[child,key]);
+  await db.query("update rewards_steam_keys set issued_to=$1 where id=$2",[child,key]);
+  await db.query("insert into rewards_orders(user_id,source_type,price_coins,status) values($1,'shop',125,'sent')",[child]);
+  const events=await db.query('select amount_hundredths::int n from rewards_referral_events');
+  assert.deepEqual(events.rows.map(r=>r.n),[250,250,250]);
+  await call(db,'rewards_referral_settle',[30]);assert.equal(await balance(db,parent),7);
+  assert.equal((await call(db,'rewards_referral_state',[parent,1])).remainderHundredths,50);
+ }finally{await db.close()}
+});

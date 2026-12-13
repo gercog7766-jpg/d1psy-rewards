@@ -130,7 +130,6 @@ begin
  select * into g from public.rewards_steam_games where id=p_game and not archived and deleted_at is null and cover_jpeg is not null for update;
  if not found then raise exception 'game_unavailable';end if;
  if g.price_coins<>p_price then raise exception 'price_changed';end if;
- perform public.rewards_bank_settle_user(u.id,false);
  if public.rewards_bank_balance(u.id)<p_price then raise exception 'insufficient_coins';end if;
  select * into k from public.rewards_steam_keys where game_id=p_game and issued_to is null order by created_at,id limit 1 for update;
  if not found then raise exception 'out_of_keys';end if;
@@ -177,3 +176,12 @@ end$$;
 revoke all on function public.rewards_steam_purchase(text,uuid,int,uuid,text),public.rewards_steam_delivery_create(text,uuid,text),public.rewards_steam_delivery_claim(text,text) from public,anon,authenticated;
 grant execute on function public.rewards_steam_purchase(text,uuid,int,uuid,text),public.rewards_steam_delivery_create(text,uuid,text),public.rewards_steam_delivery_claim(text,text) to service_role;
 notify pgrst,'reload schema';
+
+-- The catalog may be provisioned after Steam referral rewards are installed.
+do $$begin
+ if to_regprocedure('public.rewards_referral_paid_key()') is not null then
+  create trigger rewards_referral_paid_key_issued after update of issued_to on public.rewards_steam_keys
+  for each row when (old.issued_to is null and new.issued_to is not null and new.issued_by like 'purchase:%' and new.purchase_price>0)
+  execute function public.rewards_referral_paid_key();
+ end if;
+end $$;
