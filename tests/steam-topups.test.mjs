@@ -79,7 +79,15 @@ test('Steam presets follow currency and manual amounts, and quote uses server pr
  };
  try{
   w.eval(d.querySelector('script').textContent);
-  d.getElementById('loginHelp').click();assert.equal(d.getElementById('hint').hidden,false);
+  const guide=d.querySelector('dialog');
+  // jsdom does not implement native modal methods.
+  guide.showModal=()=>guide.setAttribute('open','');
+  guide.close=()=>{guide.removeAttribute('open');guide.dispatchEvent(new w.Event('close'))};
+  for(const id of ['guide-x','guide-close']){
+   d.getElementById('loginHelp').click();assert(guide.open);
+   assert.equal(guide.querySelector('a').href,'https://store.steampowered.com/account/');
+   d.getElementById(id).click();assert(!guide.open);assert.equal(d.activeElement.id,'login');
+  }
   d.querySelector('[data-value="USD"]').click();d.querySelector('#presets button[value="5"]').click();
   assert.equal(d.getElementById('amount').value,'5');
   assert.equal(d.querySelector('#presets [aria-pressed="true"]').value,'5');
