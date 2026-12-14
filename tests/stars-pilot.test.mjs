@@ -413,3 +413,36 @@ test('S2 public routes preserve the design and require an authenticated player a
   assert.equal((await fetch(base+path,{method:'POST',headers:{Origin:'https://test.local','Content-Type':'application/json'},body:'{"action":"sync"}'})).status,401);
  }finally{await new Promise(r=>s.close(r))}
 });
+
+test('S2 daily bonus tasks count distinct Moscow claim days from the daily streak ledger, not the random bonus',async()=>{
+ const {dailyBonusDays,observedTask,readObserved}=await import('../src/season-two-observed.ts');
+ const {dailyTasks,weeklyTasks}=await import('../src/season-two-tasks.ts');
+ const mk=(id,created_at,note='Ежедневный бонус · день 3',amount=5,transaction_type='adjustment')=>({id,created_at,note,amount,transaction_type});
+ const ledger=[
+  mk('before','2026-12-14T20:59:59Z'),
+  mk('first','2026-12-14T21:03:51Z'),
+  mk('duplicate','2026-12-15T10:00:00Z'),
+  mk('random','2026-12-15T21:01:00Z','Бонус дня · монеты'),
+  mk('second','2026-12-15T21:03:00Z','Ежедневный бонус · день 4'),
+  mk('invalid','2026-12-16T21:00:00Z','Ежедневный бонус · день 8'),
+  mk('zero','2026-12-17T21:00:00Z','Ежедневный бонус · день 1',0),
+  mk('other','2026-12-18T21:00:00Z','Ежедневный бонус · день 1',1,'admin_adjustment'),
+  mk('next-week','2026-12-21T21:00:00Z','Ежедневный бонус · день 1',1)
+ ];
+ assert.deepEqual(dailyBonusDays(ledger,'2026-12-15','2026-12-22'),[{id:'first'},{id:'second'}]);
+ const seen=[];
+ const db={from(table){
+  assert.notEqual(table,'rewards_bonus_claims');
+  const ops=[];const q={};for(const k of ['select','eq','in','gt','gte','lt','order','range','or','limit'])q[k]=(...args)=>{ops.push([k,...args]);return q};
+  q.then=(resolve)=>{if(table==='rewards_coin_transactions'){seen.push(ops);return resolve({data:ledger,error:null})}return resolve({data:[],error:null})};return q;
+ },rpc:async()=>({data:null,error:null})};
+ const daily=dailyTasks.flat().find(t=>t.id==='bonus1'),weekly=weeklyTasks.find(t=>t.id==='wBonus7');
+ const d=await readObserved(db,{id:'player'},'2026-12-15',1),w=await readObserved(db,{id:'player'},'2026-12-15',7);
+ assert.deepEqual(observedTask(daily,d),{progress:1,complete:true});
+ assert.deepEqual(observedTask(weekly,w),{progress:2,complete:false});
+ assert.ok(seen[0].some(o=>o[0]==='eq'&&o[1]==='user_id'&&o[2]==='player'));
+ assert.ok(seen[0].some(o=>o[0]==='in'&&o[1]==='note'&&o[2].length===7));
+ assert.ok(seen[0].some(o=>o[0]==='gte'&&o[1]==='created_at'&&o[2]==='2026-12-15T00:00:00+03:00'));
+ const seven=Array.from({length:7},(_,i)=>mk('day'+i,new Date(Date.UTC(2026,11,14+i,21,3)).toISOString(),'Ежедневный бонус · день '+(i+1),1));
+ assert.deepEqual(observedTask(weekly,{...w,bonus:dailyBonusDays(seven,'2026-12-15','2026-12-22')}),{progress:7,complete:true});
+});
