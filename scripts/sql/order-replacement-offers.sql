@@ -119,8 +119,6 @@ begin
   if not found then raise exception 'variant_not_available';end if;
  elsif exists(select 1 from public.rewards_shop_item_variants where shop_item_id=r.item_id) then raise exception 'variant_required';end if;
  delta:=r.old_price-r.new_price;
- -- Bank settlement follows its existing rules. A replacement must never cause a new negative balance.
- perform public.rewards_bank_settle_user(u.id,false);
  if delta<0 and public.rewards_bank_balance(u.id)<-delta then raise exception 'insufficient_coins';end if;
  if o.win_id is not null then
   select * into win from public.rewards_wins where id=o.win_id and user_id=u.id for update;

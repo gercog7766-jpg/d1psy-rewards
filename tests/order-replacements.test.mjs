@@ -30,6 +30,7 @@ test('replacement transaction: opt-in, refund, top-up, decline, replay, permissi
  await db.exec(await sql('supabase/migrations/20261201110000_admin_order_procurement.sql'));
  await db.exec(await sql('supabase/migrations/20261207180000_telegram_personal_notifications.sql'));
  await db.exec(await sql('scripts/sql/order-replacement-offers.sql'));
+ await db.exec(await sql('supabase/migrations/20261211090100_retire_dropso_bank.sql'));
  await q("insert into rewards_users(id,twitch_user_id,twitch_login) values($1,'11','viewer'),($2,'22','other')",[user,other]);
  await db.exec("insert into rewards_admins values('99')");
  await q("insert into rewards_coin_transactions(user_id,amount,transaction_type,note) values($1,10,'adjustment','seed')",[user]);
@@ -52,6 +53,13 @@ test('replacement transaction: opt-in, refund, top-up, decline, replay, permissi
  assert.equal(await current(),'Original');assert.equal(await bal(),10);
  assert.equal(Number(await value('select count(*) from rewards_tg_notice_outbox')),1);
  await assert.rejects(resolve(10,'accept','22'),/replacement_not_found/);
+ // Upgrade a legacy resolver with an offer already outstanding.
+ await db.exec('reset role');
+ const resolver=await value("select pg_get_functiondef('rewards_order_replacement_resolve(text,uuid,text)'::regprocedure)");
+ await db.exec(resolver.replace('delta:=r.old_price-r.new_price;', 'delta:=r.old_price-r.new_price; perform public.rewards_bank_settle_user(u.id,false);'));
+ await assert.rejects(resolve(10,'accept'), /rewards_bank_settle_user.*does not exist/);
+ await db.exec(await sql('supabase/migrations/20261214090000_fix_replacement_accept.sql'));
+ await db.exec('set role service_role');
  await assert.rejects(resolve(10,'accept'),/insufficient_coins/);
  await assert.rejects(q("update rewards_orders set status='sent' where id=$1",[order]),/replacement_pending/);
  await assert.rejects(q("insert into rewards_admin_order_procurement(order_id,purchased_by) values($1,'99')",[order]),/replacement_pending/);
