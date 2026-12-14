@@ -6,13 +6,23 @@ import {cacheDecorativeArtwork,registerDecorativeArtwork} from './decorative-art
 import {readFileSync} from 'node:fs';
 import {profileStyleCss,profileStyleJs} from './profile-customization-ui.js';
 const cards=[["boss","/bosses","LIVE BOSS","Актуальный босс · Побеждай и забирай награды"],["advent","/advent","АДВЕНТ-КАЛЕНДАРЬ","31 день подарков до Нового года"],["vault","/vault","THE VAULT","Путь к эксклюзивным наградам"],["season","/season","NIGHT SHIFT","Текущий сезон · Задания и награды"],["streamers","/streamers","СТРИМЕРЫ","Трансляции и дропы партнёров"],["games","/games","ИГРЫ","Игровые режимы и награды"],["wanted","/most-wanted","MOST WANTED","Контракты стримеров и награды"],["winterfest","/winterfest","WINTER FEST","30 призов · Собирай билеты до 31 декабря"],["clans","/clans","DROPSO SYNDICATE","Объединяйся · Участвуй · Побеждай"],["major","/predict/major-pickem","Major Pick’em","Турнир · Прогнозы"],["red","/games/red-button","КРАСНАЯ КНОПКА","Рискни и забери максимум"],["black","/black-box","Чёрный ящик","Неизвестная награда"],["savings","/savings","Накопления","Откладывай монеты на свою цель"],["users","/users","Пользователи","Рейтинг, активность и достижения"],["level","/level","DROPSO LEVEL","Повышай уровень и открывай привилегии"],["challenges","/challenges","Челленджи","Предлагай челленджи стримеру — получай награды за их выполнение"]];
+const seasonTwoHomeStart=Date.parse('2026-12-14T23:59:59+03:00');
+const homeCardsById=new Map(cards.map(card=>[card[0],card]));
+homeCardsById.set('season2',['season2','/battle-pass/season-2','NIGHT SHIFT II','Второй сезон · Задания и награды']);
+homeCardsById.set('doors',['doors','/games/three-doors','Три двери','Выбери дверь и открой награду']);
+const seasonTwoCards=[
+ 'season2','winterfest','vault','streamers',
+ 'boss','advent','doors','games',
+ 'wanted','clans','red','black',
+ 'level','savings','users','challenges',
+].map(id=>homeCardsById.get(id)!);
 const top=[['/steam-topup','Пополнение Steam'],['/membership','♛ Dropso Premium'],['/upgrader','Апгрейдер'],['/contracts','Контракты'],['/shop','Магазин'],['/bonuses','Бонусы'],['/community','Сообщения']];
 const profileLinks=[['/profile/customize','Оформление'],['/membership','Подписка'],['/statistics','Статистика'],['/referrals','Рефералы']];
 const featured=new Set([...cards.map(c=>c[1]),...top.map(c=>c[0]),...profileLinks.map(c=>c[0]),'/account','/account#inventory','/notifications','/streamer','/bosses/partners']);
 const more=destinationGroups.map(g=>({label:g.label,links:g.links.filter(([href])=>!featured.has(href))})).filter(g=>g.links.length).map(g=>'<section><h3>'+g.label+'</h3>'+g.links.map(([href,label])=>'<a href="'+href+'"><span>'+label+'</span><span class="ds-menu-arrow" aria-hidden="true">↗</span></a>').join('')+'</section>').join('');
 const header='<header class="ds-new-header"><a class="ds-brand" href="/account"><img src="'+brandLogoUrl+'" alt="" width="39" height="39">Dropso</a><nav aria-label="Основное меню">'+top.map(([href,label])=>'<a href="'+href+'">'+label+'</a>').join('')+'<details class="ds-more"><summary>Больше <span class="ds-more-caret" aria-hidden="true">⌄</span></summary><div class="ds-more-panel"><div class="ds-more-heading"><strong>Другие разделы</strong><small>Выбери, куда перейти</small></div>'+more+'</div></details></nav><div class="ds-header-right"><a href="/notifications" aria-label="Уведомления"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></a><a href="/account?view=profile" class="ds-header-balance">★ <span id="dsWallet">—</span></a><a class="ds-header-streamer" href="/streamer">Стримерская</a><a href="/account?view=profile" class="ds-header-avatar" aria-label="Мой профиль"><span>—</span></a></div></header>';
 const tile=(c:string[])=>'<a class="ds-home-tile" data-art="'+c[0]+'" href="'+c[1]+'"><div class="ds-tile-copy"><strong>'+c[2]+'</strong><span>'+c[3]+'</span></div><i aria-hidden="true">→</i></a>';
-const home='<section class="ds-new-home" aria-label="Главная"><section id="dsActiveRaids" class="ds-active-raids" hidden aria-label="Активные рейды"><div id="dsMainBossSlot" hidden></div><section id="dsPartnerRaids" hidden><div class="ds-raids-heading"><strong><i aria-hidden="true"></i> Рейды стримеров</strong><a href="/bosses/partners">Все рейды →</a></div><div id="dsPartnerRaidRows"></div></section></section><div class="ds-home-grid">'+cards.map(tile).join('')+'</div></section>';
+const home=(visibleCards:string[][])=>'<section class="ds-new-home" aria-label="Главная"><section id="dsActiveRaids" class="ds-active-raids" hidden aria-label="Активные рейды"><div id="dsMainBossSlot" hidden></div><section id="dsPartnerRaids" hidden><div class="ds-raids-heading"><strong><i aria-hidden="true"></i> Рейды стримеров</strong><a href="/bosses/partners">Все рейды →</a></div><div id="dsPartnerRaidRows"></div></section></section><div class="ds-home-grid">'+visibleCards.map(tile).join('')+'</div></section>';
 const profile='<section class="ds-new-profile"><section class="ds-profile-hero profile-head"><div class="ds-profile-avatar avatar"><span>—</span></div><div class="ds-profile-identity"><h1 id="dsProfileName">Загрузка…</h1><p id="dsTier"></p><small id="dsProfileId"></small><div class="ds-profile-decorations" id="dsProfileDecorations"></div><p id="dsProfileBio" class="profile-bio" hidden></p><button type="button" id="dsTrade">Trade URL</button></div><div class="ds-profile-level"></div></section><nav class="ds-profile-tabs" aria-label="Профиль"><a href="/account?view=profile" aria-current="page">Инвентарь</a>'+profileLinks.map(([href,label])=>'<a href="'+href+'">'+label+'</a>').join('')+'<button type="button" id="dsCoinHistory">История монет</button></nav><section id="dsExtraActions" class="ds-profile-extra" hidden><h3>Дополнительно</h3></section></section>';
 const homeArt=(name:string)=>registerDecorativeArtwork(readFileSync(new URL('../assets/home/'+name+'-v2.webp',import.meta.url)),'webp');
 const css=`<style id="dsHomeProfileStyle">
@@ -38,7 +48,8 @@ body[data-ds-home-profile=profile] .ds-inventory-panel{padding:20px!important;bo
 .ds-home-tile[data-art=boss]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeArt('boss')})}
 .ds-home-tile[data-art=advent]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeArt('advent')})}
 .ds-home-tile[data-art=vault]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeArt('vault')})}
-.ds-home-tile[data-art=season]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeArt('season')})}
+.ds-home-tile[data-art=doors]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeCategoryArt('doors')})}
+.ds-home-tile[data-art=season2]:before,.ds-home-tile[data-art=season]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeArt('season')})}
 .ds-home-tile[data-art=clans]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeArt('clans')})}
 .ds-home-tile[data-art=major]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeArt('major')})}
 .ds-home-tile[data-art=red]:before{background-image:linear-gradient(180deg,transparent 58%,#160d24 100%),url(${homeArt('red')})}
@@ -124,13 +135,20 @@ const script=String.raw`<script id="dsHomeProfileScript">(()=>{
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();</script>`;
-export function withHomeProfile(html:string,path:string,profileView=false){
+export function withHomeProfile(html:string,path:string,profileView=false,now=Date.now()){
  if(path!=='/account')return withSharedPlayerHeader(html,path);
  if(path!=='/account'||!html.includes('id="inventory"')||!html.includes('data-account-design="neon"')||html.includes('id="dsHomeProfileStyle"'))return html;
  html=html.replace('<a class="dropso-streamer-entry" href="/streamer">Стримерская</a>','');
 
 
- return insertHeaderStyle(html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="'+(profileView?'profile':'home')+'">'+initialView+header).replace(/<main\b[^>]*>/i,m=>m+home+profile),cachedHomeCss+replacementUiAssets).replace('</body>',()=>script+'</body>');
+ const current=now>=seasonTwoHomeStart;
+ if(current){
+  html=html.replace(/<a id="(?:s2PreorderPromo|majorPickemBanner)"[^>]*>[\s\S]*?<\/a>/g,'')
+           .replace(/<section id="seasonAccountHero"[^>]*>[\s\S]*?<\/section>/,'');
+ }
+ // A tab left open over the cutoff updates just the cards, preserving profile forms and live raids.
+ const rollover=current?'':`<script>(()=>{const deadline=performance.now()+${seasonTwoHomeStart-now};function update(){const left=deadline-performance.now();if(left>0){setTimeout(update,Math.min(left,2147483647));return}document.querySelector('.ds-home-grid').innerHTML=${JSON.stringify(seasonTwoCards.map(tile).join(''))};for(const id of ['s2PreorderPromo','majorPickemBanner','seasonAccountHero'])document.getElementById(id)?.remove()}update()})()</script>`;
+ return insertHeaderStyle(html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="'+(profileView?'profile':'home')+'">'+initialView+header).replace(/<main\b[^>]*>/i,m=>m+home(current?seasonTwoCards:cards)+profile),cachedHomeCss+replacementUiAssets).replace('</body>',()=>script+rollover+'</body>');
 }
 function insertHeaderStyle(html:string,style:string){return /<\/head>/i.test(html)?html.replace(/<\/head>/i,()=>style+'</head>'):html.replace(/<body\b/i,()=>style+'<body')}
 

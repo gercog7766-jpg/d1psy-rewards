@@ -16,15 +16,17 @@ test('vault HTTP binds actors, preserves main account placement, validates code 
   assert.equal(unauthApi.status,401);
   assert.deepEqual(await unauthApi.json(),{error:'authentication_required'});
  }
- assert.equal((await fetch(base+'/predict/major-pickem',{redirect:'manual',headers:viewer})).status,200);const account=await(await fetch(base+'/account',{headers:viewer})).text();assert.equal((account.match(/id="vaultAccountHero"/g)||[]).length,1);assert(account.indexOf('id="vaultAccountHero"')<account.indexOf('id="seasonAccountHero"'));
+ assert.equal((await fetch(base+'/predict/major-pickem',{redirect:'manual',headers:viewer})).status,200);const account=await(await fetch(base+'/account',{headers:viewer})).text();assert.equal((account.match(/id="vaultAccountHero"/g)||[]).length,1);
  const accountDom=new JSDOM(account);
  try{
   const doc=accountDom.window.document,tiles=[...doc.querySelectorAll('main #majorPickemBanner, main .seasonAccountHero, main .blackBoxBanner')];
-  assert.deepEqual(tiles.map(tile=>tile.id),['bossAccountHero','adventAccountHero','majorPickemBanner','vaultAccountHero','seasonAccountHero','clanAccountHero']);
-  assert(doc.querySelector('#seasonAccountHero .nightShiftArt svg'));assert.equal(doc.querySelector('#clanAccountHero .syndicateArt img').getAttribute('src'),'/clans/medals/syndicate-owner.webp');
+  const seasonTwo=!!doc.querySelector('.ds-home-grid a[href="/battle-pass/season-2"]');
+  assert.deepEqual(tiles.map(tile=>tile.id),seasonTwo?['bossAccountHero','adventAccountHero','vaultAccountHero','clanAccountHero']:['bossAccountHero','adventAccountHero','majorPickemBanner','vaultAccountHero','seasonAccountHero','clanAccountHero']);
+  if(!seasonTwo)assert(doc.querySelector('#seasonAccountHero .nightShiftArt svg'));
+  assert.equal(doc.querySelector('#clanAccountHero .syndicateArt img').getAttribute('src'),'/clans/medals/syndicate-owner.webp');
   assert.equal(tiles[0].getAttribute('href'),'/bosses');
   assert.equal(tiles[1].getAttribute('href'),'/advent');
-  assert.equal(tiles[2].getAttribute('href'),'/predict/major-pickem');
+  assert.equal(tiles[2].getAttribute('href'),seasonTwo?'/vault':'/predict/major-pickem');
   assert.equal(doc.querySelector('main #majorProfileMedal, main #savingsBanner, script[src="/predict/major-profile-medal.js"]'),null);
   assert.equal(doc.querySelectorAll('main .ds-home-tile[href="/savings"]').length,1);
  }finally{accountDom.window.close()}
