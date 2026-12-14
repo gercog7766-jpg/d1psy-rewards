@@ -4,6 +4,7 @@ import {installSteamKeys} from './steam-keys.js';
 import {installS2PlayerPreview} from './s2-design-preview.js';
 import {installS2PlayerLive} from './season-two-live.js';
 import {installDecorativeArtwork} from './decorative-artwork.js';
+import {installHomePublicStats} from './home-public-stats.js';
 import {installBonuses} from './bonuses.js';
 import {installAdvent} from './advent.js';
 import {installClans} from './clans.js';
@@ -74,6 +75,7 @@ const SESSION_SECRET=process.env.SESSION_SECRET||crypto.randomBytes(32).toString
 const db=createClient(SUPABASE_URL,SUPABASE_SECRET_KEY,{auth:{persistSession:false}});
 const app=express();
 installDecorativeArtwork(app);
+installHomePublicStats(app,db);
 installBossTwitchWebhook(app,db,process.env.TWITCH_EVENTSUB_SECRET||'');
 installPartnerBossWebhook(app,db,process.env.TWITCH_EVENTSUB_SECRET||'');
 app.use(eventSubRouter); app.use(express.json()); app.use(express.urlencoded({extended:false})); app.use(cookieParser());
