@@ -25,6 +25,7 @@ export function installSteamTopups(app:Express,db:SupabaseClient,user:RequestHan
   };
  }
  app.get('/steam-topup/art.webp',(_q,r)=>r.sendFile(fileURLToPath(new URL('../assets/home/steam-wallet-reference.webp',import.meta.url))));
+ app.get('/steam-topup/login-example.webp',(_q,r)=>r.sendFile(fileURLToPath(new URL('../assets/home/steam-login-guide.webp',import.meta.url))));
  app.get('/steam-topup',member,(_q,r)=>r.send(steamPage(false)));
  app.get('/admin/steam-topup',manage,(_q,r)=>r.send(steamPage(true)));
  app.post('/api/steam-topup/quote',member,write,action(quote.refine(withinLimits),(v,a)=>db.rpc('rewards_steam_quote',{p_actor:a,p_currency:v.currency,p_amount:v.amount})));
