@@ -2,6 +2,7 @@ import {installPlayerMembership} from './player-membership.js';
 import {installManualPremiumAdmin} from './manual-premium-admin.js';
 import {installSteamKeys} from './steam-keys.js';
 import {installS2PlayerPreview} from './s2-design-preview.js';
+import {installS2PlayerLive} from './season-two-live.js';
 import {installDecorativeArtwork} from './decorative-artwork.js';
 import {installBonuses} from './bonuses.js';
 import {installAdvent} from './advent.js';
@@ -133,6 +134,7 @@ installPartnerWidgetThemes(app,db,requireUser,new URL(APP_URL).origin,TWITCH_PRI
 installPartnerBossProviders(app,db,requireUser,{origin:new URL(APP_URL).origin,twitchRedirect:TWITCH_REDIRECT_URI,twitchClient:TWITCH_CLIENT_ID,twitchSecret:TWITCH_CLIENT_SECRET,eventSecret:process.env.TWITCH_EVENTSUB_SECRET||'',daClient:process.env.BOSS_DA_CLIENT_ID||'',daSecret:process.env.BOSS_DA_CLIENT_SECRET||'',encryptionKey:process.env.BOSS_DA_ENCRYPTION_KEY||''});
 installLiveEconomy(app,db,requireUser,requireAdmin);
 installBonuses(app,db,requireUser,new URL(APP_URL).origin);
+installS2PlayerLive(app,db,requireUser,new URL(APP_URL).origin);
 installS2PlayerPreview(app,db,requireUser);
 installAdvent(app,db,requireUser,new URL(APP_URL).origin);
 installAdventAdmin(app,db,requireAdmin);

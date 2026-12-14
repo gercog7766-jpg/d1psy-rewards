@@ -108,3 +108,34 @@ body[data-s2-player] .final{border:1px solid #f1c96b;border-radius:14px;padding:
 </style>`;
 const s2PlayerHtml=s2DesignHtml.replace('</head>',s2PlayerStyle+'</head>').replace('<body>','<body data-s2-player>').replace(/<header>[\s\S]*?<\/header>/,'<header><a href="/account">DROPSO</a><a href="/season">← Текущий Battle Pass · S1</a><span class="admin">СЛЕДУЮЩИЙ СЕЗОН · S2</span></header>').replace(/<p class="notice">[\s\S]*?<p class="status"/,'<p class="notice">Старт 15 декабря · текущий сезон продолжается. Задания и SP второго сезона пока недоступны.</p><p class="status"').replace(/<div class="lower">[\s\S]*?<\/main>/,'<section class="panel"><h2 class="gold">♛ PREMIUM</h2><p id="prices">PREMIUM выдаёт администрация. Ранее приобретённый и выданный доступ сохраняется.</p></section></main>').replace('href="/admin/monetization">PREMIUM · TEST','href="/season">Загрузка…').replace(api+'-script','/api/me/s2-preview-script');
 const s2PlayerJs=String.raw`(async()=>{const $=id=>document.getElementById(id),n=(tag,t,c)=>{const x=document.createElement(tag);if(t!=null)x.textContent=t;if(c)x.className=c;return x};try{const r=await fetch('/api/me/s2-preview',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error();const fmt=v=>new Date(v).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'});$('dates').textContent=fmt(d.startsAt)+' — '+fmt(d.endsAt)+' · МСК';function tick(){const left=Math.max(0,Date.parse(d.startsAt)-Date.now());$('clock').textContent=Math.floor(left/86400000)+' д · '+Math.floor(left/3600000)%24+' ч · '+Math.floor(left/60000)%60+' мин'}tick();setInterval(tick,1000);function card(v){const x=n('article',null,'reward '+v.track);if(v.image){try{const u=new URL(v.image,location.origin);if(u.protocol==='https:'&&!u.username&&!u.password){const i=n('img');i.src=u.href;i.alt=v.label;i.loading='lazy';x.append(i)}}catch{}}if(['coins','frame','background'].includes(v.kind))x.replaceChildren(n('div',null,'reward-icon art '+v.kind));else if(!x.children.length)x.append(n('div',v.kind==='title'?'✦':v.kind==='badge'?'★':'◇','reward-icon'));x.append(n('strong',v.label,'reward-name'));if(v.value)x.append(n('span',v.value+' мон.','muted'));x.append(n('span','Уровень '+v.level,'muted'));return x}for(let i=1;i<=50;i++){const col=n('div',null,'level'),label=n('div',null,'level-no');label.append(n('span',i),n('small',d.thresholds[i-1]+' SP'));col.append(label,...['free','premium'].map(t=>card(d.rows.find(v=>v.level===i&&v.track===t))));$('levels').append(col)}$('final').append(...d.rows.filter(v=>v.level===50).map(card));$('heroArt').replaceChildren(card(d.rows.find(v=>v.level===50&&v.track==='premium')));const c=$('heroCta');c.removeAttribute('href');c.setAttribute('aria-disabled','true');c.textContent=d.owned?'✓ PREMIUM активен':'PREMIUM · только ручная выдача';$('status').textContent='Предпросмотр наград · '+d.tier.toUpperCase();$('prev').onclick=()=>$('scroller').scrollBy({left:-400,behavior:'smooth'});$('next').onclick=()=>$('scroller').scrollBy({left:400,behavior:'smooth'})}catch{$('status').textContent='Каталог временно недоступен'}})();`;
+
+
+ // The player launch uses the existing approved layout and real ledger, not the admin test profile.
+export const s2PlayerLiveHtml=s2DesignHtml
+ .replace('</head>',s2PlayerStyle+'<style>body[data-s2-player] .track-labels,body[data-s2-player] .level{grid-template-rows:42px 156px 166px}body[data-s2-player] .final .reward{min-height:155px}</style></head>')
+ .replace('<body>','<body data-s2-player>')
+ .replace(/<header>[\s\S]*?<\/header>/,'<header><a href="/account">DROPSO</a><a href="/account">← Главная</a><span class="admin">NIGHT SHIFT · S2</span></header>')
+ .replace(/<p class="notice">[\s\S]*?<\/p>/,'<p class="notice">Сезон начался. FREE доступен всем игрокам; PREMIUM — владельцам доступа к сезону. Награды открываются по мере достижения уровней.</p>')
+ .replace('Запусти синхронизацию тестового профиля.','Загружаем твой прогресс…')
+ .replace('Обновить TEST','Обновить прогресс')
+ .replace('Обнови тестовый профиль.','Загружаем задания…')
+ .replace('href="/admin/monetization">PREMIUM · TEST','aria-disabled="true">PREMIUM')
+ .replace('<div class="prices" id="prices"></div>','<p class="muted" id="prices">PREMIUM выдаёт администрация. Ранее приобретённый и выданный доступ сохраняется.</p>')
+ .replace('<a href="/admin/monetization" class="cta" style="display:block">Открыть тестовый журнал</a>','')
+ .replace(api+'-script','/api/me/s2-live-script');
+export const s2PlayerLiveJs=s2DesignJs
+ .replaceAll('/api/admin/monetization/s2-real','/api/me/s2-live')
+ .replaceAll('/api/admin/monetization/s2-design','/api/me/s2-live')
+ .replaceAll('d.testOnly!==true','d.testOnly!==false')
+ .replaceAll(' (TEST)','')
+ .replace('День TEST','День сезона')
+ .replace('PREMIUM TEST','PREMIUM')
+ .replace('Обнови тестовый профиль.','Загружаем задания…')
+ .replace('Синхронизируем тестовый профиль…','Синхронизируем прогресс…')
+ .replace('TEST · прогресс обновлён','Прогресс обновлён')
+ .replace('Тест не обновлён: ','Не удалось обновить: ')
+ .replace("d.error||'test_unavailable'","d.error||'season_unavailable'")
+ .replace(/\$\('heroCta'\)\.textContent='♛ PREMIUM · '\+d\.prices\[d\.tier\][\s\S]*?\}tick\(\);render\(\);/,"$('heroCta').textContent='♛ PREMIUM · проверяем доступ';tick();render();")
+ .replace("function render(){if(!catalog)return;","function render(){if(!catalog)return;if(current)$('heroCta').textContent=current.premium?'✓ PREMIUM активен':'♛ PREMIUM · нет доступа';")
+ .replace("$('status').textContent='Сохранённые награды загружены · закрытый TEST';$('sync').disabled=false","$('status').textContent='Сезон начался';$('sync').disabled=false;void send('sync')")
+ .replace("level<=current.progress.level&&(track==='free'||current.premium)","level<=current.progress.level&&(level!==50||Date.now()>=Date.parse(catalog.endsAt)-86400000)&&(track==='free'||current.premium)");

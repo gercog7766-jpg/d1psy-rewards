@@ -396,3 +396,20 @@ test('owner manual grants do not use checkout, ledger writes or caller-supplied 
   assert.deepEqual(await access.json(),{allowed:true});
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 });
+
+test('S2 public routes preserve the design and require an authenticated player and same-origin writes',async()=>{
+ const {default:express}=await import('express'),{installS2PlayerLive}=await import('../src/season-two-live.ts');const app=express();app.use(express.json());
+ const season={season:'S2',starts_at:new Date(Date.now()-60000).toISOString(),ends_at:new Date(Date.now()+86400000).toISOString()};
+ const db={from(name){return {select(){return this},eq(){return this},limit:async()=>({data:[{season:'S2'}],error:null}),single:async()=>({data:season,error:null}),maybeSingle:async()=>({data:{id:'player',banned:false},error:null})}},rpc:async()=>({data:true,error:null})};
+ const user=(q,r,n)=>{if(q.get('x-user')!=='yes')return r.sendStatus(401);r.locals.session={twitchUserId:'player'};n()};
+ installS2PlayerLive(app,db,user,'https://test.local');
+ const s=app.listen(0,'127.0.0.1');await new Promise(r=>s.once('listening',r));const base='http://127.0.0.1:'+s.address().port,path='/api/me/s2-live',headers={'x-user':'yes',Origin:'https://test.local','Content-Type':'application/json'};
+ try{
+  assert.equal((await fetch(base+'/battle-pass/season-2')).status,401);
+  const html=await (await fetch(base+'/battle-pass/season-2',{headers})).text();assert.match(html,/FREE доступен всем/);assert.match(html,/id="tasks"/);assert.match(html,/id="levels"/);assert.doesNotMatch(html,/ADMIN PREVIEW|Обновить TEST/);
+  const script=await (await fetch(base+path+'-script',{headers})).text();new Function(script);assert.match(script,/\/api\/me\/s2-live/);assert.doesNotMatch(script,/\/api\/admin\/monetization|d\.prices\[d\.tier\]/);
+  assert.equal((await fetch(base+path,{method:'POST',headers:{...headers,Origin:'https://wrong.local'},body:'{"action":"sync"}'})).status,403);
+  assert.equal((await fetch(base+path,{method:'POST',headers,body:'{"action":"sync","sp":999999}'})).status,400);
+  assert.equal((await fetch(base+path,{method:'POST',headers:{Origin:'https://test.local','Content-Type':'application/json'},body:'{"action":"sync"}'})).status,401);
+ }finally{await new Promise(r=>s.close(r))}
+});
