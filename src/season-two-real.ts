@@ -2,7 +2,7 @@ import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
 import {createTestState,testProgress,type TestState} from './season-two-test.js';
-import {previewDaily,previewWeekly,previewReplace,type Availability} from './season-two-tasks.js';
+import {weeklyTasks,previewDaily,previewWeekly,previewReplace,type Availability} from './season-two-tasks.js';
 import {readObserved,observedTask,type Observed} from './season-two-observed.js';
 import {seasonTwoRewardDraft,seasonTwoThresholds} from './season-two-draft.js';
 import {testEntitlements} from './monetization-test-payments.js';
@@ -10,7 +10,7 @@ import {fullCoinBalance} from './coin-ledger-paged.js';
 
 type Metric={progress:number;complete:boolean}|null;
 type Group=TestState['days'][number];
-export type RealState=TestState&{start:string;lastDay:number;lastSync:number;metrics:Record<string,Metric[]>;closed?:boolean};
+export type RealState=TestState&{adminResets?:Record<string,string>;start:string;lastDay:number;lastSync:number;metrics:Record<string,Metric[]>;closed?:boolean};
 const plusDays=(date:string,n:number)=>new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
 export const moscowDay=(now=Date.now())=>new Date(now+3*3600000).toISOString().slice(0,10);
 const weekOf=(day:number)=>Math.ceil(day/7),monthOf=(day:number)=>Math.ceil(day/30);
@@ -18,16 +18,25 @@ export function realDay(start:string,now=Date.now()){return Math.floor((Date.par
 export function newRealState(actor:string,start:string,season?:string,rewards?:TestState['rewards']):RealState{return {...createTestState(actor,season,rewards),start,lastDay:0,lastSync:0,metrics:{}}}
 export function assignRealDay(s:RealState,seed:string,day:number,flags:ReadonlySet<Availability>){
  if(day<1||day>90)throw Error('season_finished');
- s.days[day]??={tasks:previewDaily(seed,day,flags),mask:0,replaced:false};
+ s.days[day]??={tasks:previewDaily(seed,day,flags,s.start),mask:0,replaced:false};
  s.weeks[weekOf(day)]??={tasks:previewWeekly(seed,weekOf(day),flags),mask:0};
+ const daily=s.days[day],slot=daily.tasks.findIndex(t=>t.id==='withdraw50');
+ if(slot>=0&&!(daily.mask&(1<<slot))){
+  daily.tasks=previewReplace(seed,day,daily.tasks,slot,flags,false,false,s.start);
+ }
+ const weekly=s.weeks[weekOf(day)],index=weekly.tasks.findIndex(t=>t.id==='wWithdraw300');
+ if(index>=0&&!(weekly.mask&(1<<index))){
+  weekly.tasks[index]={...weeklyTasks.find(t=>t.id==='wBoxWin')!,sp:weekly.tasks[index].sp};
+ }
+
 }
 export function reconcileRealGroup(s:RealState,key:string,g:Group,d:Observed){
- const results=g.tasks.map(t=>observedTask(t,d));
+ const results=g.tasks.map((t,i)=>s.adminResets?.[key+':'+i]===t.id?{progress:0,complete:false}:observedTask(t,d));
  // Server-derived completion bits are idempotent; missing source data cannot invent SP.
  for(let i=0;i<results.length;i++){if(results[i]?.complete)g.mask|=1<<i;}
  s.metrics[key]=results;
 }
-export function replaceReal(s:RealState,seed:string,day:number,slot:number,flags:ReadonlySet<Availability>){const g=s.days[day];if(!g)throw Error('day_not_assigned');g.tasks=previewReplace(seed,day,g.tasks,slot,flags,!!g.replaced,!!(g.mask&(1<<slot)));g.replaced=true;if(s.metrics['d'+day])s.metrics['d'+day][slot]=null;}
+export function replaceReal(s:RealState,seed:string,day:number,slot:number,flags:ReadonlySet<Availability>){const g=s.days[day];if(!g)throw Error('day_not_assigned');g.tasks=previewReplace(seed,day,g.tasks,slot,flags,!!g.replaced,!!(g.mask&(1<<slot)),s.start);g.replaced=true;if(s.metrics['d'+day])s.metrics['d'+day][slot]=null;}
 type Window={key:string;group:Group;start:string;days:number};
 // Current and previously opened periods are reconciled once at rollover. No
 // invented retrospective daily assignments on dates the closed test was not used.

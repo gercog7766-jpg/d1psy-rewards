@@ -72,12 +72,12 @@ export const seasonTwoCosts=Array.from({length:50},(_,i)=>i===49?4650:[1000,1700
 export const seasonTwoThresholds=seasonTwoCosts.map((_,i)=>seasonTwoCosts.slice(0,i+1).reduce((a,b)=>a+b,0));
 // Each daily/monthly mask records which individual tasks were completed (bits 0–2).
 // Partial days and challenges still award their own SP but never satisfy the final gate.
-export function seasonTwoProgress(dailyMasks:number[],weeklyCompleted:number[],challengeMasks:number[]){
+export function seasonTwoProgress(dailyMasks:number[],weeklyCompleted:number[],challengeMasks:number[],adminSp=0){
  const invalidMask=(x:number)=>!Number.isInteger(x)||x<0||x>7;
  if(dailyMasks.length!==90||dailyMasks.some(invalidMask)||weeklyCompleted.length!==13||weeklyCompleted.some(x=>!Number.isInteger(x)||x<0||x>9)||challengeMasks.length!==3||challengeMasks.some(invalidMask))throw Error('invalid_s2_progress');
  const dailyCompleted=dailyMasks.filter(x=>x===7).length;
  const tally=(masks:number[],values:readonly number[])=>masks.reduce((sum,mask)=>sum+values.reduce((value,sp,i)=>value+((mask&(1<<i))?sp:0),0),0);
- const weekly=weeklyCompleted.reduce((a,b)=>a+b,0),challenges=tally(challengeMasks,[1,1,1]),sp=tally(dailyMasks,seasonTwoRules.spDaily)+weekly*seasonTwoRules.spPerWeekly+tally(challengeMasks,seasonTwoRules.spChallenges);
+ const weekly=weeklyCompleted.reduce((a,b)=>a+b,0),challenges=tally(challengeMasks,[1,1,1]),sp=Math.max(0,adminSp+tally(dailyMasks,seasonTwoRules.spDaily)+weekly*seasonTwoRules.spPerWeekly+tally(challengeMasks,seasonTwoRules.spChallenges));
  const eligible=dailyCompleted===90&&weekly>=111&&weeklyCompleted.every(x=>x>=8)&&challengeMasks.every(x=>x===7);
  const rawLevel=seasonTwoThresholds.filter(x=>x<=sp).length,level=eligible?rawLevel:Math.min(rawLevel,49);
  return {sp,level,eligible,weekly,challenges,remainingDaily:90-dailyCompleted,remainingWeekly:Math.max(0,111-weekly),remainingChallenges:9-challenges};

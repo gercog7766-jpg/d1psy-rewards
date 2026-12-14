@@ -1,6 +1,7 @@
 import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
+import {installSeasonAdmin} from './season-two-admin.js';
 import {newRealState,realSeasonHtml,realSeasonJs,realDay,moscowDay,synchronizeRealState,type RealState} from './season-two-real.js';
 import {testProgress,type TestState} from './season-two-test.js';
 import {seasonTwoThresholds} from './season-two-draft.js';
@@ -20,6 +21,7 @@ async function paidAccess(db:SupabaseClient,actor:string,s:Season){const rows=aw
 const liveHtml=realSeasonHtml.replace('DROPSO · ADMIN TEST · SEASON 02','DROPSO · CLOSED LIVE · SEASON 02').replace(/<p class="notice">[\s\S]*?<\/p>/,'<p class="notice">Закрытый реальный сезон. Когда конфигурация утверждена, задания и награды берутся из отдельного реального реестра. Пока сезон не настроен, выдача и продажи Battle Pass заблокированы.</p>').replace('Начать тест / обновить','Обновить прогресс').replace('PREMIUM открывается после тестовой оплаты. Награды здесь — только квитанции.','PREMIUM открывается после подтверждённой оплаты Stars. Награды фиксированы.').replace('<a href="/admin/monetization/premium">Тестовый PREMIUM</a>','').replace('<a href="/admin/monetization/s2-progress">Ручной симулятор</a>','<a href="/admin/monetization/s2-real">Отдельный тестовый сезон</a>').replace('/api/admin/monetization/s2-real-script',path+'-script');
 const liveJs=realSeasonJs.replaceAll('/api/admin/monetization/s2-real',path).replaceAll('Получено (TEST)','Получено').replaceAll('Получить (TEST)','Получить').replaceAll('Активен TEST','Активен').replace('d.error||\'Ошибка\'','({season_not_ready:\'Сезон ещё не настроен: нужны даты и конкретные награды.\',season_not_started:\'Сезон ещё не начался.\',season_finished:\'Срок получения наград завершён.\'}[d.error]||d.error||\'Ошибка\')');
 export function installLiveSeason(app:Express,db:SupabaseClient,admin:RequestHandler,origin:string){
+ installSeasonAdmin(app,db,admin,origin,activeSeason,catalog);
  const guard:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');n()};const busy=new Set<string>();
  app.get(page,guard,admin,(_q,r)=>r.type('html').send(liveHtml));app.get(path+'-script',guard,admin,(_q,r)=>r.type('application/javascript').send(liveJs));
  app.post(path,guard,admin,async(q,r)=>{

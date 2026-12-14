@@ -18,11 +18,11 @@ type Command=z.infer<typeof command>;
 type Group={tasks:AssignedTask[];mask:number;replaced?:boolean};
 type Reward={kind:string;label:string;value:number};
 type Receipt={track:'free'|'premium';level:number;reward:Reward};
-export type TestState={season:string;rewards:{free:Reward;premium:Reward}[];days:Record<number,Group>;weeks:Record<number,Group>;months:Group[];receipts:Receipt[]};
+export type TestState={adminSp?:number;season:string;rewards:{free:Reward;premium:Reward}[];days:Record<number,Group>;weeks:Record<number,Group>;months:Group[];receipts:Receipt[]};
 export function createTestState(actor:string,season='NIGHT SHIFT · Season 2',rewards=seasonTwoRewardDraft() as TestState['rewards']):TestState{return {season,rewards,days:{},weeks:{},months:previewChallenges(actor).map(tasks=>({tasks,mask:0})),receipts:[]}}
 const weekOf=(day:number)=>Math.ceil(day/7),monthOf=(day:number)=>Math.ceil(day/30)-1;
 const bits=(n:number)=>n.toString(2).split('1').length-1;
-export function testProgress(s:TestState){return seasonTwoProgress(Array.from({length:90},(_,i)=>s.days[i+1]?.mask||0),Array.from({length:13},(_,i)=>bits(s.weeks[i+1]?.mask||0)),s.months.map(m=>m.mask))}
+export function testProgress(s:TestState){return seasonTwoProgress(Array.from({length:90},(_,i)=>s.days[i+1]?.mask||0),Array.from({length:13},(_,i)=>bits(s.weeks[i+1]?.mask||0)),s.months.map(m=>m.mask),s.adminSp??0)}
 export function applyTestCommand(s:TestState,actor:string,c:Command,premium:boolean){
  const day=c.day,week=weekOf(day),month=monthOf(day);
  if(c.action==='assign'){const flags=new Set(c.flags);s.days[day]??={tasks:previewDaily(actor,day,flags),mask:0,replaced:false};s.weeks[week]??={tasks:previewWeekly(actor,week,flags),mask:0};return}
