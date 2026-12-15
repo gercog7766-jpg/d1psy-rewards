@@ -5,7 +5,8 @@ alter table public.rewards_collections_config add column if not exists swap_fee 
 alter table public.rewards_collection_purchase_receipts add column if not exists gift_recipient uuid references public.rewards_users(id);
 grant update(gift_recipient) on public.rewards_collection_purchase_receipts to service_role;
 grant update(owner_id,first_owner_id) on public.rewards_collection_instances to service_role;
-grant update(market_fee_bps,limited_gift_fee,swap_fee) on public.rewards_collections_config to service_role;
+grant update(sales_enabled,market_fee_bps,limited_gift_fee,swap_fee) on public.rewards_collections_config to service_role;
+insert into public.rewards_collection_groups(name,description) values('Обычные подарки','Постоянная коллекция Dropso') on conflict(name) do nothing;
 create table if not exists public.rewards_collection_offers(
  id uuid primary key default gen_random_uuid(), created_by uuid not null references public.rewards_users(id),
  target_id uuid references public.rewards_users(id), instance_id uuid not null references public.rewards_collection_instances(id),
@@ -258,7 +259,7 @@ begin
   select (select count(*) from filtered),coalesce(jsonb_agg(public.rewards_collection_instance_card(v.id)),'[]'::jsonb) into n,entries from paged v;
  elsif p_tab in ('market','offers') then
   with filtered as (select o.* from public.rewards_collection_offers o join public.rewards_collection_instances x on x.id=o.instance_id join public.rewards_collection_items i on i.id=x.item_id join public.rewards_collection_groups g on g.id=i.group_id where
-   ((p_tab='market' and o.kind='market' and o.status='open' and o.expires_at>now() and x.owner_id=o.created_by and i.resale_allowed) or (p_tab='offers' and (o.created_by=p_user or o.target_id=p_user)))
+   ((p_tab='market' and o.kind='market' and o.status='open' and o.expires_at>now() and x.owner_id=o.created_by and i.resale_allowed) or (p_tab='offers' and (o.created_by=p_user or o.target_id=p_user) and (coalesce(p_peer,'')='' or exists(select 1 from public.rewards_users peer_account where lower(peer_account.twitch_login)=lower(p_peer) and peer_account.id=case when o.created_by=p_user then o.target_id else o.created_by end))))
    and (coalesce(p_search,'')='' or position(lower(p_search) in lower(i.name||' '||g.name))>0) and (coalesce(p_rarity,'')='' or i.rarity=p_rarity)),
   paged as (select * from filtered order by case when p_sort='price' then price end,case when p_sort='expensive' then price end desc,created_at desc,id offset off limit 36)
   select (select count(*) from filtered),coalesce(jsonb_agg(jsonb_build_object('id',v.id,'kind',v.kind,'price',v.price,'fee',ceil(v.price::numeric*v.fee_bps/10000),'swapFee',v.swap_fee,'status',case when v.status='open' and v.expires_at<=now() then 'expired' else v.status end,'expires',v.expires_at,'mine',v.created_by=p_user,'targetMe',v.target_id=p_user,'creator',u.twitch_login,'target',t.twitch_login,'instance',public.rewards_collection_instance_card(v.instance_id),'other',public.rewards_collection_instance_card(v.other_instance_id))),'[]'::jsonb)
@@ -271,7 +272,7 @@ begin
  elsif p_tab='showcase' then
   target:=p_user;
   if coalesce(p_peer,'')<>'' and lower(p_peer)<>lower(login) then target:=public.rewards_social_peer(p_user,p_peer);end if;
-  entries:=public.rewards_collection_public_showcase(target);n:=jsonb_array_length(entries);
+  if target<>p_user and (exists(select 1 from public.rewards_users where id=target and profile_private) or public.rewards_social_blocked(p_user,target)) then entries:='[]'::jsonb;else entries:=public.rewards_collection_public_showcase(target);end if;n:=jsonb_array_length(entries);
  else raise exception 'invalid_request';end if;
  return jsonb_build_object('items',entries,'total',n,'page',p_page,'balance',balance,'login',login,'slots',tier_slots,'marketFeeBps',cfg.market_fee_bps,'giftFee',cfg.limited_gift_fee,'swapFee',cfg.swap_fee);
 end $$;

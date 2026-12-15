@@ -8,7 +8,7 @@ const entries = [
   ['/shop','Магазин','M4 8h16l1 13H3L4 8zm4 0V6a4 4 0 0 1 8 0v2'],
 ] as const;
 const groups = [
-  {label:'Dropso',links:[['/steam-topup','Пополнение Steam'],['/membership','Dropso Premium'],['/bonuses','Бонусы'],['/community','Сообщения']]},
+  {label:'Dropso',links:[['/steam-topup','Пополнение Steam'],['/membership','Dropso Premium'],['/bonuses','Бонусы'],['/collections','Коллекции'],['/community','Сообщения']]},
   {label:'Игровые режимы',links:[['/contracts','Контракты'],['/games/three-doors','Три двери'],['/games/pick','Pick'],['/predict','Предикт']]},
   {label:'Дополнительно',links:[['/suggestions','Предложения'],['/account#application','Приложение']]},
 ];
