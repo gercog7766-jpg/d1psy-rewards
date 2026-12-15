@@ -15,11 +15,11 @@ alter table public.rewards_collection_items add constraint rewards_collection_aw
 alter table public.rewards_collection_instances drop constraint if exists rewards_collection_instances_primary_price_check;
 alter table public.rewards_collection_instances add constraint rewards_collection_instance_price_nonnegative check(primary_price>=0);
 create or replace function public.rewards_collection_distribution_guard() returns trigger
-language plpgsql security invoker set search_path='' as $
+language plpgsql security invoker set search_path='' as $$
 begin
  if (old.edition_locked or old.issued>0) and new.distribution is distinct from old.distribution then raise exception 'edition_locked';end if;
  return new;
-end $;
+end $$;
 revoke all on function public.rewards_collection_distribution_guard() from public,anon,authenticated;
 grant execute on function public.rewards_collection_distribution_guard() to service_role;
 drop trigger if exists rewards_collection_distribution_guard on public.rewards_collection_items;
@@ -302,7 +302,7 @@ end $$;
 revoke all on function public.rewards_collection_slots(uuid),public.rewards_collection_locked(uuid,uuid),public.rewards_collection_debit(uuid,integer,text),public.rewards_collection_command(uuid,uuid,text,jsonb),public.rewards_collection_card(uuid),public.rewards_collection_instance_card(uuid),public.rewards_collection_public_showcase(uuid),public.rewards_collection_view(uuid,text,integer,text,text,text,text) from public,anon,authenticated;
 grant execute on function public.rewards_collection_slots(uuid),public.rewards_collection_locked(uuid,uuid),public.rewards_collection_debit(uuid,integer,text),public.rewards_collection_command(uuid,uuid,text,jsonb),public.rewards_collection_card(uuid),public.rewards_collection_instance_card(uuid),public.rewards_collection_public_showcase(uuid),public.rewards_collection_view(uuid,text,integer,text,text,text,text) to service_role;
 create or replace function public.rewards_collection_details(p_user uuid,p_item uuid,p_instance uuid default null) returns jsonb
-language plpgsql stable security invoker set search_path='' as $
+language plpgsql stable security invoker set search_path='' as $$
 declare inst public.rewards_collection_instances; item public.rewards_collection_items; history jsonb:='[]'; prices jsonb; ask integer; last_price integer; last_at timestamptz;
 begin
  if not exists(select 1 from public.rewards_collections_config where id and public_enabled) then raise exception 'collections_not_launched';end if;
@@ -332,12 +332,12 @@ begin
  select coalesce(jsonb_agg(jsonb_build_object('price',v.price_coins,'created',v.created_at) order by v.created_at,v.id),'[]'::jsonb) into prices from
  (select e.id,e.price_coins,e.created_at from public.rewards_collection_events e join public.rewards_collection_instances x on x.id=e.instance_id join public.rewards_collection_offers o on o.id=e.offer_id and o.kind='market' where x.item_id=p_item and e.action='sale' order by e.created_at desc,e.id desc limit 30) v;
  return jsonb_build_object('item',public.rewards_collection_card(p_item),'instance',public.rewards_collection_instance_card(p_instance),'history',history,'marketMin',ask,'lastPrice',last_price,'lastAt',last_at,'prices',prices);
-end $;
+end $$;
 revoke all on function public.rewards_collection_details(uuid,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.rewards_collection_details(uuid,uuid,uuid) to service_role;
 -- Owner-only HTTP route binds p_actor to the authenticated owner. No player endpoint exposes this function.
 create or replace function public.rewards_collection_award(p_actor uuid,p_recipient text,p_item uuid,p_request uuid) returns jsonb
-language plpgsql security invoker set search_path='' as $
+language plpgsql security invoker set search_path='' as $$
 declare target uuid; item public.rewards_collection_items; prev public.rewards_collection_commands; result jsonb; minted uuid; owned bigint; args jsonb;
 begin
  if p_actor is null or p_recipient is null or p_item is null or p_request is null then raise exception 'invalid_request';end if;
@@ -363,7 +363,7 @@ begin
  insert into public.rewards_collection_commands(user_id,request_id,action,args,result) values(p_actor,p_request,'award',args,result);
  if target<>p_actor then insert into public.rewards_messages(sender_id,recipient_id,request_id,body) values(p_actor,target,p_request,'Коллекции · получена эксклюзивная награда: '||item.name||'.') on conflict(sender_id,request_id) do nothing;end if;
  return result;
-end $;
+end $$;
 revoke all on function public.rewards_collection_award(uuid,text,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.rewards_collection_award(uuid,text,uuid,uuid) to service_role;
 notify pgrst,'reload schema';
