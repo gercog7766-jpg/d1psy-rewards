@@ -2,7 +2,7 @@ import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
 import {createTestState,testProgress,type TestState} from './season-two-test.js';
-import {dailyTasks,weeklyTasks,challenges,previewDaily,previewWeekly,previewReplace,type Availability} from './season-two-tasks.js';
+import {dailyTasks,weeklyTasks,challenges,previewDaily,previewWeekly,previewReplace,normalizeWithdrawalTask,type Availability} from './season-two-tasks.js';
 import {readObserved,observedTask,type Observed} from './season-two-observed.js';
 import {seasonTwoRewardDraft,seasonTwoThresholds} from './season-two-draft.js';
 import {testEntitlements} from './monetization-test-payments.js';
@@ -65,6 +65,7 @@ export function assignRealDay(s:RealState,seed:string,day:number,flags:ReadonlyS
 
 }
 export function reconcileRealGroup(s:RealState,key:string,g:Group,d:Observed){
+ g.tasks=g.tasks.map(normalizeWithdrawalTask);
  const results=g.tasks.map((t,i)=>s.adminResets?.[key+':'+i]===t.id?{progress:0,complete:false}:observedTask(t,d));
  // Server-derived completion bits are idempotent; missing source data cannot invent SP.
  for(let i=0;i<results.length;i++){if(results[i]?.complete)g.mask|=1<<i;}

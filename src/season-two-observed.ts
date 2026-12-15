@@ -7,8 +7,19 @@ type Run={version:number;distance:number;tick:number;collected_coins:number;coin
 type Word={answer:string;guesses:string[]};
 type Upgrade={result:string;chance_bps:number;source_value_coins:number;target_value_coins:number;extra_coins:number};
 export type ObservedExtras={buyPrice:number;withdrawPrice:number;draws:number;earned:number;checkers:number;checkersWon:number;streamVisits?:number|null};
-export type Observed={mine:Game[];defuse:Game[];night:Run[];word:Word[];upgrade:Upgrade[];bonus:{id:string}[];dayBonus?:{id:string}[];live:{seconds:number;messages:number;broadcaster?:string}[];primary?:string[];clan?:number;boss?:number;xp?:number;blackBoxWon?:boolean;ttt?:number;tttWon?:number;extras?:ObservedExtras};
+export type Observed={mine:Game[];defuse:Game[];night:Run[];word:Word[];upgrade:Upgrade[];bonus:{id:string}[];dayBonus?:{id:string}[];live:{seconds:number;messages:number;broadcaster?:string}[];primary?:string[];clan?:number;boss?:number;xp?:number;blackBoxWon?:boolean;ttt?:number;tttWon?:number;extras?:ObservedExtras;withdrawalPrice?:number};
 const sum=(a:number[])=>a.reduce((s,n)=>s+n,0),max=(a:number[])=>Math.max(0,...a);
+type WithdrawalOrder={source_type:string;status:string;price_coins:number|null;win_id:string|null;rewards_wins:{user_id:string;choice_status:string|null;rewards_prizes:{sell_price_coins:number|null}|null}|null};
+// A purchase in the inventory is not a withdrawal. The explicit claim creates an
+// order linked to its win; older claim orders may lack price_coins, so use the prize value.
+export function maxWithdrawalPrice(orders:ReadonlyArray<WithdrawalOrder>,userId:string):number{
+ return max(orders.map(o=>{
+  const w=o.rewards_wins;
+  if(!['pending','sent'].includes(o.status)||!o.win_id||!w||w.user_id!==userId||!(o.source_type==='win'||o.source_type==='shop'&&w.choice_status==='claimed'))return 0;
+  const price=o.price_coins&&o.price_coins>0?o.price_coins:w.rewards_prizes?.sell_price_coins;
+  return typeof price==='number'&&Number.isFinite(price)&&price>0?price:0;
+ }));
+}
 const time=(g:Game)=>Date.parse(g.finished_at)-Date.parse(g.started_at);
 const dailyBonusNotes=Array.from({length:7},(_,i)=>'Ежедневный бонус · день '+(i+1));
 // The seven-day daily streak and the random 24-hour bonus are different products.
@@ -49,8 +60,8 @@ export function observedTask(task:SeasonTask,d:Observed):{progress:number;comple
  case 'wStreams5':return d.extras?.streamVisits==null?null:count(d.extras.streamVisits);
  case 'draw1':case 'draw3':case 'draw5':case 'wDraw20':case 'cDraw300':return d.extras?count(d.extras.draws):null;
  case 'earn50':case 'earn75':case 'earn100':case 'wEarn400':return d.extras?count(d.extras.earned):null;
- case 'buy15':return d.extras?condition(d.extras.buyPrice>goal):null;
- case 'wBuy250':return d.extras?condition(d.extras.buyPrice>=goal):null;
+ case 'buy15':return d.withdrawalPrice===undefined?null:condition(d.withdrawalPrice>goal);
+ case 'wBuy250':return d.withdrawalPrice===undefined?null:condition(d.withdrawalPrice>=goal);
  case 'wBoxWin':return d.blackBoxWon===undefined?null:condition(d.blackBoxWon);
  case 'withdraw50':return d.extras?condition(d.extras.withdrawPrice>goal):null;
  case 'wWithdraw300':return d.extras?condition(d.extras.withdrawPrice>=goal):null;
@@ -91,13 +102,14 @@ export async function readObserved(db:SupabaseClient,user:{id:string},start:stri
   async function rows(table:string,columns:string,key:string,dateOnly=false,secondary='id',mode:'normal'|'ttt'|'dailyBonus'='normal'){
    const result=[];for(let offset=0;offset<10000;offset+=500){let query=db.from(table).select(columns);if(mode==='ttt')query=query.or('host_id.eq.'+user!.id+',guest_id.eq.'+user!.id);else query=query.eq('user_id',user!.id);if(mode==='dailyBonus')query=query.eq('transaction_type','adjustment').in('note',dailyBonusNotes).gt('amount',0);query=query.gte(key,dateOnly?start:from);query=query.lt(key,dateOnly?end:to).order(key).order(secondary);const {data,error}=await query.range(offset,offset+499);if(error)throw Error('source_unavailable:'+table);result.push(...(data||[]));if(!data||data.length<500)return result}throw Error('source_limit:'+table);
   }
-   const [mine,defuse,night,word,upgrade,bonus,dayBonus,live,primary,clan,boss,partnerBoss,xp,ttt,extras,boxWin]=await Promise.all([
+   const [mine,defuse,night,word,upgrade,bonus,dayBonus,live,primary,clan,boss,partnerBoss,xp,ttt,extras,boxWin,withdrawalPrice]=await Promise.all([
     rows('rewards_ms_games','status,difficulty,started_at,finished_at','finished_at'),rows('rewards_defuse_games','status,difficulty,started_at,finished_at,mistakes','finished_at'),rows('rewards_nr_games','status,version,distance,tick,collected_coins,coins','finished_at'),rows('rewards_wordly_games','answer,guesses','game_day',true,'game_day'),rows('rewards_upgrades','result,chance_bps,source_value_coins,target_value_coins,extra_coins','created_at'),rows('rewards_coin_transactions','id,created_at,amount,transaction_type,note','created_at',false,'id','dailyBonus'),rows('rewards_bonus_claims','id','claimed_at'),rows('rewards_live_economy_daily','seconds,messages,broadcaster','day',true,'broadcaster'),db.from('rewards_streamers').select('twitch_broadcaster_id').eq('is_primary',true),rows('rewards_clan_members','id','joined_at'),rows('rewards_boss_hits','source,confirmed,rejected','created_at'),rows('rewards_partner_boss_hits','source,confirmed,rejected','created_at',false,'request_id'),rows('rewards_xp_history','amount,source_type','created_at'),rows('rewards_ttt_rooms','status,guest_id,finish_reason,winner_id','updated_at',false,'id','ttt'),db.rpc('rewards_s2_observed_extras',{p_user:user.id,p_start:start,p_end:end}),
-    db.from('rewards_black_boxes').select('id').eq('winner_id',user.id).eq('cancelled',false).gte('closed_at',from).lt('closed_at',to).limit(1)
+    db.from('rewards_black_boxes').select('id').eq('winner_id',user.id).eq('cancelled',false).gte('closed_at',from).lt('closed_at',to).limit(1),
+    rows('rewards_orders','source_type,status,price_coins,win_id,rewards_wins!rewards_orders_win_id_fkey(user_id,choice_status,rewards_prizes!rewards_wins_prize_id_fkey(sell_price_coins))','created_at').then(data=>maxWithdrawalPrice(data as unknown as WithdrawalOrder[],user.id)).catch(()=>undefined)
    ]);
    if(primary.error)throw Error('source_unavailable:rewards_streamers');const hits=[...boss,...partnerBoss] as unknown as {source:string;confirmed:boolean;rejected:boolean}[],xpRows=xp as unknown as {amount:number;source_type:string}[],games=ttt as unknown as {status:string;guest_id:string|null;finish_reason:string;winner_id:string|null}[];
    const completeGames=games.filter(g=>g.status==='finished'&&g.guest_id&&['line','draw','timeout','resigned'].includes(g.finish_reason));
-   return {mine,defuse,night,word,upgrade,bonus:dailyBonusDays(bonus as unknown as Parameters<typeof dailyBonusDays>[0],start,end),dayBonus,live,blackBoxWon:boxWin.error?undefined:!!boxWin.data?.length,primary:(primary.data||[]).map(x=>x.twitch_broadcaster_id).filter(Boolean),clan:clan.length,boss:hits.filter(h=>h.source==='free'&&h.confirmed&&!h.rejected).length,xp:sum(xpRows.filter(x=>x.amount>0&&x.source_type!=='admin_adjustment').map(x=>x.amount)),ttt:completeGames.length,tttWon:completeGames.filter(g=>g.winner_id===user.id).length,extras:extras.error?undefined:extras.data} as unknown as Observed;
+   return {mine,defuse,night,word,upgrade,withdrawalPrice,bonus:dailyBonusDays(bonus as unknown as Parameters<typeof dailyBonusDays>[0],start,end),dayBonus,live,blackBoxWon:boxWin.error?undefined:!!boxWin.data?.length,primary:(primary.data||[]).map(x=>x.twitch_broadcaster_id).filter(Boolean),clan:clan.length,boss:hits.filter(h=>h.source==='free'&&h.confirmed&&!h.rejected).length,xp:sum(xpRows.filter(x=>x.amount>0&&x.source_type!=='admin_adjustment').map(x=>x.amount)),ttt:completeGames.length,tttWon:completeGames.filter(g=>g.winner_id===user.id).length,extras:extras.error?undefined:extras.data} as unknown as Observed;
 }
 export function installObservedSeason(app:Express,db:SupabaseClient,admin:RequestHandler){
  const privateGet:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');n()};
