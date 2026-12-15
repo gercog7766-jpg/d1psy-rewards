@@ -18,7 +18,7 @@ const commands=z.discriminatedUnion('action',[
  z.object({action:z.literal('pin'),args:empty}).strict(),
  z.object({action:z.literal('unpin'),args:empty}).strict()
 ]);
-const errors=new Set(['collections_not_launched','user_unavailable','profile_not_found','self_action','contact_unavailable','item_not_available','price_changed','sold_out','purchase_limit','insufficient_coins','request_conflict','not_owner','gift_disabled','item_locked','resale_disabled','offer_limit','offer_unavailable','showcase_full','invalid_request','invalid_amount']);
+const errors=new Set(['collections_not_launched','sales_paused','user_unavailable','profile_not_found','self_action','contact_unavailable','item_not_available','price_changed','sold_out','purchase_limit','insufficient_coins','request_conflict','not_owner','gift_disabled','item_locked','resale_disabled','offer_limit','offer_unavailable','showcase_full','invalid_request','invalid_amount']);
 const view=z.object({tab:z.enum(['catalog','market','mine','offers','history','showcase']).default('catalog'),page:z.coerce.number().int().min(0).max(10000).default(0),search:z.string().max(100).default(''),rarity:z.enum(['','common','uncommon','rare','epic','legendary','mythic']).default(''),sort:z.enum(['new','price','expensive']).default('new'),peer:login.optional()}).strict();
 export function installCollections(app:Express,db:SupabaseClient,user:RequestHandler,origin:string){
  const noStore:RequestHandler=(_q,r,next)=>{r.set('Cache-Control','private,no-store');next()};
@@ -32,6 +32,11 @@ export function installCollections(app:Express,db:SupabaseClient,user:RequestHan
   const p=view.safeParse(q.query);if(!p.success){r.status(400).json({error:'invalid_request'});return}
   try{const id=await actor(r),d=p.data;const result=await db.rpc('rewards_collection_view',{p_user:id,p_tab:d.tab,p_page:d.page,p_search:d.search,p_rarity:d.rarity,p_sort:d.sort,p_peer:d.peer??null});if(result.error)throw result.error;r.json(result.data)}catch(e){fail(r,e)}
  });
+ app.get(root+'/details',noStore,user,async(q,r)=>{
+  const p=z.object({item:uuid,instance:uuid.optional()}).strict().safeParse(q.query);
+  if(!p.success){r.status(400).json({error:'invalid_request'});return}
+  try{const id=await actor(r);const result=await db.rpc('rewards_collection_details',{p_user:id,p_item:p.data.item,p_instance:p.data.instance??null});if(result.error)throw result.error;r.json(result.data)}catch(e){fail(r,e)}
+ });
  app.post(root,noStore,user,async(q,r)=>{
   if(q.get('origin')!==origin||!q.is('application/json')){r.sendStatus(403);return}
   const p=commands.safeParse({action:q.body?.action,args:q.body?.args}),key=uuid.safeParse(q.body?.request);
@@ -41,7 +46,7 @@ export function installCollections(app:Express,db:SupabaseClient,user:RequestHan
  app.get('/collections/art/:id',noStore,user,async(q,r)=>{
   const id=String(q.params.id);if(!/^[a-f0-9]{64}$/.test(id)){r.sendStatus(404);return}
   try{
-   const cfg=await db.from('rewards_collections_config').select('sales_enabled').eq('id',true).single();if(cfg.error)throw cfg.error;if(!cfg.data.sales_enabled){r.sendStatus(404);return}
+   const cfg=await db.from('rewards_collections_config').select('public_enabled').eq('id',true).single();if(cfg.error)throw cfg.error;if(!cfg.data.public_enabled){r.sendStatus(404);return}
    const item=await db.from('rewards_collection_items').select('id').eq('art_id',id).or('status.eq.ready,issued.gt.0').limit(1);if(item.error)throw item.error;if(!item.data?.length){r.sendStatus(404);return}
    const art=await db.from('rewards_collection_art').select('mime,encoded').eq('id',id).maybeSingle();if(art.error)throw art.error;if(!art.data){r.sendStatus(404);return}
    if(!['image/png','image/webp'].includes(art.data.mime)){r.sendStatus(404);return}

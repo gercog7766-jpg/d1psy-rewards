@@ -1,11 +1,13 @@
 -- Collections: production transactions, private offers and profile showcases.
 -- The launch switch is deliberately NOT changed by this migration.
+alter table public.rewards_collections_config add column if not exists public_enabled boolean not null default false;
+update public.rewards_collections_config set public_enabled=true where sales_enabled;
 alter table public.rewards_collections_config add column if not exists limited_gift_fee integer not null default 5 check(limited_gift_fee between 0 and 1000000);
 alter table public.rewards_collections_config add column if not exists swap_fee integer not null default 5 check(swap_fee between 0 and 1000000);
 alter table public.rewards_collection_purchase_receipts add column if not exists gift_recipient uuid references public.rewards_users(id);
 grant update(gift_recipient) on public.rewards_collection_purchase_receipts to service_role;
 grant update(owner_id,first_owner_id) on public.rewards_collection_instances to service_role;
-grant update(sales_enabled,market_fee_bps,limited_gift_fee,swap_fee) on public.rewards_collections_config to service_role;
+grant update(public_enabled,sales_enabled,market_fee_bps,limited_gift_fee,swap_fee) on public.rewards_collections_config to service_role;
 insert into public.rewards_collection_groups(name,description) values('Обычные подарки','Постоянная коллекция Dropso') on conflict(name) do nothing;
 create table if not exists public.rewards_collection_offers(
  id uuid primary key default gen_random_uuid(), created_by uuid not null references public.rewards_users(id),
@@ -75,13 +77,14 @@ begin
  -- All Collections writes serialize on a single row; wallet writers elsewhere
  -- share the ordered rewards_users locks. No HTTP read/modify/write balances.
  select * into cfg from public.rewards_collections_config where id for update;
- if not found or not cfg.sales_enabled then raise exception 'collections_not_launched';end if;
+ if not found or not cfg.public_enabled then raise exception 'collections_not_launched';end if;
  if not exists(select 1 from public.rewards_users where id=p_user and not coalesce(banned,false)) then raise exception 'user_unavailable';end if;
  select * into prev from public.rewards_collection_commands where user_id=p_user and request_id=p_request;
  if found then
   if prev.action<>p_action or prev.args is distinct from p_args then raise exception 'request_conflict';end if;
   return prev.result;
  end if;
+ if not cfg.sales_enabled and p_action not in ('pin','unpin','cancel','decline') then raise exception 'sales_paused';end if;
  if p_action in ('purchase','gift','list','bid','swap') and coalesce(p_args->>'peer','')<>'' then
   peer:=public.rewards_social_peer(p_user,p_args->>'peer');
  end if;
@@ -244,7 +247,7 @@ declare cfg public.rewards_collections_config; entries jsonb; n bigint; target u
 begin
  if p_page is null or p_page not between 0 and 10000 then raise exception 'invalid_request';end if;
  select * into cfg from public.rewards_collections_config where id;
- if not found or not cfg.sales_enabled then raise exception 'collections_not_launched';end if;
+ if not found or not cfg.public_enabled then raise exception 'collections_not_launched';end if;
  select twitch_login into login from public.rewards_users where id=p_user and not coalesce(banned,false);
  if not found then raise exception 'user_unavailable';end if;
  off:=p_page*36;
@@ -274,8 +277,42 @@ begin
   if coalesce(p_peer,'')<>'' and lower(p_peer)<>lower(login) then target:=public.rewards_social_peer(p_user,p_peer);end if;
   if target<>p_user and (exists(select 1 from public.rewards_users where id=target and profile_private) or public.rewards_social_blocked(p_user,target)) then entries:='[]'::jsonb;else entries:=public.rewards_collection_public_showcase(target);end if;n:=jsonb_array_length(entries);
  else raise exception 'invalid_request';end if;
- return jsonb_build_object('items',entries,'total',n,'page',p_page,'balance',balance,'login',login,'slots',tier_slots,'marketFeeBps',cfg.market_fee_bps,'giftFee',cfg.limited_gift_fee,'swapFee',cfg.swap_fee);
+ return jsonb_build_object('items',entries,'salesEnabled',cfg.sales_enabled,'total',n,'page',p_page,'balance',balance,'login',login,'slots',tier_slots,'marketFeeBps',cfg.market_fee_bps,'giftFee',cfg.limited_gift_fee,'swapFee',cfg.swap_fee);
 end $$;
 revoke all on function public.rewards_collection_slots(uuid),public.rewards_collection_locked(uuid,uuid),public.rewards_collection_debit(uuid,integer,text),public.rewards_collection_command(uuid,uuid,text,jsonb),public.rewards_collection_card(uuid),public.rewards_collection_instance_card(uuid),public.rewards_collection_public_showcase(uuid),public.rewards_collection_view(uuid,text,integer,text,text,text,text) from public,anon,authenticated;
 grant execute on function public.rewards_collection_slots(uuid),public.rewards_collection_locked(uuid,uuid),public.rewards_collection_debit(uuid,integer,text),public.rewards_collection_command(uuid,uuid,text,jsonb),public.rewards_collection_card(uuid),public.rewards_collection_instance_card(uuid),public.rewards_collection_public_showcase(uuid),public.rewards_collection_view(uuid,text,integer,text,text,text,text) to service_role;
+create or replace function public.rewards_collection_details(p_user uuid,p_item uuid,p_instance uuid default null) returns jsonb
+language plpgsql stable security invoker set search_path='' as $
+declare inst public.rewards_collection_instances; item public.rewards_collection_items; history jsonb:='[]'; prices jsonb; ask integer; last_price integer; last_at timestamptz;
+begin
+ if not exists(select 1 from public.rewards_collections_config where id and public_enabled) then raise exception 'collections_not_launched';end if;
+ if not exists(select 1 from public.rewards_users where id=p_user and not coalesce(banned,false)) then raise exception 'user_unavailable';end if;
+ select * into item from public.rewards_collection_items where id=p_item;
+ if not found then raise exception 'item_not_available';end if;
+ if p_instance is not null then
+  select * into inst from public.rewards_collection_instances where id=p_instance and item_id=p_item;
+  if not found then raise exception 'item_not_available';end if;
+  if inst.owner_id<>p_user
+   and not exists(select 1 from public.rewards_collection_showcase s join public.rewards_users u on u.id=s.user_id where s.instance_id=inst.id and s.user_id=inst.owner_id and not u.profile_private and not u.banned and not public.rewards_social_blocked(p_user,u.id)
+    and s.instance_id in (select v.instance_id from public.rewards_collection_showcase v where v.user_id=s.user_id order by v.pinned_at,v.instance_id limit coalesce(public.rewards_collection_slots(s.user_id),0)))
+   and not exists(select 1 from public.rewards_collection_offers o where o.instance_id=inst.id and o.status='open' and o.expires_at>now() and o.kind='market')
+   and not exists(select 1 from public.rewards_collection_offers o where (o.instance_id=inst.id or o.other_instance_id=inst.id) and (o.created_by=p_user or o.target_id=p_user))
+   and not exists(select 1 from public.rewards_collection_events e where e.instance_id=inst.id and (e.from_user=p_user or e.to_user=p_user))
+   then raise exception 'item_not_available';end if;
+  select coalesce(jsonb_agg(jsonb_build_object('action',case when o.kind='swap' then 'swap' else e.action end,'created',e.created_at,
+   'from',case when e.from_user is null then null when e.from_user=p_user or e.to_user=p_user or not f.profile_private then f.twitch_login else 'Скрытый профиль' end,
+   'to',case when e.from_user=p_user or e.to_user=p_user or not t.profile_private then t.twitch_login else 'Скрытый профиль' end,
+   'price',case when e.action='issue' or o.kind='market' or e.from_user=p_user or e.to_user=p_user then e.price_coins else null end,
+   'fee',case when e.from_user=p_user or e.to_user=p_user then e.fee_coins else null end) order by e.created_at desc,e.id desc),'[]'::jsonb) into history
+   from (select * from public.rewards_collection_events where instance_id=p_instance order by created_at desc,id desc limit 100) e
+   left join public.rewards_collection_offers o on o.id=e.offer_id left join public.rewards_users f on f.id=e.from_user join public.rewards_users t on t.id=e.to_user;
+ elsif item.status<>'ready' then raise exception 'item_not_available';end if;
+ select min(o.price) into ask from public.rewards_collection_offers o join public.rewards_collection_instances x on x.id=o.instance_id where x.item_id=p_item and o.kind='market' and o.status='open' and o.expires_at>now() and o.created_by=x.owner_id and item.resale_allowed;
+ select e.price_coins,e.created_at into last_price,last_at from public.rewards_collection_events e join public.rewards_collection_instances x on x.id=e.instance_id join public.rewards_collection_offers o on o.id=e.offer_id and o.kind='market' where x.item_id=p_item and e.action='sale' order by e.created_at desc,e.id desc limit 1;
+ select coalesce(jsonb_agg(jsonb_build_object('price',v.price_coins,'created',v.created_at) order by v.created_at,v.id),'[]'::jsonb) into prices from
+ (select e.id,e.price_coins,e.created_at from public.rewards_collection_events e join public.rewards_collection_instances x on x.id=e.instance_id join public.rewards_collection_offers o on o.id=e.offer_id and o.kind='market' where x.item_id=p_item and e.action='sale' order by e.created_at desc,e.id desc limit 30) v;
+ return jsonb_build_object('item',public.rewards_collection_card(p_item),'instance',public.rewards_collection_instance_card(p_instance),'history',history,'marketMin',ask,'lastPrice',last_price,'lastAt',last_at,'prices',prices);
+end $;
+revoke all on function public.rewards_collection_details(uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.rewards_collection_details(uuid,uuid,uuid) to service_role;
 notify pgrst,'reload schema';

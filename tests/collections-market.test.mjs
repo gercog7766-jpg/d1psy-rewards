@@ -29,7 +29,7 @@ test('Collections economy: closed gate, gifts, market/direct/bid/swap, showcase 
  const read=async(user,tab,peer=null)=>(await db.query("select rewards_collection_view($1,$2,0,'','','new',$3) v",[user,tab,peer])).rows[0].v;
  const balance=async user=>Number((await db.query('select sum(amount) v from rewards_coin_transactions where user_id=$1',[user])).rows[0].v);
  await db.exec('set role service_role');await assert.rejects(run(a,'purchase',{item:i,price:100}),/collections_not_launched/);
- await db.exec('reset role;update rewards_collections_config set sales_enabled=true;set role service_role');
+ await db.exec('reset role;update rewards_collections_config set sales_enabled=true,public_enabled=true;set role service_role');
  const key=randomUUID(),first=await run(a,'purchase',{item:i,price:100},key);
  assert.deepEqual(await run(a,'purchase',{item:i,price:100},key),first);assert.equal(await balance(a),900);
  await assert.rejects(run(a,'purchase',{item:i,price:100}),/purchase_limit/);
@@ -38,6 +38,7 @@ test('Collections economy: closed gate, gifts, market/direct/bid/swap, showcase 
  const listed=await run(a,'list',{instance:first.id,price:200});assert.equal((await read(b,'market')).total,1);
  await assert.rejects(run(a,'gift',{instance:first.id,peer:'bob',fee:5}),/item_locked/);
  await run(b,'accept',{offer:listed.id,price:200});assert.equal(await balance(a),1090);assert.equal(await balance(b),800);assert.equal((await read(b,'showcase','alice')).items.length,0);
+ const detail=(await db.query('select rewards_collection_details($1,$2,$3) v',[b,i,first.id])).rows[0].v;assert.equal(detail.lastPrice,200);assert.equal(detail.history.length,2);assert.equal(detail.prices.length,1);
  await assert.rejects(run(a,'purchase',{item:i,price:100}),/purchase_limit/);
  const second=await run(b,'purchase',{item:i,price:100});assert.equal((await read(b,'mine')).total,2);
  const direct=await run(b,'list',{instance:second.id,price:150,peer:'alice'});
@@ -49,6 +50,7 @@ test('Collections economy: closed gate, gifts, market/direct/bid/swap, showcase 
  await assert.rejects(run(b,'list',{instance:rose.id,price:10}),/resale_disabled/);
  await run(b,'gift',{instance:rose.id,peer:'carol',fee:0});assert.equal((await read(c,'mine')).items.find(x=>x.id===rose.id).owner,'carol');
  await assert.rejects(run(c,'purchase',{item:i,price:100,peer:'alice'}),/purchase_limit/);
+ await db.exec('reset role;update rewards_collections_config set sales_enabled=false;set role service_role');assert.equal((await read(b,'mine')).salesEnabled,false);await assert.rejects(run(b,'purchase',{item:u,price:10}),/sales_paused/);await run(b,'pin',{instance:first.id});
  const messages=await db.query('select count(*) n from rewards_messages');assert(Number(messages.rows[0].n)>0);
  await db.exec('reset role;set role anon');await assert.rejects(run(a,'purchase',{item:u,price:10}),/permission denied/);await assert.rejects(db.query('select * from rewards_collection_offers'),/permission denied/);
  }finally{await db.close()}

@@ -36,7 +36,7 @@ export function installCollectionsAdmin(app:Express,db:SupabaseClient,admin:Requ
   if(!Number.isSafeInteger(page)||page<0||page>10000){r.sendStatus(400);return}
   try{
    const [cfg,groups,items]=await Promise.all([
-    db.from('rewards_collections_config').select('sales_enabled,market_fee_bps,limited_gift_fee,swap_fee').eq('id',true).single(),
+    db.from('rewards_collections_config').select('sales_enabled,public_enabled,market_fee_bps,limited_gift_fee,swap_fee').eq('id',true).single(),
     db.from('rewards_collection_groups').select('id,name,description').order('name').limit(1000),
     db.from('rewards_collection_items').select(columns,{count:'exact'}).order('created_at',{ascending:false}).order('id').range(page*50,page*50+49)
    ]);
@@ -51,7 +51,7 @@ export function installCollectionsAdmin(app:Express,db:SupabaseClient,admin:Requ
     const ready=await db.from('rewards_collection_items').select('id').eq('status','ready').limit(1);
     if(ready.error)throw ready.error;if(!ready.data?.length){r.status(409).json({error:'Подготовь хотя бы один предмет к релизу'});return}
    }
-   const result=await db.from('rewards_collections_config').update({sales_enabled:p.data.enabled}).eq('id',true);if(result.error)throw result.error;r.json({ok:true});
+   const result=await db.from('rewards_collections_config').update(p.data.enabled?{sales_enabled:true,public_enabled:true}:{sales_enabled:false}).eq('id',true);if(result.error)throw result.error;r.json({ok:true});
   }catch(e){error(r,e)}
  });
  app.post(api+'/settings',admin,owner,json,async(q,r)=>{
@@ -133,7 +133,7 @@ export const collectionsAdminJs=String.raw`(()=>{
  function button(label,fn){const b=el('button',label);b.type='button';b.className='secondary';b.onclick=fn;return b}
  async function load(){const d=await request(api+'?page='+page);items=d.items;groups=d.groups;const selected=$('group').value;$('group').replaceChildren(el('option','Выбери коллекцию'));$('group').firstChild.value='';for(const g of groups){const o=el('option',g.name);o.value=g.id;$('group').append(o)}if(groups.some(g=>g.id===selected))$('group').value=selected;
  $('marketFee').value=d.config.market_fee_bps/100;$('giftFee').value=d.config.limited_gift_fee??5;$('swapFee').value=d.config.swap_fee??5;
- salesEnabled=d.config.sales_enabled;$('launch').disabled=false;$('launch').textContent=salesEnabled?'Приостановить продажи':'Открыть продажи';$('releaseState').textContent=salesEnabled?'Продажи открыты · покупатели видят только готовые к релизу предметы.':'Подготовка к релизу · публичные продажи закрыты. Карточки видны только владельцу.';
+ salesEnabled=d.config.sales_enabled;$('launch').disabled=false;$('launch').textContent=salesEnabled?'Приостановить продажи':'Открыть продажи';$('releaseState').textContent=salesEnabled?'Продажи открыты · покупатели видят только готовые к релизу предметы.':(d.config.public_enabled?'Продажи приостановлены · коллекции и витрины остаются доступны.':'Подготовка к релизу · публичные продажи закрыты. Карточки видны только владельцу.');
  $('total').textContent='· '+d.total;$('pageLabel').textContent='Страница '+(page+1);$('prev').disabled=page===0;$('next').disabled=(page+1)*50>=d.total;
  const root=$('catalog');root.replaceChildren();if(!items.length)root.append(el('p','Каталог пока пуст. Создай первый предмет.'));
  for(const x of items){const card=el('article');card.className='card';const image=el('img');image.src=api+'/art/'+x.art_id;image.alt='';image.loading='lazy';const info=el('div');const group=groups.find(g=>g.id===x.group_id);info.append(el('h3',x.name),el('p',(group?.name||'Коллекция')+' · '+x.rarity+' · '+x.price_coins+' монет'),el('p',({draft:'Черновик',ready:'Готов к релизу',paused:'Приостановлен'})[x.status]+' · выпущено '+x.issued+(x.edition_size===null?' · без лимита':' / '+x.edition_size)),el('p','Старт: '+msk(x.starts_at).replace('T',' ')+' МСК'),el('p',x.kind==='limited'?'Первичные покупки: '+x.per_user_limit+' на аккаунт':x.per_user_limit===null?'Без лимита на аккаунт':'На аккаунт: '+x.per_user_limit));const actions=el('div');actions.className='actions';actions.append(button('Изменить',()=>{if(!busy)edit(x)}),button('Экземпляры',()=>{ownerItem=x;ownerPage=0;void owners()}));info.append(actions);card.append(image,info);root.append(card)}
