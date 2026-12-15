@@ -430,19 +430,35 @@ test('S2 daily bonus tasks count distinct Moscow claim days from the daily strea
   mk('next-week','2026-12-21T21:00:00Z','Ежедневный бонус · день 1',1)
  ];
  assert.deepEqual(dailyBonusDays(ledger,'2026-12-15','2026-12-22'),[{id:'first'},{id:'second'}]);
- const seen=[];
+ const seen=[],randomSeen=[];
  const db={from(table){
-  assert.notEqual(table,'rewards_bonus_claims');
   const ops=[];const q={};for(const k of ['select','eq','in','gt','gte','lt','order','range','or','limit'])q[k]=(...args)=>{ops.push([k,...args]);return q};
-  q.then=(resolve)=>{if(table==='rewards_coin_transactions'){seen.push(ops);return resolve({data:ledger,error:null})}return resolve({data:[],error:null})};return q;
+  q.then=(resolve)=>{if(table==='rewards_coin_transactions'){seen.push(ops);return resolve({data:ledger,error:null})}if(table==='rewards_bonus_claims'){randomSeen.push(ops);return resolve({data:[{id:'random-receipt'}],error:null})}return resolve({data:[],error:null})};return q;
  },rpc:async()=>({data:null,error:null})};
  const daily=dailyTasks.flat().find(t=>t.id==='bonus1'),weekly=weeklyTasks.find(t=>t.id==='wBonus7');
  const d=await readObserved(db,{id:'player'},'2026-12-15',1),w=await readObserved(db,{id:'player'},'2026-12-15',7);
  assert.deepEqual(observedTask(daily,d),{progress:1,complete:true});
  assert.deepEqual(observedTask(weekly,w),{progress:2,complete:false});
+ const random=weeklyTasks.find(t=>t.id==='wDayBonus5');assert.deepEqual(observedTask(random,w),{progress:1,complete:false});assert(randomSeen[1].some(o=>o[0]==='gte'&&o[1]==='claimed_at'&&o[2]==='2026-12-15T00:00:00+03:00'));assert(randomSeen[1].some(o=>o[0]==='lt'&&o[1]==='claimed_at'&&o[2]==='2026-12-22T00:00:00+03:00'));
  assert.ok(seen[0].some(o=>o[0]==='eq'&&o[1]==='user_id'&&o[2]==='player'));
  assert.ok(seen[0].some(o=>o[0]==='in'&&o[1]==='note'&&o[2].length===7));
  assert.ok(seen[0].some(o=>o[0]==='gte'&&o[1]==='created_at'&&o[2]==='2026-12-15T00:00:00+03:00'));
  const seven=Array.from({length:7},(_,i)=>mk('day'+i,new Date(Date.UTC(2026,11,14+i,21,3)).toISOString(),'Ежедневный бонус · день '+(i+1),1));
  assert.deepEqual(observedTask(weekly,{...w,bonus:dailyBonusDays(seven,'2026-12-15','2026-12-22')}),{progress:7,complete:true});
+});
+
+test('retired weekly Red Button hold becomes five 24-hour bonus receipts, preserving slot SP and completed history',async()=>{
+ const {newRealState,replaceRetiredWeeklyTask,hasRetiredWeeklyTask,reconcileRealGroup}=await import('../src/season-two-real.ts');
+ const {weeklyTasks,previewWeekly}=await import('../src/season-two-tasks.ts');
+ const {observedTask}=await import('../src/season-two-observed.ts');
+ const {testProgress}=await import('../src/season-two-test.ts');
+ const old={id:'wRed120',family:'red',label:'Old hold',target:120,unit:'minutes',requires:'red',sp:600};
+ const s=newRealState('player','2026-12-15');s.weeks[1]={tasks:[old,{...weeklyTasks.find(t=>t.id==='wBonus7'),sp:600}],mask:2};s.weeks[2]={tasks:[old],mask:1};
+ s.metrics.w1=[{progress:42,complete:false},{progress:7,complete:true}];
+ const before=testProgress(s).sp;assert(hasRetiredWeeklyTask(s,1));assert(replaceRetiredWeeklyTask(s,1));assert(!replaceRetiredWeeklyTask(s,1));assert.equal(s.weeks[1].tasks[0].id,'wDayBonus5');assert.equal(s.weeks[1].tasks[0].sp,600);assert.equal(s.metrics.w1[0],null);assert.equal(testProgress(s).sp,before);assert(!replaceRetiredWeeklyTask(s,8));assert.equal(s.weeks[2].tasks[0].id,'wRed120');
+ const receipt=Array.from({length:5},(_,i)=>({id:String(i)}));const data={mine:[],defuse:[],night:[],word:[],upgrade:[],bonus:[],dayBonus:[...receipt,receipt[0]],live:[]};
+ assert.deepEqual(observedTask(s.weeks[1].tasks[0],{...data,dayBonus:receipt.slice(0,4)}),{progress:4,complete:false});
+ reconcileRealGroup(s,'w1',s.weeks[1],data);reconcileRealGroup(s,'w1',s.weeks[1],data);assert.equal(testProgress(s).sp,before+600);
+ assert(!weeklyTasks.some(t=>t.id==='wRed120'));assert(weeklyTasks.some(t=>t.id==='wDayBonus5'&&t.target===5));
+ for(let i=0;i<100;i++)assert(!previewWeekly('player'+i,1,new Set(['red'])).some(t=>t.id==='wRed120'));
 });

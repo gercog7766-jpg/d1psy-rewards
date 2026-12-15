@@ -97,7 +97,7 @@ export function withSiteNavigation(html:string,path:string){
    .replace(/<a\b[^>]*href=["'](?:\/account|\/)["'][^>]*>\s*(?:←\s*)?(?:На главную|На главный экран|Главная|Домой)\s*<\/a>/gi,'')
  ).join('');
  const footer=accountFooterHtml.replace(/D1PSY Rewards/g,'Dropso').replace('<strong>Dropso</strong>',`<img src="${brandLogoUrl}" alt="" width="30" height="30"><strong>Dropso</strong>`);
- html=html.replace(/<body\b([^>]*)>/i,(_match,attrs)=>`<body${attrs} data-dropso-shell>${header}`);
+ html=html.replace(/<body\b([^>]*)>/i,(_match,attrs)=>`<body${attrs} data-dropso-shell>${path==='/'?'':header}`);
  const addStyles=(value:string)=>{html=/<\/head>/i.test(html)?html.replace(/<\/head>/i,value+'</head>'):html.replace(/<body\b/i,value+'<body')};
  if(!html.includes('id="d1psyFooterStyles"'))addStyles(accountFooterStyles);
  addStyles(styles);

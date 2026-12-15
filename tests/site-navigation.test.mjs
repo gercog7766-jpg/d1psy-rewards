@@ -79,7 +79,7 @@ test('document decoration preserves embedded templates and excludes OBS and API 
  for(const path of ['/obs','/streamer/obs','/api/example'])assert.equal(withSiteNavigation(page,path),page);
  for(const path of ['/privacy','/rules','/terms','/admin/vault','/']){
   const dom=new JSDOM(withSiteNavigation(page,path));
-  try{assert(dom.window.document.querySelector('.dropso-home'));assert(dom.window.document.querySelector('footer'))}
+  try{assert.equal(!!dom.window.document.querySelector('.dropso-site-header'),path!=='/');assert.equal(!!dom.window.document.querySelector('.dropso-home'),path!=='/');assert(dom.window.document.querySelector('footer'))}
   finally{dom.window.close()}
  }
 });

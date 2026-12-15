@@ -16,6 +16,18 @@ export const moscowDay=(now=Date.now())=>new Date(now+3*3600000).toISOString().s
 const weekOf=(day:number)=>Math.ceil(day/7),monthOf=(day:number)=>Math.ceil(day/30);
 export function realDay(start:string,now=Date.now()){return Math.floor((Date.parse(moscowDay(now))-Date.parse(start))/86400000)+1}
 export function newRealState(actor:string,start:string,season?:string,rewards?:TestState['rewards']):RealState{return {...createTestState(actor,season,rewards),start,lastDay:0,lastSync:0,metrics:{}}}
+// Preserve completed legacy tasks and their SP. Only the current week's unfinished slot changes.
+export function hasRetiredWeeklyTask(s:RealState,day:number):boolean{
+ const g=s.weeks[weekOf(day)];return !!g?.tasks.some((t,i)=>t.id==='wRed120'&&!(g.mask&(1<<i)));
+}
+export function replaceRetiredWeeklyTask(s:RealState,day:number):boolean{
+ const week=weekOf(day),g=s.weeks[week];if(!g)return false;let changed=false;
+ for(let i=0;i<g.tasks.length;i++){if(g.tasks[i].id!=='wRed120'||(g.mask&(1<<i)))continue;
+  g.tasks[i]={...weeklyTasks.find(t=>t.id==='wDayBonus5')!,sp:g.tasks[i].sp};
+  if(s.metrics['w'+week])s.metrics['w'+week][i]=null;
+  if(s.adminResets?.['w'+week+':'+i]==='wRed120')delete s.adminResets['w'+week+':'+i];changed=true;
+ }return changed;
+}
 export function assignRealDay(s:RealState,seed:string,day:number,flags:ReadonlySet<Availability>){
  if(day<1||day>90)throw Error('season_finished');
  s.days[day]??={tasks:previewDaily(seed,day,flags,s.start),mask:0,replaced:false};
@@ -70,7 +82,7 @@ export async function synchronizeRealState(db:SupabaseClient,s:RealState,seed:st
  if(!Number.isInteger(rawDay)||rawDay<1)throw Error('invalid_season_day');
  if(ended&&replaceSlot!==undefined)throw Error('season_finished');if(s.closed)return;
  const flags=(!ended&&(!s.days[day]||replaceSlot!==undefined))?await deps.availability(db,user):new Set<Availability>();
- if(!ended)assignRealDay(s,seed,day,flags);
+ if(!ended){assignRealDay(s,seed,day,flags);replaceRetiredWeeklyTask(s,day)}
  if(replaceSlot!==undefined){reconcileRealGroup(s,'d'+day,s.days[day],await deps.read(db,user,plusDays(s.start,day-1),1));replaceReal(s,seed,day,replaceSlot,flags)}
  for(const w of realWindows(s,day)){const data=await deps.read(db,user,w.start,w.days);reconcileRealGroup(s,w.key,w.group,data)}
  if(realDay(s.start,deps.now())!==rawDay)throw Error('day_changed');s.lastDay=day;s.lastSync=deps.now();if(ended)s.closed=true;
