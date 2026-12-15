@@ -25,13 +25,22 @@ test('collections DB: closed release, fixed editions, price checks, idempotent p
  await db.query("insert into rewards_collection_groups(id,name) values($1,'Genesis')",[g]);
  await db.query("insert into rewards_collection_art(id,mime,encoded) values($1,'image/png','eA==')",[art]);
  await db.query("insert into rewards_collection_items(id,group_id,art_id,name,rarity,kind,edition_size,price_coins,per_user_limit,status,updated_by) values($1,$2,$3,'Crown','legendary','limited',2,20,1,'ready','owner'),($4,$2,$3,'Gift','common','unlimited',null,1,null,'ready','owner')",[i,g,art,u]);
+ await db.query('update rewards_collection_items set per_user_limit=null where id=$1',[i]);
+ await db.exec(await readFile(new URL('../supabase/migrations/20261215130000_collections_single_primary.sql',import.meta.url),'utf8'));
+ assert.equal((await db.query('select per_user_limit from rewards_collection_items where id=$1',[i])).rows[0].per_user_limit,1);
+ await assert.rejects(db.query('update rewards_collection_items set per_user_limit=null where id=$1',[i]),/rewards_collection_limited_single_primary/);
+ await assert.rejects(db.query('update rewards_collection_items set per_user_limit=2 where id=$1',[i]),/rewards_collection_limited_single_primary/);
  const buy=(user,item,request,price)=>db.query('select rewards_collection_purchase($1,$2,$3,$4) as id',[user,item,request,price]);
  await db.exec('set role service_role');await assert.rejects(buy(a,i,req,20),/collections_not_launched/);
  await assert.rejects(db.query('update rewards_collection_items set edition_size=3 where id=$1',[i]),/edition_locked/);
  await db.exec('reset role;update rewards_collections_config set sales_enabled=true;set role service_role');
  await assert.rejects(buy(a,i,req,19),/price_changed/);const first=await buy(a,i,req,20);assert.deepEqual(first.rows,(await buy(a,i,req,20)).rows);
  await assert.rejects(buy(a,i,randomUUID(),20),/purchase_limit/);await assert.rejects(buy(a,u,req,1),/request_conflict/);
+ // Simulate a later secondary transfer. It never restores the original buyer's entitlement.
+ await db.exec('reset role');await db.query('update rewards_collection_instances set owner_id=$1 where id=$2',[b,first.rows[0].id]);await db.exec('set role service_role');
+ await assert.rejects(buy(a,i,randomUUID(),20),/purchase_limit/);
  await buy(b,i,randomUUID(),20);await assert.rejects(buy(c,i,randomUUID(),20),/sold_out/);
+ assert.equal(Number((await db.query('select count(*) as n from rewards_collection_instances where item_id=$1 and owner_id=$2',[i,b])).rows[0].n),2);
  await buy(a,u,randomUUID(),1);await buy(a,u,randomUUID(),1);
  assert.deepEqual((await db.query('select serial from rewards_collection_instances where item_id=$1 order by serial',[i])).rows,[{serial:1},{serial:2}]);
  assert.equal(Number((await db.query('select sum(amount) as balance from rewards_coin_transactions where user_id=$1',[a])).rows[0].balance),78);
