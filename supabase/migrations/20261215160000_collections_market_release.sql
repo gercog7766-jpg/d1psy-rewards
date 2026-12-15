@@ -4,6 +4,26 @@ alter table public.rewards_collections_config add column if not exists public_en
 update public.rewards_collections_config set public_enabled=true where sales_enabled;
 alter table public.rewards_collections_config add column if not exists limited_gift_fee integer not null default 5 check(limited_gift_fee between 0 and 1000000);
 alter table public.rewards_collections_config add column if not exists swap_fee integer not null default 5 check(swap_fee between 0 and 1000000);
+alter table public.rewards_collection_items add column if not exists distribution text not null default 'shop' check(distribution in ('shop','award'));
+alter table public.rewards_collection_items add column if not exists direct_allowed boolean not null default false;
+alter table public.rewards_collection_items add column if not exists swap_allowed boolean not null default false;
+alter table public.rewards_collection_items add column if not exists purchase_gift_allowed boolean not null default false;
+-- Preserve the owner's existing selections when introducing independent permissions.
+update public.rewards_collection_items set direct_allowed=resale_allowed,swap_allowed=resale_allowed,purchase_gift_allowed=gift_allowed;
+alter table public.rewards_collection_items drop constraint if exists rewards_collection_award_limited;
+alter table public.rewards_collection_items add constraint rewards_collection_award_limited check(distribution='shop' or kind='limited');
+alter table public.rewards_collection_instances drop constraint if exists rewards_collection_instances_primary_price_check;
+alter table public.rewards_collection_instances add constraint rewards_collection_instance_price_nonnegative check(primary_price>=0);
+create or replace function public.rewards_collection_distribution_guard() returns trigger
+language plpgsql security invoker set search_path='' as $
+begin
+ if (old.edition_locked or old.issued>0) and new.distribution is distinct from old.distribution then raise exception 'edition_locked';end if;
+ return new;
+end $;
+revoke all on function public.rewards_collection_distribution_guard() from public,anon,authenticated;
+grant execute on function public.rewards_collection_distribution_guard() to service_role;
+drop trigger if exists rewards_collection_distribution_guard on public.rewards_collection_items;
+create trigger rewards_collection_distribution_guard before update on public.rewards_collection_items for each row execute function public.rewards_collection_distribution_guard();
 alter table public.rewards_collection_purchase_receipts add column if not exists gift_recipient uuid references public.rewards_users(id);
 grant update(gift_recipient) on public.rewards_collection_purchase_receipts to service_role;
 grant update(owner_id,first_owner_id) on public.rewards_collection_instances to service_role;
@@ -98,9 +118,9 @@ begin
    result:=jsonb_build_object('id',rec.instance_id);
   else
    select * into item from public.rewards_collection_items where id=iid for update;
-   if not found then raise exception 'item_not_available';end if;
+   if not found or item.distribution<>'shop' then raise exception 'item_not_available';end if;
    if peer is not null then
-    if not item.gift_allowed or public.rewards_social_blocked(p_user,peer) then raise exception 'contact_unavailable';end if;
+    if not item.purchase_gift_allowed or public.rewards_social_blocked(p_user,peer) then raise exception 'contact_unavailable';end if;
     if item.per_user_limit is not null then
      select count(*) into owned from (select instance_id as id from public.rewards_collection_purchase_receipts where user_id=peer and item_id=iid union select id from public.rewards_collection_instances where first_owner_id=peer and item_id=iid) x;
      if owned>=item.per_user_limit then raise exception 'purchase_limit';end if;
@@ -148,7 +168,7 @@ begin
    msg:='Коллекции · подарок: '||item.name||'. '||left(coalesce(p_args->>'message',''),400);
    result:=jsonb_build_object('id',iid,'fee',fee);
   else
-   if item.kind<>'limited' or not item.resale_allowed then raise exception 'resale_disabled';end if;
+   if item.kind<>'limited' or (p_action='swap' and not item.swap_allowed) or (p_action='bid' and not item.direct_allowed) or (p_action='list' and ((peer is null and not item.resale_allowed) or (peer is not null and not item.direct_allowed))) then raise exception 'resale_disabled';end if;
    if (select count(*) from public.rewards_collection_offers where created_by=p_user and status='open' and expires_at>stamp)>=20
       or (select count(*) from public.rewards_collection_offers where created_by=p_user and created_at>stamp-interval '1 minute')>=10 then raise exception 'offer_limit';end if;
    update public.rewards_collection_offers set status='expired',resolved_at=stamp where instance_id=iid and status='open' and expires_at<=stamp;
@@ -158,7 +178,7 @@ begin
     select * into other from public.rewards_collection_instances where id=(p_args->>'other')::uuid and owner_id=peer;
     if not found then raise exception 'item_not_available';end if;
     select * into other_item from public.rewards_collection_items where id=other.item_id;
-    if other_item.kind<>'limited' or not other_item.resale_allowed or public.rewards_collection_locked(other.id) then raise exception 'resale_disabled';end if;
+    if other_item.kind<>'limited' or not other_item.swap_allowed or public.rewards_collection_locked(other.id) then raise exception 'resale_disabled';end if;
     mode:='swap';price:=0;
    else
     price:=(p_args->>'price')::integer;
@@ -187,7 +207,7 @@ begin
    if public.rewards_social_blocked(p_user,peer) then raise exception 'contact_unavailable';end if;
    select * into inst from public.rewards_collection_instances where id=offer.instance_id;
    select * into item from public.rewards_collection_items where id=inst.item_id;
-   if item.kind<>'limited' or not item.resale_allowed or public.rewards_collection_locked(inst.id,offer.id) then raise exception 'resale_disabled';end if;
+   if item.kind<>'limited' or (offer.kind='market' and not item.resale_allowed) or (offer.kind in ('direct','bid') and not item.direct_allowed) or (offer.kind='swap' and not item.swap_allowed) or public.rewards_collection_locked(inst.id,offer.id) then raise exception 'resale_disabled';end if;
    seller:=case when offer.kind='bid' then p_user else peer end;
    buyer:=case when offer.kind='bid' then peer else p_user end;
    if inst.owner_id<>seller then raise exception 'offer_unavailable';end if;
@@ -195,7 +215,7 @@ begin
     select * into other from public.rewards_collection_instances where id=offer.other_instance_id and owner_id=p_user;
     if not found or public.rewards_collection_locked(other.id) then raise exception 'item_locked';end if;
     select * into other_item from public.rewards_collection_items where id=other.item_id;
-    if other_item.kind<>'limited' or not other_item.resale_allowed then raise exception 'resale_disabled';end if;
+    if other_item.kind<>'limited' or not other_item.swap_allowed then raise exception 'resale_disabled';end if;
     perform public.rewards_collection_debit(p_user,offer.swap_fee,'Коллекции · комиссия обмена '||offer.id::text);
     perform public.rewards_collection_debit(peer,offer.swap_fee,'Коллекции · комиссия обмена '||offer.id::text);
     delete from public.rewards_collection_showcase where instance_id in(inst.id,other.id);
@@ -228,7 +248,7 @@ end $$;
 -- Catalog projection excludes owner/admin IDs and all draft art.
 create or replace function public.rewards_collection_card(p_item uuid) returns jsonb
 language sql stable security invoker set search_path='' as $$
- select jsonb_build_object('id',i.id,'name',i.name,'description',i.description,'group',g.name,'art',i.art_id,'rarity',i.rarity,'kind',i.kind,'edition',i.edition_size,'issued',i.issued,'price',i.price_coins,'limit',i.per_user_limit,'starts',i.starts_at,'status',i.status,'resale',i.resale_allowed,'gift',i.gift_allowed)
+ select jsonb_build_object('id',i.id,'name',i.name,'description',i.description,'group',g.name,'art',i.art_id,'rarity',i.rarity,'kind',i.kind,'edition',i.edition_size,'issued',i.issued,'price',i.price_coins,'limit',i.per_user_limit,'starts',i.starts_at,'status',i.status,'resale',i.resale_allowed,'direct',i.direct_allowed,'swap',i.swap_allowed,'gift',i.gift_allowed,'purchaseGift',i.purchase_gift_allowed,'distribution',i.distribution)
  from public.rewards_collection_items i join public.rewards_collection_groups g on g.id=i.group_id where i.id=p_item
 $$;
 create or replace function public.rewards_collection_instance_card(p_instance uuid) returns jsonb
@@ -315,4 +335,35 @@ begin
 end $;
 revoke all on function public.rewards_collection_details(uuid,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.rewards_collection_details(uuid,uuid,uuid) to service_role;
+-- Owner-only HTTP route binds p_actor to the authenticated owner. No player endpoint exposes this function.
+create or replace function public.rewards_collection_award(p_actor uuid,p_recipient text,p_item uuid,p_request uuid) returns jsonb
+language plpgsql security invoker set search_path='' as $
+declare target uuid; item public.rewards_collection_items; prev public.rewards_collection_commands; result jsonb; minted uuid; owned bigint; args jsonb;
+begin
+ if p_actor is null or p_recipient is null or p_item is null or p_request is null then raise exception 'invalid_request';end if;
+ if not exists(select 1 from public.rewards_users u join public.rewards_admins a on a.twitch_user_id=u.twitch_user_id where u.id=p_actor and not u.banned) then raise exception 'admin_required';end if;
+ perform 1 from public.rewards_collections_config where id for update;
+ if not found then raise exception 'collections_not_launched';end if;
+ select id into target from public.rewards_users where lower(twitch_login)=lower(p_recipient) and not coalesce(banned,false);
+ if not found then raise exception 'profile_not_found';end if;
+ perform 1 from public.rewards_users where id in(p_actor,target) order by id for update;
+ if exists(select 1 from public.rewards_users where id in(p_actor,target) and coalesce(banned,false)) then raise exception 'user_unavailable';end if;
+ args:=jsonb_build_object('item',p_item,'recipient',target);
+ select * into prev from public.rewards_collection_commands where user_id=p_actor and request_id=p_request;
+ if found then if prev.action<>'award' or prev.args is distinct from args then raise exception 'request_conflict';end if;return prev.result;end if;
+ select * into item from public.rewards_collection_items where id=p_item for update;
+ if not found or item.distribution<>'award' or item.status<>'ready' then raise exception 'item_not_available';end if;
+ if item.issued>=item.edition_size then raise exception 'sold_out';end if;
+ select count(*) into owned from public.rewards_collection_instances where first_owner_id=target and item_id=p_item;
+ if owned>=item.per_user_limit then raise exception 'purchase_limit';end if;
+ insert into public.rewards_collection_instances(item_id,serial,owner_id,first_owner_id,primary_price) values(p_item,item.issued+1,target,target,0) returning id into minted;
+ update public.rewards_collection_items set issued=issued+1 where id=p_item;
+ insert into public.rewards_collection_events(instance_id,action,from_user,to_user,price_coins) values(minted,'issue',null,target,0);
+ result:=jsonb_build_object('id',minted);
+ insert into public.rewards_collection_commands(user_id,request_id,action,args,result) values(p_actor,p_request,'award',args,result);
+ if target<>p_actor then insert into public.rewards_messages(sender_id,recipient_id,request_id,body) values(p_actor,target,p_request,'Коллекции · получена эксклюзивная награда: '||item.name||'.') on conflict(sender_id,request_id) do nothing;end if;
+ return result;
+end $;
+revoke all on function public.rewards_collection_award(uuid,text,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.rewards_collection_award(uuid,text,uuid,uuid) to service_role;
 notify pgrst,'reload schema';
