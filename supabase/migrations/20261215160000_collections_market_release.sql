@@ -314,7 +314,7 @@ begin
   if not found then raise exception 'item_not_available';end if;
   if inst.owner_id<>p_user
    and not exists(select 1 from public.rewards_collection_showcase s join public.rewards_users u on u.id=s.user_id where s.instance_id=inst.id and s.user_id=inst.owner_id and not u.profile_private and not u.banned and not public.rewards_social_blocked(p_user,u.id)
-    and s.instance_id in (select v.instance_id from public.rewards_collection_showcase v where v.user_id=s.user_id order by v.pinned_at,v.instance_id limit coalesce(public.rewards_collection_slots(s.user_id),0)))
+    and s.instance_id::text in (select v->>'id' from jsonb_array_elements(public.rewards_collection_public_showcase(inst.owner_id)) v))
    and not exists(select 1 from public.rewards_collection_offers o where o.instance_id=inst.id and o.status='open' and o.expires_at>now() and o.kind='market')
    and not exists(select 1 from public.rewards_collection_offers o where (o.instance_id=inst.id or o.other_instance_id=inst.id) and (o.created_by=p_user or o.target_id=p_user))
    and not exists(select 1 from public.rewards_collection_events e where e.instance_id=inst.id and (e.from_user=p_user or e.to_user=p_user))
