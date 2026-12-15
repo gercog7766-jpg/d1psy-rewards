@@ -24,7 +24,7 @@ export function installLegalPagesHotfix(){
       chunk=chunk.replace('<span>Я ознакомился и принимаю <a href="/terms" target="_blank" rel="noopener">Пользовательское соглашение</a>.</span>','<span>Я ознакомился и принимаю <a href="/terms" target="_blank" rel="noopener">Пользовательское соглашение</a>.</span></label><label class="check"><input type="checkbox" name="rules" value="yes" id="rules"><span>Я ознакомился и принимаю <a href="/rules" target="_blank" rel="noopener">Правила D1PSY Rewards</a>.</span></label><label class="check"><input type="checkbox" name="privacy" value="yes" id="privacy"><span>Я ознакомился с <a href="/privacy" target="_blank" rel="noopener">Политикой конфиденциальности</a>.</span>');
       chunk=chunk.replace(/const ok=.*?;/,'const ok=()=>go.disabled=!(terms.checked&&rules.checked&&privacy.checked&&adult.checked);');
       chunk=chunk.replace(/\[terms,adult\]/g,'[terms,rules,privacy,adult]');
-      chunk=chunk.replace('<span>18+</span>','<a href="/rules">Правила</a><a href="/privacy">Политика конфиденциальности</a><a href="/terms/payment">Покупка и возврат</a><span>18+</span>');
+      chunk=chunk.replace('<span>18+</span>','<a href="/rules">Правила</a><a href="/privacy">Политика конфиденциальности</a><span>18+</span>');
     }return oldEnd(chunk,...rest)};
    }
   }

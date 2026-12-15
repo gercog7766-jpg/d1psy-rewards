@@ -50,6 +50,11 @@ test('shared navigation preserves page nodes and actions, marks the most specifi
   assert.equal(doc.querySelector('footer .footer-social a').getAttribute('href'),'https://t.me/dropso_cs2');
   assert.equal(doc.querySelectorAll('footer .footer-social a').length,1);
   assert.equal(doc.querySelector('footer a[href*="twitch.tv"]'),null);
+  assert.deepEqual([...doc.querySelectorAll('footer .footer-links a')].map(a=>a.getAttribute('href')),['/privacy','/rules']);
+  assert.equal(doc.querySelector('footer a[href="/terms/payment"]'),null);
+  assert.equal(doc.querySelector('footer .age-mark').textContent,'18+');
+  assert.equal(doc.querySelector('footer .footer-links span').textContent,'Только для пользователей 18+');
+  assert(doc.querySelector('footer .footer-brand img'));
   assert.equal(doc.querySelectorAll('.dropso-home').length,1);
   assert.equal(doc.querySelector('.dropso-home img').getAttribute('src'),'/pwa/icon/brand-logo.png');
   assert.equal(doc.querySelector('a[aria-current]').getAttribute('href'),'/games/three-doors');
