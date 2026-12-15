@@ -51,7 +51,20 @@ export function installCollectionsAdmin(app:Express,db:SupabaseClient,admin:Requ
  app.post(api+'/art',admin,owner,(q,r,next)=>{if(q.get('origin')!==origin||!q.is(['image/png','image/webp'])){r.sendStatus(403);return}next()},express.raw({type:['image/png','image/webp'],limit:'5mb'}),async(q,r)=>{
   const image=collectionImage(q.body,q.get('content-type')||'');
   if(!image){r.status(400).json({error:'Допустим PNG/WebP до 5 МБ и 4096×4096'});return}
-  try{const result=await db.from('rewards_collection_art').upsert(image,{onConflict:'id',ignoreDuplicates:true});if(result.error)throw result.error;r.json({id:image.id,url:api+'/art/'+image.id})}catch(e){error(r,e)}
+  try{
+   const existing=await db.from('rewards_collection_art').select('id').eq('id',image.id).maybeSingle();
+   if(existing.error)throw existing.error;
+   if(!existing.data){
+    const result=await db.from('rewards_collection_art').insert(image);
+    if(result.error&&result.error.code!=='23505')throw result.error;
+   }
+   r.json({id:image.id,url:api+'/art/'+image.id});
+  }catch(e){
+   const failure=e as {code?:string;message?:string};
+   const code=typeof failure.code==='string'&&/^[A-Z0-9]{5,10}$/.test(failure.code)?failure.code:'UPLOAD_FAILED';
+   console.error('[collections] artwork insert failed',JSON.stringify({code,bytes:Buffer.isBuffer(q.body)?q.body.length:0}));
+   r.status(503).json({error:'Не удалось сохранить изображение ('+code+'). '+(code==='42501'?'Недостаточно прав записи.':code==='23514'?'Ограничение базы данных.':'Проверьте журнал сервера.')});
+  }
  });
  app.get(api+'/art/:id',admin,owner,async(q,r)=>{
   if(!asset.safeParse(q.params.id).success){r.sendStatus(404);return}
