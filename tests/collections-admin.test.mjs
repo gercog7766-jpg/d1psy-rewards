@@ -30,6 +30,10 @@ test('collections DB: closed release, fixed editions, price checks, idempotent p
  assert.equal((await db.query('select per_user_limit from rewards_collection_items where id=$1',[i])).rows[0].per_user_limit,1);
  await assert.rejects(db.query('update rewards_collection_items set per_user_limit=null where id=$1',[i]),/rewards_collection_limited_single_primary/);
  await assert.rejects(db.query('update rewards_collection_items set per_user_limit=2 where id=$1',[i]),/rewards_collection_limited_single_primary/);
+ await db.exec(await readFile(new URL('../supabase/migrations/20261215140000_collections_configurable_primary.sql',import.meta.url),'utf8'));
+ await assert.rejects(db.query('update rewards_collection_items set per_user_limit=null where id=$1',[i]),/rewards_collection_limited_primary_cap/);
+ await assert.rejects(db.query('update rewards_collection_items set per_user_limit=3 where id=$1',[i]),/rewards_collection_limited_primary_cap/);
+ const multi=randomUUID();await db.query("insert into rewards_collection_items(id,group_id,art_id,name,rarity,kind,edition_size,price_coins,per_user_limit,status,updated_by) values($1,$2,$3,'Multi','rare','limited',4,1,2,'ready','owner')",[multi,g,art]);
  const buy=(user,item,request,price)=>db.query('select rewards_collection_purchase($1,$2,$3,$4) as id',[user,item,request,price]);
  await db.exec('set role service_role');await assert.rejects(buy(a,i,req,20),/collections_not_launched/);
  await assert.rejects(db.query('update rewards_collection_items set edition_size=3 where id=$1',[i]),/edition_locked/);
@@ -45,6 +49,8 @@ test('collections DB: closed release, fixed editions, price checks, idempotent p
  assert.deepEqual((await db.query('select serial from rewards_collection_instances where item_id=$1 order by serial',[i])).rows,[{serial:1},{serial:2}]);
  assert.equal(Number((await db.query('select sum(amount) as balance from rewards_coin_transactions where user_id=$1',[a])).rows[0].balance),78);
  assert.equal(Number((await db.query('select count(*) as n from rewards_collection_events')).rows[0].n),4);
+ const m1=await buy(c,multi,randomUUID(),1);await buy(c,multi,randomUUID(),1);await assert.rejects(buy(c,multi,randomUUID(),1),/purchase_limit/);
+ await db.exec('reset role');await db.query('update rewards_collection_instances set owner_id=$1 where id=$2',[b,m1.rows[0].id]);await db.exec('set role service_role');await assert.rejects(buy(c,multi,randomUUID(),1),/purchase_limit/);
  await db.exec('reset role;set role anon');await assert.rejects(db.query('select * from rewards_collection_items'),/permission denied/);await assert.rejects(buy(c,u,randomUUID(),1),/permission denied/);
  }finally{await db.close()}
 });
