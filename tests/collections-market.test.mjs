@@ -4,6 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import express from 'express';
+import {JSDOM} from 'jsdom';
+import {collectionsCss} from '../src/collections-ui.ts';
 import {collectionsHtml,collectionsJs,collectionShowcaseJs} from '../src/collections-ui.ts';
 import {installCollections} from '../src/collections.ts';
 const migrations=['20261215110000_collections_admin.sql','20261215130000_collections_single_primary.sql','20261215140000_collections_configurable_primary.sql','20261215160000_collections_market_release.sql'];
@@ -58,4 +60,18 @@ test('Collections economy: closed gate, gifts, market/direct/bid/swap, showcase 
  const messages=await db.query('select count(*) n from rewards_messages');assert(Number(messages.rows[0].n)>0);
  await db.exec('reset role;set role anon');await assert.rejects(run(a,'purchase',{item:u,price:10}),/permission denied/);await assert.rejects(db.query('select * from rewards_collection_offers'),/permission denied/);
  }finally{await db.close()}
+});
+
+test('Collections reference layout: rarity controls, separate grids and full-width purchase actions',async()=>{
+ const dom=new JSDOM(collectionsHtml,{url:'https://dropso.test/collections',runScripts:'outside-only'}),w=dom.window,d=w.document;
+ const item={id:randomUUID(),art:'a'.repeat(64),name:'Crown',group:'Genesis',rarity:'legendary',kind:'limited',edition:10,issued:2,price:75,limit:1,purchased:0,starts:'2020-01-01T00:00:00Z',distribution:'shop',purchaseGift:true};
+ const rows=[item,{...item,id:randomUUID(),name:'Rose',kind:'unlimited',edition:null,limit:null,rarity:'common'}];let requests=[];
+ w.fetch=async url=>{requests.push(String(url));return {ok:true,json:async()=>({items:rows,total:2,balance:123,salesEnabled:true,login:'alice',slots:6})}};
+ try{
+  w.eval(collectionsJs);for(let n=0;n<30&&!d.querySelector('.collect-card');n++)await new Promise(r=>setTimeout(r,5));
+  assert.equal(d.querySelectorAll('.collect-grid[data-kind=limited] .collect-card').length,1);assert.equal(d.querySelectorAll('.collect-grid[data-kind=unlimited] .collect-card').length,1);
+  const c=d.querySelector('.collect-card');assert.equal(c.querySelector('.collect-actions .collect-primary').textContent,'Купить');assert.equal(c.querySelectorAll('.collect-actions button').length,3);assert.equal(c.querySelector('.collect-stock span').style.width,'20%');assert.equal(c.querySelector('.collect-group').textContent,'Genesis');assert.equal(d.querySelector('#collectBalance').textContent,'123');
+  assert.match(collectionsCss,/grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);assert.match(collectionsCss,/\.collect-actions \.collect-primary,[^{]+\{grid-column:1\/-1\}/);
+  d.querySelector('[data-rarity=rare]').click();await new Promise(r=>setTimeout(r,5));assert(requests.some(r=>r.includes('rarity=rare')));assert.equal(d.querySelector('[data-rarity=rare]').getAttribute('aria-pressed'),'true');
+ }finally{w.close()}
 });
