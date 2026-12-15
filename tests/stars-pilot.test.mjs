@@ -462,3 +462,27 @@ test('retired weekly Red Button hold becomes five 24-hour bonus receipts, preser
  assert(!weeklyTasks.some(t=>t.id==='wRed120'));assert(weeklyTasks.some(t=>t.id==='wDayBonus5'&&t.target===5));
  for(let i=0;i<100;i++)assert(!previewWeekly('player'+i,1,new Set(['red'])).some(t=>t.id==='wRed120'));
 });
+
+test('S2 retires daily registration and all remaining monthly Red Button challenges without consuming rerolls or SP',async()=>{
+ const {newRealState,hasRetiredRedTasks,replaceRetiredRedTasks,synchronizeRealState}=await import('../src/season-two-real.ts');
+ const {dailyTasks,challenges,weeklyTasks}=await import('../src/season-two-tasks.ts');
+ const {testProgress}=await import('../src/season-two-test.ts');
+ const {observedTask}=await import('../src/season-two-observed.ts');
+ const s=newRealState('u','2026-12-15'),oldDay={id:'redRegister',family:'red',label:'Old registration',target:1,unit:'entries',sp:150},oldMonth={id:'cRed20h',family:'red',label:'Old hold',target:1200,unit:'minutes',sp:3000};
+ const first={...dailyTasks[0][0],sp:100},second={...dailyTasks[1][0],sp:125};
+ s.days[1]={tasks:[first,second,oldDay],mask:1,replaced:true};s.days[2]={tasks:[first,second,oldDay],mask:4};
+ s.weeks[1]={tasks:weeklyTasks.slice(0,9).map(t=>({...t,sp:600})),mask:0};
+ s.months[0]={tasks:[oldMonth],mask:0};s.months[1]={tasks:[oldMonth],mask:0};s.months[2]={tasks:[oldMonth],mask:1};
+ s.metrics={d1:[null,null,{progress:0,complete:false}],m1:[{progress:500,complete:false}]};s.adminResets={'m1:0':'cRed20h'};
+ const before=testProgress(s).sp;assert(hasRetiredRedTasks(s,1));assert(replaceRetiredRedTasks(s,1));assert(!replaceRetiredRedTasks(s,1));assert(!hasRetiredRedTasks(s,1));
+ assert.equal(s.days[1].tasks[2].id,'dayBonus1');assert.equal(s.days[1].tasks[2].sp,150);assert.equal(s.days[1].replaced,true);
+ assert.equal(s.days[2].tasks[2].id,'redRegister');assert.equal(s.months[2].tasks[0].id,'cRed20h');
+ for(const m of s.months.slice(0,2)){assert.equal(m.tasks[0].id,'cDayBonus15');assert.equal(m.tasks[0].sp,3000)}
+ assert.equal(s.metrics.m1[0],null);assert.equal(s.adminResets['m1:0'],undefined);assert.equal(testProgress(s).sp,before);
+ const data={mine:[],defuse:[],night:[],word:[],upgrade:[],bonus:[],dayBonus:[{id:'one'}],live:[]};
+ assert.deepEqual(observedTask(s.days[1].tasks[2],data),{progress:1,complete:true});
+ assert.deepEqual(observedTask(challenges.find(t=>t.id==='cDayBonus15'),{...data,dayBonus:Array.from({length:15},(_,i)=>({id:String(i)}))}),{progress:15,complete:true});
+ const legacy=newRealState('legacy','2026-12-15');legacy.months[1]={tasks:[oldMonth],mask:0};
+ await synchronizeRealState({},legacy,'legacy',{id:'u'},undefined,{now:()=>Date.parse('2026-12-15T12:00:00Z'),read:async()=>data,availability:async()=>new Set()});
+ assert.equal(legacy.months[1].tasks[0].id,'cDayBonus15');
+});

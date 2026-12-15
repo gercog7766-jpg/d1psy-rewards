@@ -2,7 +2,7 @@ import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
 import {createTestState,testProgress,type TestState} from './season-two-test.js';
-import {weeklyTasks,previewDaily,previewWeekly,previewReplace,type Availability} from './season-two-tasks.js';
+import {dailyTasks,weeklyTasks,challenges,previewDaily,previewWeekly,previewReplace,type Availability} from './season-two-tasks.js';
 import {readObserved,observedTask,type Observed} from './season-two-observed.js';
 import {seasonTwoRewardDraft,seasonTwoThresholds} from './season-two-draft.js';
 import {testEntitlements} from './monetization-test-payments.js';
@@ -16,17 +16,39 @@ export const moscowDay=(now=Date.now())=>new Date(now+3*3600000).toISOString().s
 const weekOf=(day:number)=>Math.ceil(day/7),monthOf=(day:number)=>Math.ceil(day/30);
 export function realDay(start:string,now=Date.now()){return Math.floor((Date.parse(moscowDay(now))-Date.parse(start))/86400000)+1}
 export function newRealState(actor:string,start:string,season?:string,rewards?:TestState['rewards']):RealState{return {...createTestState(actor,season,rewards),start,lastDay:0,lastSync:0,metrics:{}}}
-// Preserve completed legacy tasks and their SP. Only the current week's unfinished slot changes.
-export function hasRetiredWeeklyTask(s:RealState,day:number):boolean{
- const g=s.weeks[weekOf(day)];return !!g?.tasks.some((t,i)=>t.id==='wRed120'&&!(g.mask&(1<<i)));
+// Migrate unfinished Red Button slots without changing the completion bitmask,
+// manual daily reroll flag, previously earned SP, or unrelated assignments.
+const redReplacements=new Map([
+ ['redRegister',dailyTasks[2].find(t=>t.id==='dayBonus1')!],
+ ['wRed120',weeklyTasks.find(t=>t.id==='wDayBonus5')!],
+ ['cRed20h',challenges.find(t=>t.id==='cDayBonus15')!]
+]);
+function retiredSlots(g:Group|undefined){return g?.tasks.some((t,i)=>redReplacements.has(t.id)&&!(g.mask&(1<<i)))??false}
+function replaceRetiredGroup(s:RealState,key:string,g:Group|undefined):boolean{
+ if(!g)return false;let changed=false;
+ for(let i=0;i<g.tasks.length;i++){
+  const old=g.tasks[i],next=redReplacements.get(old.id);
+  if(!next||(g.mask&(1<<i)))continue;
+  g.tasks[i]={...next,sp:old.sp};
+  if(s.metrics[key])s.metrics[key][i]=null;
+  if(s.adminResets?.[key+':'+i]===old.id)delete s.adminResets[key+':'+i];
+  changed=true;
+ }
+ return changed;
 }
-export function replaceRetiredWeeklyTask(s:RealState,day:number):boolean{
- const week=weekOf(day),g=s.weeks[week];if(!g)return false;let changed=false;
- for(let i=0;i<g.tasks.length;i++){if(g.tasks[i].id!=='wRed120'||(g.mask&(1<<i)))continue;
-  g.tasks[i]={...weeklyTasks.find(t=>t.id==='wDayBonus5')!,sp:g.tasks[i].sp};
-  if(s.metrics['w'+week])s.metrics['w'+week][i]=null;
-  if(s.adminResets?.['w'+week+':'+i]==='wRed120')delete s.adminResets['w'+week+':'+i];changed=true;
- }return changed;
+export function hasRetiredWeeklyTask(s:RealState,day:number):boolean{return retiredSlots(s.weeks[weekOf(day)])}
+export function replaceRetiredWeeklyTask(s:RealState,day:number):boolean{return replaceRetiredGroup(s,'w'+weekOf(day),s.weeks[weekOf(day)])}
+// Monthly challenges are preassigned for the full season, so include future months.
+function pendingGroups(s:RealState,day:number):[string,Group][]{
+ return [
+  ...Object.entries(s.days).filter(([n])=>Number(n)>=day).map(([n,g]):[string,Group]=>['d'+n,g]),
+  ...Object.entries(s.weeks).filter(([n])=>Number(n)>=weekOf(day)).map(([n,g]):[string,Group]=>['w'+n,g]),
+  ...s.months.flatMap((g,i):[string,Group][]=>i+1>=monthOf(day)?[['m'+(i+1),g]]:[])
+ ];
+}
+export function hasRetiredRedTasks(s:RealState,day:number):boolean{return pendingGroups(s,day).some(([,g])=>retiredSlots(g))}
+export function replaceRetiredRedTasks(s:RealState,day:number):boolean{
+ let changed=false;for(const [key,g] of pendingGroups(s,day))if(replaceRetiredGroup(s,key,g))changed=true;return changed;
 }
 export function assignRealDay(s:RealState,seed:string,day:number,flags:ReadonlySet<Availability>){
  if(day<1||day>90)throw Error('season_finished');
@@ -59,16 +81,15 @@ export function realWindows(s:RealState,day:number):Window[]{
 }
 async function available(db:SupabaseClient,user:{id:string;steam_trade_url_valid?:boolean}){
  const flags=new Set<Availability>(),now=new Date().toISOString();
- const [live,primary,events,clan,red,inv,balance]=await Promise.all([
+ const [live,primary,events,clan,inv,balance]=await Promise.all([
   db.from('rewards_live_economy_channels').select('broadcaster').eq('live',true).gt('observed_at',new Date(Date.now()-360000).toISOString()),
   db.from('rewards_streamers').select('twitch_broadcaster_id').eq('is_primary',true),db.rpc('rewards_live_economy_events'),
   db.from('rewards_clan_members').select('id').eq('user_id',user.id).is('left_at',null).limit(1),
-  db.from('rewards_red_button_rounds').select('id').is('closed_at',null).lte('starts_at',now).gt('ends_at',now).limit(1),
   db.from('rewards_wins').select('id').eq('user_id',user.id).eq('choice_status','awaiting_choice').limit(1),
   user.steam_trade_url_valid?fullCoinBalance(db,user.id).catch(()=>0):Promise.resolve(0)]);
  if(!live.error&&live.data?.length){flags.add('stream');if(!primary.error&&primary.data?.length&&live.data.some(x=>!primary.data!.some(p=>p.twitch_broadcaster_id===x.broadcaster)))flags.add('partner')}
  if(!events.error&&Array.isArray(events.data)){if(events.data.some(x=>x.boss===true))flags.add('boss');if(events.data.some(x=>x.giveaway===true))flags.add('draw')}
- if(!clan.error&&!clan.data?.length)flags.add('clan');if(!red.error&&red.data?.length)flags.add('red');
+ if(!clan.error&&!clan.data?.length)flags.add('clan');
  if(!inv.error&&inv.data?.length){flags.add('upgrade');if(user.steam_trade_url_valid)flags.add('withdraw')}
  if(balance>=250)flags.add('shop');return flags;
 }
@@ -82,7 +103,7 @@ export async function synchronizeRealState(db:SupabaseClient,s:RealState,seed:st
  if(!Number.isInteger(rawDay)||rawDay<1)throw Error('invalid_season_day');
  if(ended&&replaceSlot!==undefined)throw Error('season_finished');if(s.closed)return;
  const flags=(!ended&&(!s.days[day]||replaceSlot!==undefined))?await deps.availability(db,user):new Set<Availability>();
- if(!ended){assignRealDay(s,seed,day,flags);replaceRetiredWeeklyTask(s,day)}
+ if(!ended){assignRealDay(s,seed,day,flags);replaceRetiredRedTasks(s,day)}
  if(replaceSlot!==undefined){reconcileRealGroup(s,'d'+day,s.days[day],await deps.read(db,user,plusDays(s.start,day-1),1));replaceReal(s,seed,day,replaceSlot,flags)}
  for(const w of realWindows(s,day)){const data=await deps.read(db,user,w.start,w.days);reconcileRealGroup(s,w.key,w.group,data)}
  if(realDay(s.start,deps.now())!==rawDay)throw Error('day_changed');s.lastDay=day;s.lastSync=deps.now();if(ended)s.closed=true;
@@ -91,7 +112,7 @@ export async function runRealSeasonBackground(db:SupabaseClient,busy:Set<string>
  const rows=await db.from('rewards_s2_test_profiles').select('actor,revision,state').eq('sample',1).like('actor','s2-real:%').order('updated_at').limit(100);
  if(rows.error)throw Error('s2_background_profiles_unavailable');let updated=0,failed=0;
  for(const row of rows.data||[]){const key=String(row.actor),actor=key.slice('s2-real:'.length),s:RealState=row.state;
-  if(!key.startsWith('s2-real:')||!actor||!s?.start||s.closed||busy.has(key)||deps.now()-Number(s.lastSync||0)<300000&&s.lastDay===Math.min(90,realDay(s.start,deps.now())))continue;
+  if(!key.startsWith('s2-real:')||!actor||!s?.start||s.closed||busy.has(key)||deps.now()-Number(s.lastSync||0)<300000&&s.lastDay===Math.min(90,realDay(s.start,deps.now()))&&!hasRetiredRedTasks(s,s.lastDay))continue;
   busy.add(key);try{
    const [admin,user]=await Promise.all([db.from('rewards_admins').select('twitch_user_id').eq('twitch_user_id',actor).maybeSingle(),db.from('rewards_users').select('id,steam_trade_url_valid,banned').eq('twitch_user_id',actor).maybeSingle()]);
    if(admin.error||user.error)throw Error('s2_background_actor_unavailable');if(!admin.data||!user.data||user.data.banned)continue;
@@ -131,7 +152,7 @@ export function installRealSeason(app:Express,db:SupabaseClient,admin:RequestHan
    const paid=await db.from('rewards_monetization_test_orders').select('product,season,days,paid_at').eq('actor',actor).eq('state','paid').eq('product','battlePass').eq('season',s.season).order('paid_at').limit(1000);if(paid.error)throw Error('test_ledger_unavailable');const premium=testEntitlements(paid.data||[]).some(x=>x.product==='battlePass:'+s.season&&x.active);
    const response=()=>({revision,state:s,day,ended,premium,progress:testProgress(s),thresholds:seasonTwoThresholds,testOnly:true});
    // A short cache prevents duplicate tabs or manual clicks from flooding sources.
-   if(c.action==='sync'&&(s.closed||s.lastDay===day&&Date.now()-s.lastSync<60000))return void r.json(response());
+   if(c.action==='sync'&&(s.closed||s.lastDay===day&&Date.now()-s.lastSync<60000&&!hasRetiredRedTasks(s,day)))return void r.json(response());
    if(c.action==='claim'){
     if(c.level>testProgress(s).level)return void r.status(409).json({error:'level_locked'});if(c.track==='premium'&&!premium)return void r.status(409).json({error:'premium_required'});
     if(s.receipts.some(x=>x.level===c.level&&x.track===c.track))return void r.json(response());s.receipts.push({track:c.track,level:c.level,reward:s.rewards[c.level-1][c.track]});
