@@ -1,0 +1,123 @@
+import express,{type Express,type RequestHandler} from 'express';
+import type {SupabaseClient} from '@supabase/supabase-js';
+import {createHash} from 'node:crypto';
+import {z} from 'zod';
+
+const path='/admin/collections',api='/api/admin/collections';
+const uuid=z.string().uuid();
+const asset=z.string().regex(/^[0-9a-f]{64}$/);
+const groupInput=z.object({name:z.string().trim().min(1).max(100),description:z.string().max(2000)}).strict();
+const itemInput=z.object({group_id:uuid,art_id:asset,name:z.string().trim().min(1).max(120),description:z.string().max(2000),rarity:z.enum(['common','uncommon','rare','epic','legendary','mythic']),kind:z.enum(['limited','unlimited']),edition_size:z.number().int().min(1).max(1000000).nullable(),price_coins:z.number().int().min(1).max(1000000),per_user_limit:z.number().int().min(1).max(1000000).nullable(),starts_at:z.iso.datetime({offset:true}),status:z.enum(['draft','ready','paused']),resale_allowed:z.boolean(),gift_allowed:z.boolean()}).strict().refine(x=>x.kind==='limited'?x.edition_size!==null:x.edition_size===null);
+const itemCommand=z.object({id:uuid.nullable(),revision:z.number().int().nonnegative().nullable(),item:itemInput}).strict().refine(x=>(x.id===null)===(x.revision===null));
+const columns='id,group_id,art_id,name,description,rarity,kind,edition_size,issued,price_coins,per_user_limit,starts_at,status,edition_locked,resale_allowed,gift_allowed,revision,updated_at';
+export function collectionImage(body:unknown,mime:string){
+ if(!Buffer.isBuffer(body)||body.length<24||body.length>5*1024*1024)return null;
+ const png=mime==='image/png'&&body.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&body.toString('ascii',12,16)==='IHDR';
+ const webp=mime==='image/webp'&&body.toString('ascii',0,4)==='RIFF'&&body.toString('ascii',8,12)==='WEBP'&&body.readUInt32LE(4)===body.length-8&&['VP8 ','VP8L','VP8X'].includes(body.toString('ascii',12,16));
+ if(!png&&!webp)return null;
+ if(png){const w=body.readUInt32BE(16),h=body.readUInt32BE(20);if(w<1||h<1||w>4096||h>4096)return null;}
+ return {id:createHash('sha256').update(mime).update(body).digest('hex'),mime,encoded:body.toString('base64')};
+}
+export function installCollectionsAdmin(app:Express,db:SupabaseClient,admin:RequestHandler,origin:string,ownerId:string){
+ const owner:RequestHandler=(_q,r,next)=>{r.set('Cache-Control','private,no-store');if(r.locals.session?.twitchUserId!==ownerId){r.sendStatus(403);return}next()};
+ const json:RequestHandler=(q,r,next)=>{if(q.get('origin')!==origin||!q.is('application/json')){r.sendStatus(403);return}next()};
+ const error=(r:express.Response,e:unknown)=>{
+  const message=(e as {message?:string})?.message||'';
+  if(/edition_locked|issued_identity_locked|duplicate key/.test(message)){r.status(409).json({error:message.includes('edition_locked')?'Тираж уже зафиксирован':message.includes('issued_identity_locked')?'Предмет уже выпускался: его внешний вид и название зафиксированы':'Такая запись уже существует'});return}
+  r.status(503).json({error:'Не удалось обратиться к БД коллекций. Проверьте применение миграции.'});
+ };
+ app.get(path,admin,owner,(_q,r)=>{r.type('html').send(collectionsAdminHtml)});
+ app.get(api+'/script',admin,owner,(_q,r)=>{r.type('application/javascript').send(collectionsAdminJs)});
+ app.get(api,admin,owner,async(q,r)=>{
+  const page=Number(q.query.page??0);
+  if(!Number.isSafeInteger(page)||page<0||page>10000){r.sendStatus(400);return}
+  try{
+   const [cfg,groups,items]=await Promise.all([
+    db.from('rewards_collections_config').select('sales_enabled,market_fee_bps').eq('id',true).single(),
+    db.from('rewards_collection_groups').select('id,name,description').order('name').limit(1000),
+    db.from('rewards_collection_items').select(columns,{count:'exact'}).order('created_at',{ascending:false}).order('id').range(page*50,page*50+49)
+   ]);
+   if(cfg.error||groups.error||items.error)throw cfg.error||groups.error||items.error;
+   r.json({config:cfg.data,groups:groups.data,items:items.data,total:items.count,page});
+  }catch(e){error(r,e)}
+ });
+ app.post(api+'/groups',admin,owner,json,async(q,r)=>{
+  const parsed=groupInput.safeParse(q.body);if(!parsed.success){r.status(400).json({error:'Проверьте название и описание коллекции'});return}
+  try{const result=await db.from('rewards_collection_groups').insert(parsed.data).select('id,name,description').single();if(result.error)throw result.error;r.status(201).json(result.data)}catch(e){error(r,e)}
+ });
+ app.post(api+'/art',admin,owner,(q,r,next)=>{if(q.get('origin')!==origin||!q.is(['image/png','image/webp'])){r.sendStatus(403);return}next()},express.raw({type:['image/png','image/webp'],limit:'5mb'}),async(q,r)=>{
+  const image=collectionImage(q.body,q.get('content-type')||'');
+  if(!image){r.status(400).json({error:'Допустим PNG/WebP до 5 МБ; PNG до 4096×4096'});return}
+  try{const result=await db.from('rewards_collection_art').upsert(image,{onConflict:'id',ignoreDuplicates:true});if(result.error)throw result.error;r.json({id:image.id,url:api+'/art/'+image.id})}catch(e){error(r,e)}
+ });
+ app.get(api+'/art/:id',admin,owner,async(q,r)=>{
+  if(!asset.safeParse(q.params.id).success){r.sendStatus(404);return}
+  try{const result=await db.from('rewards_collection_art').select('mime,encoded').eq('id',q.params.id).maybeSingle();if(result.error)throw result.error;if(!result.data){r.sendStatus(404);return}r.set('X-Content-Type-Options','nosniff').type(result.data.mime).send(Buffer.from(result.data.encoded,'base64'))}catch(e){error(r,e)}
+ });
+ app.post(api+'/items',admin,owner,json,async(q,r)=>{
+  const parsed=itemCommand.safeParse(q.body);if(!parsed.success){r.status(400).json({error:'Проверьте все поля предмета, дату, тираж и стоимость'});return}
+  const {id,revision,item}=parsed.data,values={...item,updated_by:r.locals.session.twitchUserId};
+  try{
+   const result=id?await db.from('rewards_collection_items').update(values).eq('id',id).eq('revision',revision).select(columns).maybeSingle():await db.from('rewards_collection_items').insert(values).select(columns).single();
+   if(result.error)throw result.error;if(!result.data){r.status(409).json({error:'Карточка изменилась. Обновите список перед сохранением.'});return}r.json(result.data);
+  }catch(e){error(r,e)}
+ });
+ app.get(api+'/items/:id/instances',admin,owner,async(q,r)=>{
+  const page=Number(q.query.page??0);if(!uuid.safeParse(q.params.id).success||!Number.isSafeInteger(page)||page<0||page>10000){r.sendStatus(400);return}
+  try{const result=await db.from('rewards_collection_instances').select('id,serial,owner_id,primary_price,minted_at,rewards_users!rewards_collection_instances_owner_id_fkey(twitch_login)',{count:'exact'}).eq('item_id',q.params.id).order('minted_at',{ascending:false}).order('id').range(page*50,page*50+49);if(result.error)throw result.error;r.json({instances:result.data,total:result.count,page})}catch(e){error(r,e)}
+ });
+}
+export const collectionsAdminHtml=String.raw`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dropso · Коллекции · Админка</title><style>
+*{box-sizing:border-box}body{margin:0;background:#100b1b;color:#f5ecff;font:15px/1.5 system-ui,sans-serif}main{max-width:1250px;margin:auto;padding:24px}a{color:#d9b2ff}h1{font-size:clamp(28px,4vw,44px);margin:8px 0}h2{font-size:20px;margin-top:0}.panel{background:#1b1229;border:1px solid #5b3878;border-radius:16px;padding:20px;margin:16px 0}.notice{border-left:3px solid #bb83ff;padding:12px;background:#281a3c}.muted{color:#b8a8ca}.layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}label{display:flex;flex-direction:column;gap:6px;min-width:0}label.wide{grid-column:1/-1}input,select,textarea,button{font:inherit;border:1px solid #65448a;border-radius:9px;padding:10px;color:#fff;background:#211531;min-width:0}textarea{min-height:80px;resize:vertical}button{cursor:pointer;background:#7135be;font-weight:650}button.secondary{background:#342346}button:disabled{opacity:.55;cursor:not-allowed}.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}.check{flex-direction:row;align-items:center}.check input{width:18px;height:18px;accent-color:#c17dff}.preview{max-width:210px;width:100%;aspect-ratio:1;object-fit:contain;background:#130b20;border:1px solid #59416c;border-radius:12px}.card{display:grid;grid-template-columns:78px minmax(0,1fr);gap:12px;border:1px solid #52366d;border-radius:12px;margin:10px 0;padding:12px}.card img{width:78px;height:78px;object-fit:contain}.card h3{margin:0;font-size:16px;overflow-wrap:anywhere}.card p{margin:4px 0}.card button{font-size:13px;padding:7px}.error{color:#ffb1b1}.ok{color:#a7f3b9}#feedback{white-space:pre-wrap;min-height:24px}dialog{max-width:min(720px,94vw);width:100%;background:#1b1229;color:#fff;border:1px solid #a477df;border-radius:16px;padding:20px}dialog::backdrop{background:#080510bd}#ownersList{max-height:55vh;overflow:auto}@media(max-width:850px){.layout{grid-template-columns:1fr}}@media(max-width:520px){main{padding:12px}.panel{padding:14px}.fields{grid-template-columns:1fr}}
+</style></head><body><main><a href="/admin">← Админка</a><h1>Коллекции</h1><p id="releaseState" class="notice">Проверка статуса релиза…</p><p id="feedback" role="status" aria-live="polite"></p>
+<section class="panel"><h2>Создать тематическую коллекцию</h2><form id="groupForm"><div class="fields"><label>Название<input id="groupName" maxlength="100" required></label><label>Описание<input id="groupDescription" maxlength="2000"></label></div><div class="actions"><button type="submit">Создать коллекцию</button></div></form></section>
+<div class="layout"><section class="panel"><h2 id="editorTitle">Новый предмет</h2><form id="itemForm"><div class="fields">
+<label>Коллекция<select id="group" required></select></label><label>Название<input id="name" maxlength="120" required></label>
+<label class="wide">Описание<textarea id="description" maxlength="2000"></textarea></label>
+<label>Изображение PNG/WebP (до 5 МБ)<input type="file" id="file" accept="image/png,image/webp"></label><img id="preview" class="preview" alt="Предпросмотр предмета" hidden>
+<label>Редкость<select id="rarity"><option value="common">Common</option><option value="uncommon">Uncommon</option><option value="rare">Rare</option><option value="epic">Epic</option><option value="legendary">Legendary</option><option value="mythic">Mythic</option></select></label>
+<label>Тип<select id="kind"><option value="unlimited">Обычный</option><option value="limited">Лимитированный</option></select></label>
+<label id="editionLabel" hidden>Тираж<input id="edition" type="number" min="1" max="1000000" step="1"></label>
+<label>Цена (монеты)<input id="price" type="number" min="1" max="1000000" step="1" required></label>
+<label>Лимит покупок на аккаунт (пусто — без лимита)<input id="limit" type="number" min="1" max="1000000" step="1"></label>
+<label>Начало продаж (МСК)<input id="starts" type="datetime-local" required></label>
+<label>Состояние<select id="status"><option value="draft">Черновик</option><option value="ready">Готов к релизу</option><option value="paused">Приостановлен</option></select></label>
+<label class="check"><input id="resale" type="checkbox"> Разрешить перепродажу</label><label class="check"><input id="gift" type="checkbox"> Разрешить подарки</label>
+</div><p class="muted" id="lockHint">После перехода в «Готов к релизу» тип и тираж фиксируются навсегда. Продажи пока закрыты глобально.</p><div class="actions"><button id="save" type="submit">Сохранить</button><button type="button" class="secondary" id="clear">Новый предмет</button></div></form></section>
+<section class="panel"><h2>Каталог предметов <span id="total" class="muted"></span></h2><p class="muted">Здесь только созданные тобой позиции. Никаких демонстрационных предметов.</p><div id="catalog"></div><div class="actions"><button id="prev" class="secondary">←</button><span id="pageLabel"></span><button id="next" class="secondary">→</button><button id="refresh" class="secondary">Обновить</button></div></section></div>
+<dialog id="owners"><h2 id="ownersTitle">Выпущенные экземпляры</h2><div id="ownersList"></div><div class="actions"><button id="ownersPrev" class="secondary">←</button><button id="ownersNext" class="secondary">→</button><button id="ownersClose">Закрыть</button></div></dialog>
+</main><script src="/api/admin/collections/script" defer></script></body></html>`;
+export const collectionsAdminJs=String.raw`(()=>{
+ const $=id=>document.getElementById(id),api='/api/admin/collections',el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
+ let page=0,items=[],groups=[],editing=null,art=null,objectUrl=null,busy=false,ownerPage=0,ownerItem=null;
+ const feedback=(text,ok=false)=>{$('feedback').textContent=text;$('feedback').className=ok?'ok':'error'};
+ async function request(url,options){const r=await fetch(url,{cache:'no-store',...options});if(!r.ok){let msg='Ошибка '+r.status;try{msg=(await r.json()).error||msg}catch{}throw Error(msg)}return r.json()}
+ const post=(url,body)=>request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const msk=iso=>new Date(new Date(iso).getTime()+10800000).toISOString().slice(0,16);
+ const num=id=>$(id).value===''?null:Number($(id).value);
+ function showArt(id){if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null}art=id;$('preview').hidden=!id;if(id)$('preview').src=api+'/art/'+id;else $('preview').removeAttribute('src')}
+ function kind(){const limited=$('kind').value==='limited';$('editionLabel').hidden=!limited;$('edition').required=limited;$('edition').disabled=!limited||!!editing?.edition_locked}
+ function reset(){editing=null;$('itemForm').reset();$('editorTitle').textContent='Новый предмет';$('starts').value=msk(new Date());$('kind').disabled=false;for(const id of ['group','name','rarity','file'])$(id).disabled=false;showArt(null);kind()}
+ function edit(x){reset();editing=x;$('editorTitle').textContent='Редактирование · '+x.name;for(const [id,key] of Object.entries({group:'group_id',name:'name',description:'description',rarity:'rarity',kind:'kind',edition:'edition_size',price:'price_coins',limit:'per_user_limit',status:'status'}))$(id).value=x[key]??'';$('starts').value=msk(x.starts_at);$('resale').checked=x.resale_allowed;$('gift').checked=x.gift_allowed;$('kind').disabled=x.edition_locked;for(const id of ['group','name','rarity','file'])$(id).disabled=x.issued>0;showArt(x.art_id);kind();$('editorTitle').scrollIntoView({block:'start',behavior:'smooth'})}
+ function button(label,fn){const b=el('button',label);b.type='button';b.className='secondary';b.onclick=fn;return b}
+ async function load(){const d=await request(api+'?page='+page);items=d.items;groups=d.groups;const selected=$('group').value;$('group').replaceChildren(el('option','Выбери коллекцию'));$('group').firstChild.value='';for(const g of groups){const o=el('option',g.name);o.value=g.id;$('group').append(o)}if(groups.some(g=>g.id===selected))$('group').value=selected;
+ $('releaseState').textContent=d.config.sales_enabled?'Продажи включены в БД':'Подготовка к релизу · публичные продажи закрыты. Карточки видны только владельцу.';
+ $('total').textContent='· '+d.total;$('pageLabel').textContent='Страница '+(page+1);$('prev').disabled=page===0;$('next').disabled=(page+1)*50>=d.total;
+ const root=$('catalog');root.replaceChildren();if(!items.length)root.append(el('p','Каталог пока пуст. Создай первый предмет.'));
+ for(const x of items){const card=el('article');card.className='card';const image=el('img');image.src=api+'/art/'+x.art_id;image.alt='';image.loading='lazy';const info=el('div');const group=groups.find(g=>g.id===x.group_id);info.append(el('h3',x.name),el('p',(group?.name||'Коллекция')+' · '+x.rarity+' · '+x.price_coins+' монет'),el('p',({draft:'Черновик',ready:'Готов к релизу',paused:'Приостановлен'})[x.status]+' · выпущено '+x.issued+(x.edition_size===null?' · без лимита':' / '+x.edition_size)),el('p','Старт: '+msk(x.starts_at).replace('T',' ')+' МСК'));const actions=el('div');actions.className='actions';actions.append(button('Изменить',()=>edit(x)),button('Экземпляры',()=>{ownerItem=x;ownerPage=0;void owners()}));info.append(actions);card.append(image,info);root.append(card)}
+ }
+ async function owners(){try{const d=await request(api+'/items/'+ownerItem.id+'/instances?page='+ownerPage);$('ownersTitle').textContent=ownerItem.name+' · '+d.total+' экз.';$('ownersList').replaceChildren();if(!d.instances.length)$('ownersList').append(el('p','Экземпляров пока нет.'));for(const x of d.instances)$('ownersList').append(el('p',(x.serial===null?'Без номера':'#'+x.serial)+' · '+(x.rewards_users?.twitch_login||x.owner_id)+' · '+x.primary_price+' монет · '+msk(x.minted_at).replace('T',' ')+' МСК'));$('ownersPrev').disabled=ownerPage===0;$('ownersNext').disabled=(ownerPage+1)*50>=d.total;if(!$('owners').open)$('owners').showModal()}catch(e){feedback(e.message)}}
+ async function run(fn){if(busy)return;busy=true;$('save').disabled=true;try{await fn()}catch(e){feedback(e.message)}finally{busy=false;$('save').disabled=false}}
+ $('groupForm').onsubmit=e=>{e.preventDefault();void run(async()=>{const g=await post(api+'/groups',{name:$('groupName').value,description:$('groupDescription').value});$('groupForm').reset();await load();$('group').value=g.id;feedback('Коллекция создана',true)})};
+ $('file').onchange=()=>{const file=$('file').files[0];if(!file)return;if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=URL.createObjectURL(file);$('preview').hidden=false;$('preview').src=objectUrl};
+ $('kind').onchange=kind;$('clear').onclick=reset;
+ $('itemForm').onsubmit=e=>{e.preventDefault();void run(async()=>{
+ if($('status').value==='ready'&&!editing?.edition_locked&&!confirm('Зафиксировать тип и тираж? Публичные продажи при этом не откроются.'))return;
+ const file=$('file').files[0];if(file){if(!['image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)throw Error('Выберите PNG/WebP до 5 МБ');const r=await request(api+'/art',{method:'POST',headers:{'Content-Type':file.type},body:file});art=r.id}
+ if(!art)throw Error('Загрузи изображение');const item={group_id:$('group').value,art_id:art,name:$('name').value,description:$('description').value,rarity:$('rarity').value,kind:$('kind').value,edition_size:$('kind').value==='limited'?num('edition'):null,price_coins:num('price'),per_user_limit:num('limit'),starts_at:$('starts').value+':00+03:00',status:$('status').value,resale_allowed:$('resale').checked,gift_allowed:$('gift').checked};
+ const saved=await post(api+'/items',{id:editing?.id??null,revision:editing?.revision??null,item});await load();edit(saved);feedback('Предмет сохранён',true)
+ })};
+ $('prev').onclick=()=>void run(async()=>{page=Math.max(0,page-1);await load()});$('next').onclick=()=>void run(async()=>{page++;await load()});$('refresh').onclick=()=>void run(load);
+ $('ownersClose').onclick=()=>$('owners').close();$('ownersPrev').onclick=()=>{ownerPage=Math.max(0,ownerPage-1);void owners()};$('ownersNext').onclick=()=>{ownerPage++;void owners()};
+ reset();void run(load);
+})();`;

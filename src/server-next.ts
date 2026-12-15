@@ -59,6 +59,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { createClient } from '@supabase/supabase-js';
+import {installCollectionsAdmin} from './collections-admin.js';
 import {installStreamerPilot} from './streamer-live.js';
 import { eventSubRouter, subscribeToChat, subscribeToPartnerChat, partnerChatReady } from './eventsub.js';
 
@@ -140,6 +141,7 @@ installS2PlayerLive(app,db,requireUser,new URL(APP_URL).origin);
 installS2PlayerPreview(app,db,requireUser);
 installAdvent(app,db,requireUser,new URL(APP_URL).origin);
 installAdventAdmin(app,db,requireAdmin);
+installCollectionsAdmin(app,db,requireAdmin,new URL(APP_URL).origin,TWITCH_PRIMARY_BROADCASTER_ID);
 installClans(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installClanChatAuthorization(app,db,requireUser,APP_URL,TWITCH_REDIRECT_URI);
 startClanPresencePoller(db);
