@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {PGlite} from '@electric-sql/pglite';
+import express from 'express';
+import {collectionsHtml,collectionsJs,collectionShowcaseJs} from '../src/collections-ui.ts';
+import {installCollections} from '../src/collections.ts';
+const migrations=['20261215110000_collections_admin.sql','20261215130000_collections_single_primary.sql','20261215140000_collections_configurable_primary.sql','20261215160000_collections_market_release.sql'];
+test('Collections UI has all tabs and command endpoints require auth and Origin',async()=>{
+ new Function(collectionsJs);new Function(collectionShowcaseJs);for(const tab of ['catalog','market','mine','offers','history','showcase'])assert(collectionsHtml.includes('data-tab="'+tab+'"'));
+ const app=express();app.use(express.json());const user=(q,r,next)=>{if(!q.get('x-user'))return r.sendStatus(401);r.locals.session={twitchUserId:'1'};next()};
+ installCollections(app,{},user,'https://dropso.test');
+ const s=app.listen(0,'127.0.0.1');await new Promise(r=>s.once('listening',r));const base='http://127.0.0.1:'+s.address().port;
+ try{assert.equal((await fetch(base+'/collections')).status,401);assert.equal((await fetch(base+'/collections',{headers:{'x-user':'1'}})).status,200);assert.equal((await fetch(base+'/api/me/collections',{method:'POST',headers:{'x-user':'1','Content-Type':'application/json'},body:'{}'})).status,403);assert.equal((await fetch(base+'/api/me/collections',{method:'POST',headers:{'x-user':'1',Origin:'https://dropso.test','Content-Type':'application/json'},body:'{}'})).status,400)}finally{await new Promise(r=>s.close(r))}
+});
+test('Collections economy: closed gate, gifts, market/direct/bid/swap, showcase and atomic ledger',async()=>{
+ const db=new PGlite();try{
+ await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create table rewards_users(id uuid primary key,twitch_user_id text,twitch_login text,banned boolean default false);create table rewards_coin_transactions(id uuid primary key default gen_random_uuid(),user_id uuid references rewards_users(id),amount int,transaction_type text,note text);create table rewards_messages(id bigint generated always as identity primary key,sender_id uuid,recipient_id uuid,request_id uuid,body text,unique(sender_id,request_id));create table rewards_social_blocks(user_id uuid,blocked_id uuid);grant select,update on rewards_users to service_role;grant select,insert on rewards_coin_transactions,rewards_messages to service_role;grant usage,select on sequence rewards_messages_id_seq to service_role;grant select on rewards_social_blocks to service_role;");
+ await db.exec("create function rewards_stars_entitlements(text) returns jsonb language sql as $$select jsonb_build_object('tier','free')$$;create function rewards_social_peer(p_user uuid,p_login text) returns uuid language sql as $$select id from rewards_users where twitch_login=p_login and id<>p_user and not banned$$;create function rewards_social_blocked(a uuid,b uuid) returns boolean language sql as $$select exists(select 1 from rewards_social_blocks where (user_id=a and blocked_id=b) or (user_id=b and blocked_id=a))$$;");
+ for(const file of migrations)await db.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
+ const a=randomUUID(),b=randomUUID(),c=randomUUID(),g=randomUUID(),i=randomUUID(),j=randomUUID(),u=randomUUID(),art='a'.repeat(64);
+ await db.query("insert into rewards_users(id,twitch_user_id,twitch_login) values($1,'1','alice'),($2,'2','bob'),($3,'3','carol')",[a,b,c]);
+ await db.query("insert into rewards_coin_transactions(user_id,amount,transaction_type) values($1,1000,'adjustment'),($2,1000,'adjustment'),($3,1000,'adjustment')",[a,b,c]);
+ await db.query("insert into rewards_collection_groups(id,name) values($1,'Genesis')",[g]);
+ await db.query("insert into rewards_collection_art(id,mime,encoded) values($1,'image/png','eA==')",[art]);
+ await db.query("insert into rewards_collection_items(id,group_id,art_id,name,rarity,kind,edition_size,price_coins,per_user_limit,status,updated_by,resale_allowed,gift_allowed) values($1,$2,$3,'Crown','legendary','limited',20,100,1,'ready','owner',true,true),($4,$2,$3,'Skull','rare','limited',20,100,1,'ready','owner',true,true),($5,$2,$3,'Rose','common','unlimited',null,10,null,'ready','owner',false,true)",[i,g,art,j,u]);
+ const run=async(user,action,args,request=randomUUID())=>(await db.query('select rewards_collection_command($1,$2,$3,$4::jsonb) v',[user,request,action,JSON.stringify(args)])).rows[0].v;
+ const read=async(user,tab,peer=null)=>(await db.query("select rewards_collection_view($1,$2,0,'','','new',$3) v",[user,tab,peer])).rows[0].v;
+ const balance=async user=>Number((await db.query('select sum(amount) v from rewards_coin_transactions where user_id=$1',[user])).rows[0].v);
+ await db.exec('set role service_role');await assert.rejects(run(a,'purchase',{item:i,price:100}),/collections_not_launched/);
+ await db.exec('reset role;update rewards_collections_config set sales_enabled=true;set role service_role');
+ const key=randomUUID(),first=await run(a,'purchase',{item:i,price:100},key);
+ assert.deepEqual(await run(a,'purchase',{item:i,price:100},key),first);assert.equal(await balance(a),900);
+ await assert.rejects(run(a,'purchase',{item:i,price:100}),/purchase_limit/);
+ await run(a,'pin',{instance:first.id});assert.equal((await read(b,'showcase','alice')).items.length,1);
+ const listed=await run(a,'list',{instance:first.id,price:200});assert.equal((await read(b,'market')).total,1);
+ await assert.rejects(run(a,'gift',{instance:first.id,peer:'bob',fee:5}),/item_locked/);
+ await run(b,'accept',{offer:listed.id,price:200});assert.equal(await balance(a),1090);assert.equal(await balance(b),800);assert.equal((await read(b,'showcase','alice')).items.length,0);
+ await assert.rejects(run(a,'purchase',{item:i,price:100}),/purchase_limit/);
+ const second=await run(b,'purchase',{item:i,price:100});assert.equal((await read(b,'mine')).total,2);
+ const direct=await run(b,'list',{instance:second.id,price:150,peer:'alice'});
+ await assert.rejects(run(c,'accept',{offer:direct.id,price:150}),/offer_unavailable/);
+ await run(a,'accept',{offer:direct.id,price:150});assert.equal(await balance(a),940);assert.equal(await balance(b),842);
+ const bid=await run(c,'bid',{instance:second.id,price:120,peer:'alice'});await run(a,'accept',{offer:bid.id,price:120});assert.equal(await balance(a),1054);assert.equal(await balance(c),880);
+ const skull=await run(b,'purchase',{item:j,price:100});const sw=await run(b,'swap',{instance:skull.id,other:second.id,peer:'carol'});await run(c,'accept',{offer:sw.id,price:0});assert.equal(await balance(b),737);assert.equal(await balance(c),875);
+ const rose=await run(a,'purchase',{item:u,price:10,peer:'bob',message:'Привет'});assert.equal((await read(b,'mine')).items.find(x=>x.id===rose.id).owner,'bob');
+ await assert.rejects(run(b,'list',{instance:rose.id,price:10}),/resale_disabled/);
+ await run(b,'gift',{instance:rose.id,peer:'carol',fee:0});assert.equal((await read(c,'mine')).items.find(x=>x.id===rose.id).owner,'carol');
+ await assert.rejects(run(c,'purchase',{item:i,price:100,peer:'alice'}),/purchase_limit/);
+ const messages=await db.query('select count(*) n from rewards_messages');assert(Number(messages.rows[0].n)>0);
+ await db.exec('reset role;set role anon');await assert.rejects(run(a,'purchase',{item:u,price:10}),/permission denied/);await assert.rejects(db.query('select * from rewards_collection_offers'),/permission denied/);
+ }finally{await db.close()}
+});
