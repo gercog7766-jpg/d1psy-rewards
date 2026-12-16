@@ -18,7 +18,7 @@ const commands=z.discriminatedUnion('action',[
  z.object({action:z.literal('pin'),args:empty}).strict(),
  z.object({action:z.literal('unpin'),args:empty}).strict()
 ]);
-const errors=new Set(['collections_not_launched','sales_paused','user_unavailable','profile_not_found','self_action','contact_unavailable','item_not_available','price_changed','sold_out','purchase_limit','insufficient_coins','request_conflict','not_owner','gift_disabled','item_locked','resale_disabled','offer_limit','offer_unavailable','showcase_full','invalid_request','invalid_amount']);
+const errors=new Set(['collections_not_launched','sales_paused','user_unavailable','profile_not_found','self_action','contact_unavailable','item_not_available','price_changed','sold_out','purchase_limit','insufficient_coins','request_conflict','not_owner','gift_disabled','item_locked','resale_disabled','offer_limit','offer_unavailable','showcase_full','invalid_request','invalid_amount','workshop_fee_too_low']);
 const view=z.object({tab:z.enum(['catalog','market','mine','offers','history','showcase']).default('catalog'),page:z.coerce.number().int().min(0).max(10000).default(0),search:z.string().max(100).default(''),rarity:z.enum(['','common','uncommon','rare','epic','legendary','mythic']).default(''),sort:z.enum(['new','price','expensive']).default('new'),peer:login.optional()}).strict();
 export function installCollections(app:Express,db:SupabaseClient,user:RequestHandler,origin:string){
  const noStore:RequestHandler=(_q,r,next)=>{r.set('Cache-Control','private,no-store');next()};
@@ -54,3 +54,4 @@ export function installCollections(app:Express,db:SupabaseClient,user:RequestHan
   }catch(e){fail(r,e)}
  });
 }
+

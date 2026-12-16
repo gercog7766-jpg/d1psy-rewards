@@ -2,7 +2,7 @@ import {brandLogoUrl} from './site-branding.js';
 import {accountFooterHtml,accountFooterStyles} from './account-footer-hotfix.js';
 
 export const destinationGroups: ReadonlyArray<{label:string;links:ReadonlyArray<readonly [string,string]>}> = [
-  {label:'Аккаунт', links:[['/account','Главная'], ['/level','Dropso LEVEL'], ['/bonuses','Бонусы'], ['/statistics','Статистика'], ['/profile/customize','Оформление профиля'], ['/referrals','Рефералы'], ['/savings','Накопления'], ['/account#inventory','Инвентарь'], ['/account#application','Приложение']]},
+  {label:'Аккаунт', links:[['/account','Главная'], ['/level','Dropso LEVEL'], ['/bonuses','Бонусы'], ['/statistics','Статистика'], ['/profile/customize','Оформление профиля'], ['/workshop','Мастерская'], ['/referrals','Рефералы'], ['/savings','Накопления'], ['/account#inventory','Инвентарь'], ['/account#application','Приложение']]},
   {label:'Общение', links:[['/users','Пользователи'], ['/community','Сообщения'], ['/collections','Коллекции'], ['/notifications','Уведомления']]},
   {label:'Игровые режимы', links:[['/shop','Магазин'], ['/upgrader','Апгрейдер'], ['/contracts','Контракты'], ['/games/three-doors','Три двери'], ['/games/pick','Pick'], ['/games','Игры'], ['/predict','Предикт'], ['/bosses','Боссы'], ['/challenges','Челленджи'], ['/streamers','Стримеры'], ['/suggestions','Предложения'], ['/clans','Кланы'], ['/black-box','Чёрный ящик'], ['/games/red-button','Красная кнопка']]},
   {label:'События', links:[['/predict/major-pickem','Major Pick’em'], ['/advent','Адвент-календарь'], ['/vault','THE VAULT'], ['/season','NIGHT SHIFT']]},
@@ -81,7 +81,7 @@ export function withSiteNavigation(html:string,path:string){
  if(!/^\s*(?:<!doctype html|<html\b)/i.test(html)||!/<body\b/i.test(html)||!/<\/body>/i.test(html)
    ||/^\/(?:obs|streamer\/obs|auth|api|desktop)(?:\/|$)/.test(path)
    ||html.includes('id="dropsoSiteNavigationStyle"'))return html;
- const wide=path==='/shop'||path==='/upgrader'||path==='/collections';
+ const wide=path==='/shop'||path==='/upgrader'||path==='/collections'||path==='/workshop';
  const sidebar=!wide&&path!=='/account'&&path!=='/'&&!/^\/(?:admin|privacy|rules|terms)(?:\/|$)/.test(path);
  const current=destinations.filter(([href])=>path===href||path.startsWith(href+'/')).sort((a,b)=>b[0].length-a[0].length)[0]?.[0];
  const links=destinationGroups.map(group=>`<div class="dropso-nav-group" role="group" aria-label="${group.label}">${group.links.map(([href,label])=>`<a href="${href}"${href===current?' aria-current="page"':''}>${label}</a>`).join('')}</div>`).join('');
@@ -103,3 +103,4 @@ export function withSiteNavigation(html:string,path:string){
  addStyles(styles);
  return html.replace(/<\/body>/i,()=>footer+boot+'</body>');
 }
+
