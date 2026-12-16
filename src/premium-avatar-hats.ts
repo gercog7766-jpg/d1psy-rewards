@@ -2,7 +2,8 @@ import type {Express,RequestHandler} from 'express';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {twitchAvatarFields} from './twitch-avatars.js';
-import {avatarHatScript,avatarHatCss} from './premium-avatar-hats-ui.js';
+import {avatarHatScript,avatarHatCss,hatPlacement} from './premium-avatar-hats-ui.js';
+export {hatPlacement};
 
 export const avatarHatNames=['santa','antlers','elf'] as const;
 type Hat=typeof avatarHatNames[number];
@@ -17,11 +18,6 @@ function hatData(hat:Hat){
  return entry;
 }
 const escapeXml=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]!));
-// Each original WebP has different transparent padding. Position the visible
-// brim, not the transparent canvas, relative to the 128x128 face.
-export const hatPlacement:Record<Hat,[number,number,number,number]>={
- santa:[11,-24,110,110],antlers:[-1,-5,130,86.67],elf:[0,-25,118,118]
-};
 export function composedAvatar(photo:string,initials:string,hat:Hat|null,decoration:string=''){
  const face=photo?'<image href="'+photo+'" width="128" height="128" preserveAspectRatio="xMidYMid slice"/>':'<rect width="128" height="128" fill="#573479"/><text x="64" y="82" text-anchor="middle" fill="#f3e5ff" font-family="sans-serif" font-size="44" font-weight="700">'+escapeXml(initials)+'</text>';
  const layer=hat&&decoration?'<image href="'+decoration+'" x="'+hatPlacement[hat][0]+'" y="'+hatPlacement[hat][1]+'" width="'+hatPlacement[hat][2]+'" height="'+hatPlacement[hat][3]+'"/>':'';
@@ -50,7 +46,7 @@ export function installPremiumAvatarHats(app:Express,db:any,user:RequestHandler,
  // All real HTML pages, including late-installed hotfix routes, share this enhancement.
  app.use((q,r,next)=>{const send=r.send;r.send=function(body:any){
   if(typeof body==='string'&&!q.path.startsWith('/api/')&&/(?:<!doctype html|<html(?:\s|>))/i.test(body)&&!body.includes('id="dropsoAvatarHatScript"')){
-   const tags='<link rel="stylesheet" href="/avatar-hats/style.css"><script id="dropsoAvatarHatScript" src="/avatar-hats/client.js" defer></script>';
+   const tags='<link rel="stylesheet" href="/avatar-hats/style.css?v=2"><script id="dropsoAvatarHatScript" src="/avatar-hats/client.js?v=2" defer></script>';
    if(/<\/head>/i.test(body))body=body.replace(/<\/head>/i,()=>tags+'</head>');
    else if(/<\/body>/i.test(body))body=body.replace(/<\/body>/i,()=>tags+'</body>');
    else if(/<\/html>/i.test(body))body=body.replace(/<\/html>/i,()=>tags+'</html>');

@@ -1,3 +1,15 @@
+// A single geometry for the profile preview and the generated 128×128 avatar.
+// Align the actual opaque brim (the source files have different transparent margins).
+// Keep the top and sides inside a circular avatar as well as a rounded square.
+export const hatPlacement={
+ santa:[27,-14,82,82],
+ antlers:[10,7,108,72],
+ elf:[28,-10,75,75]
+} as const;
+const previewHatGeometry=Object.entries(hatPlacement).map(([name,[x,y,w,h]])=>
+ '.ds-hat-preview-art[data-hat='+name+']{left:'+x/128*100+'%;top:'+y/128*100+'%;width:'+w/128*100+'%;height:'+h/128*100+'%}'
+).join('\n');
+
 export const avatarHatEditorHtml='<section class="panel ds-hat-editor" id="dsHatEditor" hidden><div class="ds-hat-heading"><div><h2>Новогоднее оформление аватарки</h2><p>Выбери украшение для своей аватарки. Оно будет видно другим игрокам по всему Dropso.</p></div><strong class="ds-hat-tier"></strong></div><div class="ds-hat-layout"><div class="ds-hat-preview-area"><div class="ds-hat-preview" data-avatar-hat-ignore><span>DU</span><img class="ds-hat-preview-photo" alt="" hidden><img class="ds-hat-preview-art" alt="" hidden></div><small>Предпросмотр</small></div><div><div class="ds-hat-options" role="group" aria-label="Украшение аватарки"><button type="button" class="ds-hat-choice" data-hat="santa"><img src="/avatar-hats/art/santa" alt=""><span>Колпак Санты</span></button><button type="button" class="ds-hat-choice" data-hat="antlers"><img src="/avatar-hats/art/antlers" alt=""><span>Оленьи рожки</span></button><button type="button" class="ds-hat-choice" data-hat="elf"><img src="/avatar-hats/art/elf" alt=""><span>Колпак эльфа</span></button><button type="button" class="ds-hat-choice ds-hat-none" data-hat=""><span>Без украшения</span></button></div><div class="ds-hat-actions"><button type="button" class="ds-hat-save" disabled>Сохранить</button><span role="status" class="ds-hat-status"></span></div></div></div></section>';
 
 export const avatarHatCss=String.raw`
@@ -8,10 +20,8 @@ export const avatarHatCss=String.raw`
 .ds-hat-layout{display:grid;grid-template-columns:144px minmax(0,1fr);align-items:center;gap:20px;margin-top:18px}
 .ds-hat-preview-area{text-align:center}.ds-hat-preview-area small{display:block;color:#bcabc9;margin-top:8px}
 .ds-hat-preview{width:128px;height:128px;margin:auto;display:grid;place-items:center;position:relative;overflow:hidden;border-radius:22px;border:1px solid #b67ceb;background:#573479;color:#f3e5ff;font:bold 44px sans-serif}
-.ds-hat-preview-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.ds-hat-preview-art{position:absolute;max-width:none!important;max-height:none!important;pointer-events:none}
-.ds-hat-preview-art[data-hat=santa]{left:8.59375%;top:-18.75%;width:85.9375%;height:85.9375%}
-.ds-hat-preview-art[data-hat=antlers]{left:-0.78125%;top:-3.90625%;width:101.5625%;height:67.7109375%}
-.ds-hat-preview-art[data-hat=elf]{left:0;top:-19.53125%;width:92.1875%;height:92.1875%}
+.ds-hat-preview-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.ds-hat-preview-art{position:absolute;max-width:none!important;max-height:none!important;object-fit:contain;object-position:center;border:0!important;border-radius:0!important;pointer-events:none}
+${previewHatGeometry}
 .ds-hat-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .ds-hat-editor .ds-hat-choice{display:flex;min-width:0;min-height:110px;flex-direction:column;justify-content:center;align-items:center;gap:5px;border:1px solid #6f508f;background:#20172e;color:#e9def5;border-radius:11px;padding:7px;cursor:pointer;font:600 12px/1.3 system-ui;text-align:center;transition:border-color .15s,background .15s}
 .ds-hat-choice img{width:100%;height:76px;object-fit:contain;pointer-events:none}

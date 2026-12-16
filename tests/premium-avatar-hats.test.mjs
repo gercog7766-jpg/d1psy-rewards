@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {JSDOM} from 'jsdom';
 import {readFile} from 'node:fs/promises';
-import {avatarHatEditorHtml,avatarHatScript} from '../src/premium-avatar-hats-ui.ts';
+import {avatarHatEditorHtml,avatarHatScript,avatarHatCss,hatPlacement} from '../src/premium-avatar-hats-ui.ts';
 import {composedAvatar,validAvatarHat} from '../src/premium-avatar-hats.ts';
 
 const migration=new URL('../supabase/migrations/20261216133000_premium_avatar_hats.sql',import.meta.url);
@@ -47,6 +47,18 @@ test('Original assets are the only supported hats and SVG keeps the face and dec
  const base='data:image/png;base64,AAAA',hat='data:image/webp;base64,BBBB';
  const svg=composedAvatar(base,'DU','elf',hat);assert.match(svg,/AAAA/);assert.match(svg,/BBBB/);assert.doesNotMatch(composedAvatar('','<&',null),/<&/);
  assert.doesNotMatch(composedAvatar(base,'DU',null),/BBBB/);
+});
+test('All hat placements fit the intended upper face and use the exact same preview geometry',()=>{
+ const images={santa:[1254,1254,52,264,1210,1013],antlers:[1536,1024,108,64,1429,953],elf:[1254,1254,191,239,1192,1047]};
+ for(const [name,[x,y,w,h]] of Object.entries(hatPlacement)){
+  const [sw,sh,left,top,right,bottom]=images[name];
+  assert(Math.abs(w/h-sw/sh)<.001,'preserve original artwork aspect ratio');
+  assert(x+left*w/sw>=0&&y+top*h/sh>=0&&x+right*w/sw<=128&&y+bottom*h/sh<=128);
+  if(name!=='antlers')assert(y+bottom*h/sh<=54,'brim stays above the middle of the face');
+  const svg=composedAvatar('data:image/png;base64,AAAA','DU',name,'data:image/webp;base64,BBBB');
+  assert(svg.includes('x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"'));
+  assert(avatarHatCss.includes('[data-hat='+name+']{left:'+x/128*100+'%;top:'+y/128*100+'%;width:'+w/128*100+'%;height:'+h/128*100+'%}'));
+ }
 });
 test('Shared client decorates avatar images and initial fallback by identity, not a shared Twitch URL, and removes expired hat',async()=>{
  const raw='https://static-cdn.jtvnw.net/shared.png';
