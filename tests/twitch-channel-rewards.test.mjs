@@ -60,3 +60,65 @@ test('edit opens the existing form with values and submits a single edit request
  try{w.fetch=async(_p,o)=>{if(o?.method==='POST')calls.push(JSON.parse(o.body));return {ok:true,json:async()=>({enabled:true,connected:true,rewards:[row],history:[]})}};w.eval(twitchRewardScript);await new Promise(r=>setTimeout(r,15));[...d.querySelectorAll('#rows button')].find(b=>b.textContent==='Изменить').click();assert.equal(d.getElementById('formTitle').textContent,'Изменить награду');assert.equal(d.getElementById('prize').value,'prize');d.getElementById('cost').value='75';d.getElementById('minimum').value='50';await d.getElementById('form').onsubmit({preventDefault(){}});assert.deepEqual(calls,[{action:'edit',id:'r',title:'Old',description:'desc',cost:75,kind:'skin',minMessages:50,prizeId:'prize',stake:null}]);assert.equal(d.getElementById('formTitle').textContent,'Создать награду')}finally{w.close()}
 });
 test('admin constructor sends a draft with configurable minimum messages and does not auto publish',async()=>{const dom=new JSDOM(twitchRewardPage,{runScripts:'outside-only',url:'https://dropso.test/admin/twitch-rewards'}),w=dom.window,d=w.document;const calls=[];try{w.fetch=async(_p,o)=>{if(o?.method==='POST')calls.push(JSON.parse(o.body));return {ok:true,json:async()=>({enabled:false,connected:false,redirect:'https://dropso.test/auth/twitch/rewards/callback',rewards:[],history:[]})}};w.eval(twitchRewardScript);await new Promise(r=>setTimeout(r,10));d.getElementById('kind').value='pick';d.getElementById('kind').onchange();d.getElementById('title').value='PICK';d.getElementById('cost').value='1000';d.getElementById('minimum').value='50';d.getElementById('form').onsubmit({preventDefault(){}});await new Promise(r=>setTimeout(r,20));assert.deepEqual(calls,[{action:'create',title:'PICK',description:'',cost:1000,kind:'pick',minMessages:50,prizeId:null,stake:null}]);assert(d.getElementById('toggle').disabled)}finally{w.close()}});
+
+
+import express from 'express';
+import {partnerTwitchConfig,installPartnerTwitchRewards} from '../src/partner-twitch-rewards.ts';
+import {partnerTwitchRewardHtml,partnerTwitchRewardJs} from '../src/partner-twitch-reward-ui.ts';
+test('Partner Twitch rewards only allow coins and inventory skins and use the partner budget atomically',async()=>{
+ const good={title:'Coins',description:'',cost:500,kind:'coins',coinAmount:30,prizeId:null,minMessages:0};
+ assert.equal(partnerTwitchConfig(good).coin_amount,30);assert.throws(()=>partnerTwitchConfig({...good,kind:'pick'}));assert.throws(()=>partnerTwitchConfig({...good,kind:'upgrade_skin'}));assert.throws(()=>partnerTwitchConfig({...good,coinAmount:3001}));
+ const dom=new JSDOM(partnerTwitchRewardHtml);try{const d=dom.window.document;assert.deepEqual([...d.querySelectorAll('#trKind option')].map(x=>x.value),['coins','skin']);assert.equal(d.querySelector('.streamer-tabs [aria-current]').textContent,'Баллы Twitch');new Function(partnerTwitchRewardJs)}finally{dom.window.close()}
+ const db=new PGlite();try{await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create table rewards_users(id uuid primary key default gen_random_uuid(),twitch_user_id text unique,banned boolean default false,participation_restricted boolean default false);
+ create table rewards_prizes(id uuid primary key default gen_random_uuid(),name text,status text,unlimited boolean,sell_price_coins int);
+ create table rewards_wins(id uuid primary key default gen_random_uuid(),user_id uuid,prize_id uuid,won_at timestamptz,delivery_status text,choice_status text,source_type text);
+ create table rewards_coin_transactions(id uuid primary key default gen_random_uuid(),user_id uuid,amount int,transaction_type text,note text);
+ create table rewards_live_economy_daily(user_id uuid,day date,broadcaster text,messages bigint);
+ create table rewards_streamer_live_profiles(broadcaster_id text primary key,status text);
+ create table rewards_streamer_live_ledger(broadcaster_id text,amount bigint,kind text,request_id uuid,actor text,unique(broadcaster_id,request_id,kind));
+ insert into rewards_streamer_live_profiles values('one','approved'),('two','approved');
+ insert into rewards_users(twitch_user_id) values('one'),('two'),('viewer'),('other');
+ insert into rewards_prizes(name,status,unlimited,sell_price_coins) values('Skin','available',true,50);
+ insert into rewards_streamer_live_ledger values('one',100,'topup',gen_random_uuid(),'owner'),('two',100,'topup',gen_random_uuid(),'owner');
+ grant select,insert,update on all tables in schema public to service_role;`);
+ const wallet=await readFile(new URL('../supabase/migrations/20261124160000_partner_live_budget.sql',import.meta.url),'utf8');const reserve=wallet.match(/create function public\.rewards_partner_live_reserve\([\s\S]*?grant execute on function public\.rewards_partner_live_reserve\(text,bigint,uuid,text\) to service_role;/)?.[0];assert(reserve);await db.exec(reserve);
+ await db.exec(await readFile(new URL('../supabase/migrations/20261217010000_partner_twitch_rewards.sql',import.meta.url),'utf8'));
+ const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ await db.query("insert into rewards_partner_twitch_channels(broadcaster,enabled) values('one',true),('two',true)");
+ await db.query("insert into rewards_partner_twitch_rewards(broadcaster,title,cost,kind,coin_amount,twitch_id,enabled) values('one','Coins',100,'coins',30,$1,true),('two','Coins',100,'coins',40,$2,true)",[id(1),id(2)]);
+ await db.query("insert into rewards_partner_twitch_rewards(broadcaster,title,cost,kind,prize_id,twitch_id,enabled) select 'one','Skin',100,'skin',id,$1,true from rewards_prizes",[id(3)]);
+ await db.exec('set role service_role');
+ const redeem=async(n,r,channel='one',viewer='viewer')=>(await db.query('select public.rewards_partner_twitch_redeem($1,$2,$3,$4,now()) v',[id(n),id(r),channel,viewer])).rows[0].v;
+ const balance=async channel=>Number((await db.query('select sum(amount) n from rewards_streamer_live_ledger where broadcaster_id=$1',[channel])).rows[0].n);
+ assert.equal((await redeem(10,1)).spent,30);assert.equal((await redeem(10,1)).spent,30);assert.equal(await balance('one'),70);assert.equal(await balance('two'),100);
+ assert.equal((await redeem(11,3)).status,'fulfilled');assert.equal(await balance('one'),20);assert.equal((await db.query('select count(*)::int n from rewards_wins')).rows[0].n,1);
+ assert.equal((await redeem(12,1)).reason,'insufficient_budget');assert.equal((await redeem(12,1)).status,'canceled');assert.equal(await balance('one'),20);
+ assert.equal((await db.query('select sum(amount)::int n from rewards_coin_transactions')).rows[0].n,30);
+ await assert.rejects(redeem(13,2,'one'),/unknown_reward/);assert.equal((await redeem(14,2,'two')).spent,40);assert.equal(await balance('two'),60);assert.equal((await redeem(15,2,'two','two')).reason,'broadcaster');
+ await db.exec("update rewards_streamer_live_profiles set status='suspended' where broadcaster_id='two'");assert.equal((await redeem(16,2,'two')).reason,'disabled');assert.equal(await balance('two'),60);
+ await db.exec('reset role;set role anon');await assert.rejects(redeem(17,1),/permission denied/);await assert.rejects(db.query('select * from rewards_partner_twitch_channels'),/permission denied/);
+ }finally{await db.close()}
+});
+
+test('Partner Twitch page requires an approved signed-in channel and leaves owner callback untouched',async()=>{
+ const app=express();app.use(express.json());
+ const db={from(table){let a;const builder={select(){return builder},eq(_key,val){a=val;return builder},async maybeSingle(){return {data:table==='rewards_users'?{banned:a==='banned',participation_restricted:false}:{status:a==='pending'?'pending':'approved'}}}};return builder}};
+ const user=(q,r,n)=>{const a=q.get('x-user');if(!a)return r.sendStatus(401);r.locals.session={twitchUserId:a};n()};
+ installPartnerTwitchRewards(app,db,user,{origin:'https://dropso.test',clientId:'client',clientSecret:'secret',key:'key',broadcaster:'owner'});
+ app.get('/auth/twitch/rewards/callback',(_q,r)=>r.send('owner handler'));
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port;
+ const call=(path,a,opts={})=>fetch(base+path,{...opts,headers:{...(a?{'x-user':a}:{}),...opts.headers}});
+ try{
+  assert.equal((await call('/streamer/twitch-rewards','')).status,401);
+  assert.equal((await call('/streamer/twitch-rewards','pending')).status,403);
+  assert.equal((await call('/streamer/twitch-rewards','banned')).status,403);
+  assert.equal((await call('/streamer/twitch-rewards','one')).status,200);
+  const owner=await call('/streamer/twitch-rewards','owner',{redirect:'manual'});assert.equal(owner.status,302);assert.equal(owner.headers.get('location'),'/admin/twitch-rewards');
+  const oauth=await call('/streamer/twitch-rewards/connect','one',{redirect:'manual'});assert.equal(oauth.status,302);const url=new URL(oauth.headers.get('location'));assert.equal(url.searchParams.get('redirect_uri'),'https://dropso.test/auth/twitch/rewards/callback');assert.equal(url.searchParams.get('scope'),'channel:manage:redemptions');
+  assert.equal(await (await call('/auth/twitch/rewards/callback?state=unknown','owner')).text(),'owner handler');
+  const body=JSON.stringify({action:'create',config:{title:'Invalid',description:'',cost:50,kind:'pick',coinAmount:null,prizeId:null,minMessages:0}});
+  assert.equal((await call('/api/streamer/twitch-rewards','one',{method:'POST',headers:{'Content-Type':'application/json'},body})).status,403);
+  assert.equal((await call('/api/streamer/twitch-rewards','one',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://dropso.test'},body})).status,409);
+ }finally{await new Promise(r=>server.close(r))}
+});

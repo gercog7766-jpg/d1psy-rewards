@@ -7,6 +7,7 @@ export const streamerTabs=[
  ['connect','/streamer/connect','DROPSO Connect'],
  ['integrations','/streamer/live?tab=integrations','Интеграции'],
  ['bot','/streamer/dropso-bot','DROPSO BOT'],
+ ['twitch-rewards','/streamer/twitch-rewards','Баллы Twitch'],
  ['faceit','/streamer/faceit','FACEIT · OBS']
 ] as const;
 export type StreamerTab=typeof streamerTabs[number][0];
@@ -19,3 +20,4 @@ export const streamerTabsCss=String.raw`
 `;
 export function streamerTabsHtml(active:StreamerTab){return '<nav class="streamer-tabs" aria-label="Разделы стримерской">'+streamerTabs.map(([key,url,label])=>'<a href="'+url+'"'+(key===active?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>'}
 export function liveTab(value:unknown):'boss'|'center'|'integrations'{return value==='center'||value==='integrations'?value:'boss'}
+
