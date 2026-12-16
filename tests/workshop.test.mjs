@@ -10,7 +10,7 @@ import {workshopImage} from '../src/workshop-image.ts';
 import {workshopHtml,workshopJs} from '../src/workshop-ui.ts';
 import {installWorkshop} from '../src/workshop.ts';
 import {collectionsAdminHtml,collectionsAdminJs} from '../src/collections-admin.ts';
-const migrations=['20261215110000_collections_admin.sql','20261215130000_collections_single_primary.sql','20261215140000_collections_configurable_primary.sql','20261215160000_collections_market_release.sql','20261216210000_collection_workshop.sql'];
+const migrations=['20261215110000_collections_admin.sql','20261215130000_collections_single_primary.sql','20261215140000_collections_configurable_primary.sql','20261215160000_collections_market_release.sql','20261216210000_collection_workshop.sql','20261217001000_workshop_gallery.sql'];
 function png(w=8,h=8,alpha=true){
  const crc=b=>{let c=0xffffffff;for(const byte of b){c^=byte;for(let i=0;i<8;i++)c=c&1?0xedb88320^(c>>>1):c>>>1}return (c^0xffffffff)>>>0};
  const chunk=(type,data)=>{const head=Buffer.alloc(8);head.writeUInt32BE(data.length);head.write(type,4);const checksum=Buffer.alloc(4);checksum.writeUInt32BE(crc(Buffer.concat([head.subarray(4),data])));return Buffer.concat([head,data,checksum])};
@@ -32,6 +32,12 @@ test('Workshop validates decoded transparency, image dimensions, CRC and size, h
   assert.equal((await fetch(base+'/api/me/workshop',{method:'POST',headers,body:good})).status,403);
   headers.Origin='https://dropso.test';assert.equal((await fetch(base+'/api/me/workshop',{method:'POST',headers,body:png(8,8,false)})).status,400);
   assert.equal((await fetch(base+'/api/me/workshop',{method:'POST',headers,body:good})).status,201);assert.equal(calls,1);
+  const voteHeaders={'x-user':'1','Content-Type':'application/json'},voteBody=JSON.stringify({id:randomUUID(),value:1});
+  assert.equal((await fetch(base+'/api/me/workshop/gallery/vote',{method:'POST',headers:voteHeaders,body:voteBody})).status,403);
+  voteHeaders.Origin='https://dropso.test';assert.equal((await fetch(base+'/api/me/workshop/gallery/vote',{method:'POST',headers:voteHeaders,body:voteBody})).status,200);
+  assert.equal((await fetch(base+'/api/me/workshop/gallery?sort=top',{headers:{'x-user':'1'}})).status,200);
+  assert.equal(calls,3);
+
  }finally{await new Promise(r=>s.close(r))}
 });
 test('Workshop weekly quota, moderation, dynamic royalties, idempotency and conservation of coins',async()=>{
@@ -52,15 +58,35 @@ test('Workshop weekly quota, moderation, dynamic royalties, idempotency and cons
  await db.query("insert into rewards_coin_transactions(user_id,amount,transaction_type) values($1,1000,'adjustment'),($2,1000,'adjustment')",[a,b]);
  await db.query("insert into rewards_collection_groups(id,name) values($1,'Workshop')",[group]);
  await db.exec("update rewards_collections_config set public_enabled=true,sales_enabled=true,market_fee_bps=1500;set role service_role");
- const submit=async(actor,n,key=randomUUID())=>(await db.query("select public.rewards_workshop_submit($1,$2,'Art','Description',$3,'eA==') v",[actor,key,n.toString(16).padStart(64,'0')])).rows[0].v;
+ const submit=async(actor,n,key=randomUUID())=>(await db.query("select public.rewards_workshop_publish_upload($1,$2,'Art','Description',$3,'eA==') v",[actor,key,n.toString(16).padStart(64,'0')])).rows[0].v;
  const state=async(actor)=>(await db.query('select public.rewards_workshop_state($1,0) v',[actor])).rows[0].v;
  const key=randomUUID(),sub=await submit('author',1,key);assert.deepEqual(await submit('author',1,key),sub);
+ const gallery=async(actor,login=null,sort='new')=>(await db.query('select public.rewards_workshop_gallery($1,$2,$3,0) v',[actor,login,sort])).rows[0].v;
+ const vote=async(actor,id,value)=>(await db.query('select public.rewards_workshop_vote($1,$2,$3) v',[actor,id,value])).rows[0].v;
+ const art=async(actor,id)=>(await db.query('select public.rewards_workshop_gallery_art($1,$2) v',[actor,id])).rows[0].v;
+ const listingBefore=await gallery('a','CREATOR');assert.equal(listingBefore.author,'creator');assert.equal(listingBefore.items[0].id,sub.id);assert.equal(listingBefore.items[0].selected,false);assert.equal(await art('a',sub.id),'eA==');
+ await assert.rejects(vote('author',sub.id,1),/workshop_self_vote/);
+ assert.deepEqual(await vote('a',sub.id,1),{likes:1,dislikes:0,vote:1});
+ assert.deepEqual(await vote('a',sub.id,1),{likes:1,dislikes:0,vote:1});
+ assert.deepEqual(await vote('a',sub.id,-1),{likes:0,dislikes:1,vote:-1});
+ assert.deepEqual(await vote('a',sub.id,0),{likes:0,dislikes:0,vote:0});
+ await vote('b',sub.id,1);assert.equal((await gallery('a','creator','top')).items[0].likes,1);assert.equal((await gallery('b','creator')).items[0].vote,1);
+ const own=(await db.query("select public.rewards_workshop_personal_gallery('author',0) v")).rows[0].v;assert.equal(own.author,'creator');assert.equal(own.items[0].likes,1);assert.equal(own.limit,7);
+ await db.exec('reset role');await db.query('insert into rewards_social_blocks(user_id,blocked_id) values($1,$2)',[author,a]);await db.exec('set role service_role');await assert.rejects(gallery('a','creator'),/workshop_author_unavailable/);assert.equal(await art('a',sub.id),null);await assert.rejects(vote('a',sub.id,1),/workshop_work_unavailable/);await db.exec('reset role;delete from rewards_social_blocks;set role service_role');
+
+
  for(let i=2;i<=7;i++)await submit('author',i);assert.equal((await state('author')).used,7);assert.equal((await state('author')).limit,7);await assert.rejects(submit('author',8),/workshop_weekly_limit/);
  for(let i=10;i<13;i++)await submit('lite',i);assert.equal((await state('lite')).limit,3);await assert.rejects(submit('lite',13),/workshop_weekly_limit/);
- const first=await submit('a',20);await db.query("update rewards_workshop_submissions set status='rejected' where id=$1",[first.id]);await assert.rejects(submit('a',21),/workshop_weekly_limit/);
+ const first=(await db.query("select public.rewards_workshop_submit('a',$1,'Art','Description',$2,'eA==') v",[randomUUID(),'14'.padStart(64,'0')])).rows[0].v;
+ assert.equal((await gallery('b','alice')).total,0);assert.equal(await art('b',first.id),null);
+ await assert.rejects(db.query("select public.rewards_workshop_publish_existing('b',$1)",[first.id]),/workshop_work_unavailable/);
+ await db.query("select public.rewards_workshop_publish_existing('a',$1)",[first.id]);assert.equal((await gallery('b','alice')).total,1);assert.equal((await state('a')).used,1);
+ await db.query("update rewards_workshop_submissions set status='rejected' where id=$1",[first.id]);await assert.rejects(submit('a',21),/workshop_weekly_limit/);
+ assert.equal((await gallery('b','alice')).total,0);assert.equal(await art('b',first.id),null);await assert.rejects(vote('b',first.id,1),/workshop_work_unavailable/);
+
  await db.query("update rewards_workshop_submissions set created_at=public.rewards_workshop_week_start()-interval '1 second' where id=$1",[first.id]);await submit('a',21);assert.equal((await state('a')).used,1);
  await db.query("insert into rewards_collection_items(id,group_id,art_id,name,rarity,kind,edition_size,price_coins,per_user_limit,status,updated_by,resale_allowed,direct_allowed,gift_allowed,author_id,workshop_submission_id) values($1,$2,$3,'Art','rare','limited',20,100,1,'ready','owner',true,true,true,$4,$5)",[item,group,'1'.padStart(64,'0'),author,sub.id]);
- assert.equal((await state('author')).items.find(x=>x.id===sub.id).status,'accepted');assert.equal((await db.query("select public.rewards_collection_card($1) v",[item])).rows[0].v.author,'creator');
+ assert.equal((await state('author')).items.find(x=>x.id===sub.id).status,'accepted');assert.equal((await gallery('a','creator','top')).items[0].selected,true);assert.equal((await db.query("select public.rewards_collection_card($1) v",[item])).rows[0].v.author,'creator');
  const run=async(user,action,args,req=randomUUID())=>(await db.query('select public.rewards_collection_command($1,$2,$3,$4::jsonb) v',[user,req,action,JSON.stringify(args)])).rows[0].v;
  const balance=async user=>Number((await db.query('select coalesce(sum(amount),0) v from rewards_coin_transactions where user_id=$1',[user])).rows[0].v);
  const req=randomUUID(),bought=await run(a,'purchase',{item,price:100},req);assert.deepEqual(await run(a,'purchase',{item,price:100},req),bought);
@@ -78,6 +104,15 @@ test('Workshop weekly quota, moderation, dynamic royalties, idempotency and cons
  const events=await db.query("select id from rewards_collection_events where action='sale' order by created_at,id");const flags=(await db.query("select public.rewards_workshop_repeat_sales($1::uuid[]) v",[events.rows.map(x=>x.id)])).rows[0].v;assert(flags.length>=1);
  await assert.rejects(db.exec("update rewards_collections_config set market_fee_bps=400"),/workshop_fee_too_low/);
  await run(b,'gift',{instance:bought.id,peer:'alice',fee:5});assert.equal(await balance(author),13);
- await db.exec('reset role;set role anon');await assert.rejects(db.query('select * from rewards_workshop_submissions'),/permission denied/);await assert.rejects(db.query("select public.rewards_workshop_state('author',0)"),/permission denied/);
+ await db.exec('reset role;set role anon');await assert.rejects(db.query('select * from rewards_workshop_votes'),/permission denied/);await assert.rejects(db.query("select public.rewards_workshop_gallery('a',null,'new',0)"),/permission denied/);await assert.rejects(db.query('select * from rewards_workshop_submissions'),/permission denied/);await assert.rejects(db.query("select public.rewards_workshop_state('author',0)"),/permission denied/);
  }finally{await db.close()}
+});
+
+
+test('Community Workshop opens the author gallery and toggles one vote without exposing moderation statuses',async()=>{
+ const id=randomUUID();const dom=new JSDOM(workshopHtml,{url:'https://dropso.test/workshop?author=creator',runScripts:'outside-only'}),w=dom.window,d=w.document;const values=[];
+ const item={id,name:'Art',description:'Original work',author:'creator',mine:false,created:'2026-12-17T00:00:00Z',selected:false,likes:1,dislikes:0,vote:0};
+ w.fetch=async(url,options)=>{if(String(url).includes('/vote')){const body=JSON.parse(options.body);values.push(body.value);return {ok:true,json:async()=>({likes:body.value===1?2:1,dislikes:body.value===-1?1:0,vote:body.value})}}assert.match(String(url),/author=creator/);return {ok:true,json:async()=>({author:'creator',total:1,items:[item]})}};
+ const flush=()=>new Promise(r=>setTimeout(r,10));
+ try{w.eval(workshopJs);await flush();assert.equal(d.getElementById('wsGallery').hidden,false);assert.equal(d.getElementById('wsPersonal').hidden,true);assert.equal(d.getElementById('wsGalleryTitle').textContent,'Мастерская @creator');const up=d.querySelector('.ws-vote[data-value="1"]'),down=d.querySelector('.ws-vote[data-value="-1"]');assert.equal(d.querySelector('.ws-gallery-author').getAttribute('href'),'/workshop?author=creator');up.click();await flush();assert.equal(up.getAttribute('aria-pressed'),'true');down.click();await flush();assert.equal(up.getAttribute('aria-pressed'),'false');assert.equal(down.getAttribute('aria-pressed'),'true');down.click();await flush();assert.deepEqual(values,[1,-1,0]);assert.equal(down.getAttribute('aria-pressed'),'false');assert(!d.getElementById('wsGallery').textContent.includes('модерации'))}finally{w.close()}
 });

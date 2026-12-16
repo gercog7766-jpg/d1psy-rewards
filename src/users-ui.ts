@@ -120,6 +120,7 @@ async function profile(){const version=++revision;$('profileLevel').hidden=true;
   const edit=node('a','secondary profile-edit','Редактировать профиль');edit.href='/profile/customize';
   actions.append(edit);
  }
+ const workshop=node('a','secondary profile-workshop','Мастерская');workshop.href=data.isSelf?'/workshop?view=mine':'/workshop?author='+encodeURIComponent(data.login);actions.append(workshop);
  if(actions.childElementCount)info.append(actions);
  head.replaceChildren(face,info);
  const trophies=$('dropsoPublicTrophies');if(trophies){trophies.replaceChildren();trophies.hidden=true;if(!data.isPrivate||data.isSelf){const list=Array.isArray(data.trophies)?data.trophies:[],own=data.isSelf&&['lite','plus'].includes(data.membershipTier);if(list.length||own){const h=node('div','collect-showcase-head'),grid=node('div','collect-showcase-grid');h.append(node('h2','','Витрина трофеев'));if(own){const link=node('a','','Настроить →');link.href='/membership/trophies';h.append(link)}for(const x of list){const card=node('div','collect-showcase-item'),src=imageUrl(x.image);if(x.image&&src){const img=node('img');img.src=src;img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';card.append(img)}card.append(node('strong','',x.name),node('span','',new Date(x.won_at).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})));grid.append(card)}trophies.append(h,grid);trophies.hidden=false}}}
@@ -152,3 +153,4 @@ $('privateToggle').onchange=async()=>{if(privacyBusy)return;const requested=$('p
 if($('userSearch'))$('userSearch').addEventListener('input',()=>{clearTimeout(searchTimer);query=$('userSearch').value.trim();page=1;const url=new URL(location.href);url.searchParams.delete('page');history.replaceState(null,'',url);revision++;searchTimer=setTimeout(directory,250)});
 window.addEventListener('focus',()=>{if(!privacyBusy)load()});window.addEventListener('pageshow',e=>{if(e.persisted&&!privacyBusy)load()});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!privacyBusy)load()});setInterval(()=>{if(!document.hidden&&!privacyBusy&&(view!=='directory'||page===1))load()},30000);load();
 })();`;
+

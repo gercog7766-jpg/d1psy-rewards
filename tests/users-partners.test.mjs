@@ -15,7 +15,7 @@ test('partner profile and directory show badge, safe Twitch link and preserve pr
  const u={login:'partner',name:'<img onerror=bad()>',partner:true,isPrivate:true,inventoryHidden:true,online:false};
  w.fetch=async()=>({ok:true,status:200,json:async()=>directory?{users:[u,{...u,partner:false,login:'viewer'}],page:1,pages:1,total:2,onlineCount:0,me:{login:'viewer',isPrivate:false}}:u});
  try{w.eval(usersJs);for(let i=0;i<100&&!w.document.querySelector('.streamer-badge');i++)await new Promise(r=>setTimeout(r,5));assert.equal(w.document.querySelectorAll('.streamer-badge').length,1);assert.equal(w.document.querySelector('.person-name img, #profileHead h1 img'),null);
- if(!directory){assert(w.document.querySelector('#profileHead.partner'));assert.equal(w.document.querySelector('.partner-twitch').href,'https://www.twitch.tv/partner');assert(w.document.querySelector('.private-empty'));assert.equal(w.document.querySelector('.skin'),null)}
+ if(!directory){assert(w.document.querySelector('#profileHead.partner'));assert.equal(w.document.querySelector('.partner-twitch').href,'https://www.twitch.tv/partner');assert.equal(w.document.querySelector('.profile-workshop').getAttribute('href'),'/workshop?author=partner');assert(w.document.querySelector('.private-empty'));assert.equal(w.document.querySelector('.skin'),null)}
  }finally{w.close()}
  }
 });
@@ -31,7 +31,7 @@ test('partner profile groups its actions and shows its medal in Achievements wit
   await new Promise(resolve=>setImmediate(resolve));
   const doc=w.document,head=doc.getElementById('profileHead'),achievements=doc.getElementById('profileAchievements');
   assert.deepEqual([...head.querySelectorAll('.profile-actions>a')].map(link=>link.getAttribute('href')),
-   ['https://www.twitch.tv/partner','/streamers','/profile/customize']);
+   ['https://www.twitch.tv/partner','/streamers','/profile/customize','/workshop?view=mine']);
   assert.equal(head.querySelector('.major-profile-medal'),null);
   assert.equal(achievements.hidden,false);
   assert.equal(achievements.querySelector('h2').textContent,'Достижения');
@@ -50,3 +50,4 @@ test('advent purchase medal is independent of full-calendar achievement',async()
  const dom=new JSDOM(profileHtml,{url:'https://test.local/users/viewer',runScripts:'outside-only'}),w=dom.window;
  try{const data={login:'viewer',name:'Viewer',isSelf:true,items:[],total:0,adventPurchaseMedal:true,majorMedal:{name:'Бронза',image:'/predict/major-medals/bronze.webp'},style:{advent:[]}};w.fetch=async()=>({ok:true,status:200,json:async()=>data});w.eval(usersJs);await new Promise(r=>setImmediate(r));const doc=w.document,ach=doc.getElementById('profileAchievements');assert(!ach.hidden);assert.equal(ach.querySelector('.advent-purchase-medal img').getAttribute('src'),'/advent/medals/advent-pass-2026.webp?v=2');assert(!ach.textContent.includes('Advent Drops 2026'));const badges=ach.querySelectorAll('.major-profile-medal');assert.equal(badges.length,2);assert.equal(w.getComputedStyle(badges[0]).height,w.getComputedStyle(badges[1]).height);assert.equal(w.getComputedStyle(badges[0].querySelector('img')).height,w.getComputedStyle(badges[1].querySelector('img')).height);data.style.advent=['advent_drops_2026'];w.dispatchEvent(new w.Event('focus'));await new Promise(r=>setImmediate(r));assert(ach.textContent.includes('Advent Pass 2026'));assert(ach.textContent.includes('Advent Drops 2026'))}finally{w.close()}
 });
+
