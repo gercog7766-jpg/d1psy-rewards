@@ -17,14 +17,31 @@ test('Premium replacement limits persist across days and week rollover; complete
  replace(lite,1,'lite','daily');replace(lite,1,'lite','daily');replace(lite,2,'lite','daily');replace(lite,2,'lite','daily');
  assert.equal(replacementAllowance(lite,2,'lite').daily,0);assert.throws(()=>replace(lite,2,'lite','daily'),/replacement_unavailable/);
  replace(lite,1,'lite','weekly');assert.equal(replacementAllowance(lite,2,'lite').weekly,0);assert.equal(replacementAllowance(lite,8,'lite').weekly,1);
- const plus=state();assert.deepEqual(replacementAllowance(plus,1,'plus'),{daily:2,weekly:1});replace(plus,1,'plus','daily');replace(plus,1,'plus','daily');replace(plus,1,'plus','weekly');
- assert.deepEqual(replacementAllowance(plus,1,'plus'),{daily:0,weekly:0});assert.deepEqual(replacementAllowance(plus,2,'plus'),{daily:2,weekly:1});
- plus.weeks[1].mask=1;assert.throws(()=>replaceReal(plus,seed,2,0,flags,'plus','weekly'),/replacement_unavailable/);
+ const plus=state();assert.deepEqual(replacementAllowance(plus,1,'plus'),{daily:2,weekly:2});replace(plus,1,'plus','daily');replace(plus,1,'plus','daily');replace(plus,1,'plus','weekly');
+ assert.deepEqual(replacementAllowance(plus,1,'plus'),{daily:0,weekly:1});assert.deepEqual(replacementAllowance(plus,2,'plus'),{daily:2,weekly:1});
+ plus.weeks[1].mask=1;assert.throws(()=>replaceReal(plus,seed,2,0,flags,'plus','weekly'),/replacement_unavailable/);replace(plus,2,'plus','weekly');assert.equal(replacementAllowance(plus,2,'plus').weekly,0);assert.throws(()=>replace(plus,2,'plus','weekly'),/replacement_unavailable/);assert.equal(replacementAllowance(plus,8,'plus').weekly,2);
  assert.equal(plus.weeks[1].tasks.reduce((sum,t)=>sum+t.sp,0),5400);
 });
 test('Offer copy starts exactly at 15:00 Moscow and disappears at the end; checkout links to the channel',()=>{
  const from=Date.parse(passOfferStart),until=Date.parse(passOfferEnd),dom=new JSDOM(withPassOfferClock(passOfferMarkup,from-1),{runScripts:'outside-only',url:'https://dropso.site/membership'}),w=dom.window;
  try{let clock=from-1,tick;w.Date.now=()=>clock;w.setInterval=f=>{tick=f;return 0};w.eval(passOfferJs);const root=w.document.getElementById('dropsoPassOffer');assert(root.hidden);clock=from;tick();assert(!root.hidden);assert.match(root.textContent,/−10%.*−20%/);assert.match(root.textContent,/Специальные условия покупки DROPSO LITE и DROPSO PLUS на 30 дней/);assert.match(root.textContent,/Подробности — в личных сообщениях/);assert.doesNotMatch(root.textContent,/₽|199|299|449|399/);clock=until;tick();assert(root.hidden);assert.equal(root.textContent,'');new Function(s2PlayerLiveJs);new Function(membershipPageJs);assert.match(s2PlayerLiveHtml,/id="heroCta" href="https:\/\/t\.me\/dropso_cs2"/);assert.match(membershipPageHtml,/Новые привилегии Lite и Plus/)}finally{w.close()}
+});
+
+test('Live season layout keeps the replacement counter outside the mission grid and sends the weekly replacement action',async()=>{
+ const dom=new JSDOM(s2PlayerLiveHtml,{runScripts:'outside-only',url:'https://dropso.site/battle-pass/season-2'}),w=dom.window,d=w.document;
+ const rows=Array.from({length:50},(_,i)=>['free','premium'].map(track=>({level:i+1,track,kind:'coins',label:'Reward '+(i+1),value:5}))).flat();
+ const tasks=(count,sp)=>Array.from({length:count},(_,i)=>({id:'task-'+i,label:'Задание '+i,sp,target:5,unit:'count'}));
+ const daily={tasks:tasks(3,125),mask:7,replaced:true},weekly={tasks:tasks(9,600),mask:1},challenge={tasks:tasks(3,1500),mask:0};
+ let remaining=2;const commands=[];
+ const snapshot=()=>({testOnly:false,day:1,premium:false,ended:false,revision:1,progress:{level:0,sp:375,weekly:1,challenges:0,remainingDaily:59,remainingWeekly:110,remainingChallenges:9},state:{days:{1:daily},weeks:{1:weekly},months:[challenge],receipts:[],metrics:{d1:[],w1:[],m1:[]}},replacements:{daily:0,weekly:remaining}});
+ w.fetch=async(_url,opts)=>{if(opts?.method==='POST'){const body=JSON.parse(opts.body);commands.push(body);if(body.action==='replaceWeekly')remaining--;return {ok:true,json:async()=>snapshot()}}return {ok:true,json:async()=>({testOnly:false,startsAt:'2026-12-15T00:00:00+03:00',endsAt:'2027-03-15T00:00:00+03:00',rows,thresholds:Array.from({length:50},(_,i)=>(i+1)*1000)})}};
+ const until=async(fn)=>{for(let i=0;i<100&&!fn();i++)await new Promise(r=>setTimeout(r,5));assert(fn())};
+ try{w.eval(s2PlayerLiveJs);await until(()=>d.querySelectorAll('#tasks > .task').length===3);assert.equal(d.querySelector('#tasks > p'),null);const count=d.getElementById('missionAllowance');assert.equal(count.textContent,'Доступно замен: 0');assert.equal(d.getElementById('tasks').contains(count),false);assert.equal(count.closest('.mission-heading').parentElement,d.getElementById('tasks').parentElement);
+  assert.equal(d.querySelectorAll('#levels .reward').length,100);assert.equal(d.querySelectorAll('#final .reward').length,2);assert.equal(d.querySelectorAll('#dropsoPassOffer').length,1);assert.equal(d.querySelector('#heroCta').getAttribute('href'),'https://t.me/dropso_cs2');
+  d.querySelector('[data-group="weekly"]').click();assert.equal(d.querySelectorAll('#tasks > .task').length,9);assert.equal(count.textContent,'Доступно замен: 2');assert.equal(d.querySelectorAll('#tasks .task button').length,8);
+  d.querySelector('#tasks .task button').click();await until(()=>count.textContent==='Доступно замен: 1');assert(commands.some(x=>x.action==='replaceWeekly'&&x.slot===1));
+  d.querySelector('[data-group="challenge"]').click();assert.equal(count.hidden,true);assert.equal(d.querySelectorAll('#tasks > .task').length,3);assert.equal(d.querySelectorAll('#tasks button').length,0);
+ }finally{w.close()}
 });
 const sources=['20261215110000_collections_admin.sql','20261215130000_collections_single_primary.sql','20261215140000_collections_configurable_primary.sql','20261215160000_collections_market_release.sql',"20261216092000_premium_pass_offer.sql","20261216093000_premium_profile_collection_perks.sql","20261216094000_premium_daily_protection.sql","20261216110000_premium_upgrade_stats_fix.sql"];
 test('Premium SQL: entitlement boundaries, exact collection debit, trophy privacy, upgrade statistics and streak protection',async()=>{

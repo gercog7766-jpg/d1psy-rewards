@@ -78,7 +78,7 @@ const usedInWeek=(counts:Record<string,number>,day:number)=>Object.entries(count
 export function replacementAllowance(s:RealState,day:number,tier:PremiumTier){
  const usage=s.premiumReplacements,free=s.days[day]&&!s.days[day].replaced?1:0;
  const daily=tier==='plus'?Math.max(0,1-(usage?.daily[day]||0)):tier==='lite'?Math.max(0,2-usedInWeek(usage?.daily||{},day)):0;
- const weekly=tier==='plus'?Math.max(0,1-(usage?.weekly[day]||0)):tier==='lite'?Math.max(0,1-usedInWeek(usage?.weekly||{},day)):0;
+ const weekly=tier==='plus'?Math.max(0,2-usedInWeek(usage?.weekly||{},day)):tier==='lite'?Math.max(0,1-usedInWeek(usage?.weekly||{},day)):0;
  return {daily:free+daily,weekly};
 }
 export function replaceReal(s:RealState,seed:string,day:number,slot:number,flags:ReadonlySet<Availability>,tier:PremiumTier='free',kind:'daily'|'weekly'='daily'){
