@@ -1,4 +1,5 @@
 import {installPremiumProfilePerks} from './premium-profile-perks.js';
+import {avatarHatEditorHtml} from './premium-avatar-hats-ui.js';
 import {membershipEditorHtml} from './stars-profile-cosmetics.js';
 import {installPlayerMembership} from './player-membership.js';
 import type {Express,RequestHandler} from 'express';
@@ -32,7 +33,7 @@ export function installProfileCustomization(app:Express,userAuth:RequestHandler,
  });
  installStarsProfileCosmetics(app,db,adminAuth,origin,userAuth);
  installS2ProfileCosmetics(app,db,adminAuth,origin);
- app.get('/profile/customize',privateGet,userAuth,(_q,r)=>r.send(customizationHtml.replace('<div id="editor" hidden>',()=>membershipEditorHtml+'<div id="editor" hidden>')));
+ app.get('/profile/customize',privateGet,userAuth,(_q,r)=>r.send(customizationHtml.replace('<div id="editor" hidden>',()=>membershipEditorHtml+avatarHatEditorHtml+'<div id="editor" hidden>')));
  app.get('/admin/profile-titles',privateGet,adminAuth,(_q,r)=>r.send(titlesHtml));
  app.get('/profile-customization.js',(_q,r)=>r.type('application/javascript').set('Cache-Control','no-cache').send(customizationJs));
  app.get('/api/me/profile-customization',privateGet,userAuth,async(_q,r)=>{await rpc(r,'state')});

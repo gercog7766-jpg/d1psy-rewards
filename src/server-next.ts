@@ -52,6 +52,7 @@ import {installGuessWord} from './guess-word.js';
 import {deploymentRelease} from './deployment-release.js';
 import {readSettings,updateSettings} from './settings-cache.js';
 import {installPrimaryTwitchConnection} from './primary-twitch-connection.js';
+import {installPremiumAvatarHats} from './premium-avatar-hats.js';
 import {installProfileCustomization} from './profile-customization.js';
 import {registerTwitchIdentity} from './twitch-registration.js';
 import { persistentLogin } from './persistent-login.js';
@@ -110,6 +111,7 @@ function trustedWriteOrigin(req:express.Request):boolean{
  if(supplied!==undefined)return supplied===expected;
  try{return new URL(req.get('referer')||'').origin===expected}catch{return false}
 }
+installPremiumAvatarHats(app,db,requireUser,new URL(APP_URL).origin);
 // Legacy purchase and upgrade handlers are installed later by route decorators.
 // Enforce the same origin policy before they can invoke the economy.
 app.use((req:express.Request,res:express.Response,next:express.NextFunction)=>{

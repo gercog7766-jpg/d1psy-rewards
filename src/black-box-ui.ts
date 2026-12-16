@@ -322,13 +322,13 @@ export const blackBoxScript = String.raw`
     const crest=makeNode('span','black-crest');crest.setAttribute('aria-hidden','true');
     crest.style.background='none';
     crest.style.display='grid';crest.style.placeItems='center';crest.style.overflow='hidden';crest.style.borderRadius='50%';
-    crest.textContent=String(result.winner||'?').trim().slice(0,2).toUpperCase();
+    crest.textContent=String(result.winner||'?').trim().slice(0,2).toUpperCase();if(result.avatarLogin)crest.dataset.avatarLogin=result.avatarLogin;
     if(typeof result.avatar==='string'){
       try{
         const url=new URL(result.avatar);
         if(url.protocol==='https:'&&url.hostname==='static-cdn.jtvnw.net'&&!url.port&&!url.username&&!url.password){
           const img=makeNode('img','black-winner-avatar');img.alt='';img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:50%';
-          img.addEventListener('error',()=>{crest.replaceChildren();crest.textContent=String(result.winner||'?').trim().slice(0,2).toUpperCase();},{once:true});
+          img.addEventListener('error',()=>{crest.replaceChildren();crest.textContent=String(result.winner||'?').trim().slice(0,2).toUpperCase();if(result.avatarLogin)crest.dataset.avatarLogin=result.avatarLogin;},{once:true});
           crest.replaceChildren(img);img.src=url.href;
         }
       }catch{}
@@ -354,7 +354,7 @@ export const blackBoxScript = String.raw`
       const list = document.createDocumentFragment();
       for (const entry of state.participants) {
         const item = document.createElement('li');
-        const crest=makeNode('span','black-crest');crest.setAttribute('aria-hidden','true');crest.style.backgroundImage='none';crest.textContent=String(entry.name||'?').trim().slice(0,2).toUpperCase();try{const url=new URL(entry.avatar);if(url.protocol==='https:'&&url.hostname==='static-cdn.jtvnw.net'&&!url.port&&!url.username&&!url.password){const img=makeNode('img','black-participant-avatar');img.alt='';img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:50%';img.addEventListener('error',()=>{crest.textContent=String(entry.name||'?').trim().slice(0,2).toUpperCase()},{once:true});crest.replaceChildren(img);img.src=url.href}}catch{}item.append(crest,makeNode('span','black-participant-name',entry.name),makeNode('strong','black-coin-value',entry.amount+' мон.'));
+        const crest=makeNode('span','black-crest');crest.setAttribute('aria-hidden','true');crest.style.backgroundImage='none';crest.textContent=String(entry.name||'?').trim().slice(0,2).toUpperCase();if(entry.avatarLogin)crest.dataset.avatarLogin=entry.avatarLogin;try{const url=new URL(entry.avatar);if(url.protocol==='https:'&&url.hostname==='static-cdn.jtvnw.net'&&!url.port&&!url.username&&!url.password){const img=makeNode('img','black-participant-avatar');img.alt='';img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:50%';img.addEventListener('error',()=>{crest.textContent=String(entry.name||'?').trim().slice(0,2).toUpperCase()},{once:true});crest.replaceChildren(img);img.src=url.href}}catch{}item.append(crest,makeNode('span','black-participant-name',entry.name),makeNode('strong','black-coin-value',entry.amount+' мон.'));
         list.append(item);
       }
       el('participants').replaceChildren(list);

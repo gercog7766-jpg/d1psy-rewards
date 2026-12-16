@@ -49,8 +49,9 @@ export function installBlackBox(app: Express, db: SupabaseClient, user: RequestH
       try {
         const { data: box } = await db.from('rewards_black_boxes').select('winner_id').eq('id', data.previous.id).maybeSingle();
         if (box?.winner_id) {
-          const { data: winner } = await db.from('rewards_users').select('twitch_avatar_url').eq('id', box.winner_id).maybeSingle();
+          const { data: winner } = await db.from('rewards_users').select('twitch_avatar_url,twitch_login').eq('id', box.winner_id).maybeSingle();
           const avatar = winner?.twitch_avatar_url;
+          if (typeof winner?.twitch_login === 'string') data.previous.avatarLogin = winner.twitch_login;
           if (typeof avatar === 'string') {
             const url = new URL(avatar);
             if (url.protocol === 'https:' && url.hostname === 'static-cdn.jtvnw.net' && !url.port && !url.username && !url.password) data.previous.avatar = avatar;
@@ -68,6 +69,7 @@ export function installBlackBox(app: Express, db: SupabaseClient, user: RequestH
           const matches = bids.filter(b => b.amount === entry.amount).map(b => Array.isArray(b.rewards_users) ? b.rewards_users[0] : b.rewards_users).filter(u => u && (u.twitch_display_name ?? u.twitch_login) === entry.name);
           if (matches.length !== 1) continue;
           const avatar = matches[0]?.twitch_avatar_url;
+          if (typeof matches[0]?.twitch_login === 'string') entry.avatarLogin = matches[0].twitch_login;
           if (typeof avatar !== 'string') continue;
           try {
             const url = new URL(avatar);
