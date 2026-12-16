@@ -96,7 +96,7 @@ test('all sidebar pages share the account order, separated social, activity and 
   ['/shop','/upgrader','/contracts','/games/three-doors','/games/pick','/games','/predict','/bosses','/challenges','/streamers','/suggestions','/clans','/black-box','/games/red-button'],
   ['/predict/major-pickem','/advent','/vault','/season'],
  ];
- for(const path of ['/vault','/bosses','/challenges','/level','/users/player','/profile/customize','/workshop','/notifications','/predict/major-pickem']){
+ for(const path of ['/vault','/bosses','/challenges','/level','/users/player','/profile/customize','/notifications','/predict/major-pickem']){
   const dom=new JSDOM(withSiteNavigation(page,path));
   try{
    const d=dom.window.document,groups=[...d.querySelectorAll('#dropsoSiteSidebar .dropso-nav-group')];
@@ -113,4 +113,9 @@ test('account mobile hamburger moves to shared header and duplicate menu label i
  const html=withSiteNavigation(page.replace('<main>','<main><div id="identity"><button id="mobileMenuToggle">☰</button><button id="accountLogoMenuToggle">Меню</button></div>'),'/account');
  const dom=new JSDOM(html,{runScripts:'outside-only'}),w=dom.window,d=w.document;let change;const media={matches:true,addEventListener:(_,fn)=>change=fn};w.matchMedia=()=>media;
  try{w.eval(d.getElementById('dropsoSiteNavigationScript').textContent);d.dispatchEvent(new w.Event('DOMContentLoaded'));assert(d.querySelector('.dropso-site-header #mobileMenuToggle'));assert.equal(d.getElementById('accountLogoMenuToggle').textContent,'');assert(d.querySelector('#accountLogoMenuToggle svg'));media.matches=false;change();assert(d.querySelector('#identity #mobileMenuToggle'))}finally{w.close()}
+});
+
+test('Workshop uses the wide layout with a route back to the account',()=>{
+ const dom=new JSDOM(withSiteNavigation(page,'/workshop'));
+ try{const d=dom.window.document;assert.equal(d.querySelector('#dropsoSiteSidebar'),null);assert.equal(d.querySelector('.dropso-home').getAttribute('href'),'/account');assert.equal(d.getElementById('play').textContent,'Играть')}finally{dom.window.close()}
 });
