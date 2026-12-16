@@ -169,5 +169,53 @@ test('clan membership, wallet, task receipts and level rewards',async()=>{
  assert.equal((await db.query("select count(*)::int n from rewards_clan_events where source='red'")).rows[0].n,redEvents);
  assert.equal((await db.query("select count(*)::int n from rewards_clan_task_templates where source='red'")).rows[0].n,0);
  assert(!(await rpc('102','detail',{clanId:tie[0].id})).tasks.some(t=>t.source==='red'));
+ // The rollout must never rewrite already-issued weekly requirements.
+ const legacyDetail=await rpc('101','detail',{clanId:id}),legacyCP=(await rpc('101','list')).myScore;
+ const dynamicMigration=await readFile(new URL('../supabase/migrations/20261216090000_dynamic_clan_tasks.sql',import.meta.url),'utf8');
+ await db.exec(dynamicMigration);await db.exec(dynamicMigration);
+ const afterMigration=await rpc('101','detail',{clanId:id});
+ const bySource=tasks=>Object.fromEntries(tasks.map(t=>[t.source,[t.target,t.progress,t.done,t.cxp]]));
+ assert.deepEqual(bySource(afterMigration.tasks),bySource(legacyDetail.tasks));
+ assert.equal(afterMigration.cxp,legacyDetail.cxp);assert.equal((await rpc('101','list')).myScore,legacyCP);
+
+ // Use a future Monday in a fresh seasonal month, independent of the test clock.
+ const {week,season}= (await db.query("with m as (select greatest(date '2027-01-01',(date_trunc('month',clock_timestamp() at time zone 'Europe/Moscow')+interval '2 months')::date) month_start) select to_char(date_trunc('week',month_start+6)::date,'YYYY-MM-DD') week,to_char(month_start,'YYYY-MM-DD') season from m")).rows[0];
+ await db.query('select rewards_clan_materialize_tasks($1::date)',[week]);
+ const roster=async(name,size)=>{
+  const users=(await db.query("insert into rewards_users(twitch_user_id,twitch_login) select $1||n,$1||n from generate_series(1,$2::int) n returning id,twitch_user_id",[name,size])).rows;
+  const clan=(await db.query("insert into rewards_clans(name,owner_id,created_at) values($1,$2,($3::date-7)::timestamp at time zone 'Europe/Moscow') returning id",[name,users[0].id,week])).rows[0].id;
+  await db.query("insert into rewards_clan_members(clan_id,user_id,joined_at) select $1,u,($3::date-1)::timestamp at time zone 'Europe/Moscow' from unnest($2::uuid[]) u",[clan,users.map(u=>u.id),week]);
+  return {clan,users}
+ };
+ const small=await roster('DynamicSmall',6),large=await roster('DynamicLarge',11),minimum=await roster('DynamicMinimum',3);
+ const status=async clan=>(await db.query('select * from rewards_clan_task_status($1,$2::date)',[clan,week])).rows;
+ const targets=async clan=>Object.fromEntries((await status(clan)).map(t=>[t.source,t.target]));
+ assert.deepEqual(await targets(small.clan),{checkers:24,daily:36,defuse:48,deposit:1500,guess:2,ms:36,promo:36,record:3,vault:210});
+ assert.deepEqual(await targets(large.clan),{checkers:44,daily:66,defuse:88,deposit:2750,guess:3,ms:66,promo:66,record:5,vault:385});
+ assert.deepEqual(await targets(minimum.clan),{checkers:20,daily:30,defuse:40,deposit:1250,guess:1,ms:30,promo:30,record:2,vault:175});
+ // Leaving midweek must not reduce the target; a late join cannot add to it.
+ await db.query("update rewards_clan_members set left_at=($2::date+1)::timestamp at time zone 'Europe/Moscow' where user_id=$1",[large.users[10].id,week]);
+ const newcomer=(await db.query("insert into rewards_users(twitch_user_id,twitch_login) values('dynamic-new','dynamic-new') returning id")).rows[0].id;
+ await db.query("insert into rewards_clan_members(clan_id,user_id,joined_at) values($1,$2,($3::date+1)::timestamp at time zone 'Europe/Moscow')",[large.clan,newcomer,week]);
+ assert.equal((await targets(large.clan)).vault,385);
+ const event=async(key,clan,user,amount)=>db.query("insert into rewards_clan_events(source,event_key,clan_id,user_id,amount,occurred_at,received_at) values('vault',$1,$2,$3,$4,($5::date+2)::timestamp at time zone 'Europe/Moscow',($5::date+2)::timestamp at time zone 'Europe/Moscow')",[key,clan,user,amount,week]);
+ await event('dynamic-late',large.clan,newcomer,1000);
+ await event('dynamic-384',large.clan,large.users[0].id,384);
+ await event('dynamic-210',small.clan,small.users[0].id,210);
+ await db.query('select rewards_clan_tick()');
+ const vault=async clan=>(await status(clan)).find(t=>t.source==='vault');
+ assert.equal(Number((await vault(large.clan)).progress),384);assert.equal((await vault(large.clan)).done,false);
+ assert.equal((await vault(small.clan)).done,true,'one member can complete the entire shared goal');
+ await event('dynamic-1',large.clan,large.users[0].id,1);
+ await db.query('select rewards_clan_tick()');await db.query('select rewards_clan_tick()');
+ assert.equal(Number((await vault(large.clan)).progress),385);assert.equal((await vault(large.clan)).done,true);
+ const earned=(await db.query("select cxp from rewards_clans where id=$1",[large.clan])).rows[0].cxp;assert.equal(Number(earned),160);
+ await event('dynamic-extra',large.clan,large.users[0].id,22);
+ // Anchor the receipt to the simulated period for seasonal CP confirmation.
+ await db.query("update rewards_clan_task_awards set awarded_at=($2::date+2)::timestamp at time zone 'Europe/Moscow' where clan_id=$1 and period=$2::date",[large.clan,week]);
+ const scaledCP=(await db.query("select * from rewards_clan_cp_scores($1::date,($2::date+3)::timestamp at time zone 'Europe/Moscow',$3)",[season,week,large.clan])).rows[0];
+ assert.equal(Number(scaledCP.base_cp),160);assert.equal(Number(scaledCP.bonus_cp),10);assert.equal(Number(scaledCP.cp),170);
+ await db.exec('set role anon');await assert.rejects(db.query('select * from rewards_clan_task_status($1,$2::date)',[large.clan,week]),/permission denied/);await db.exec('reset role');
+
  }finally{await db.close()}
 });
