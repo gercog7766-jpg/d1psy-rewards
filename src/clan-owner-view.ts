@@ -36,7 +36,7 @@ export async function readClanOwnerView(db:SupabaseClient,id:string){
  return {id:clan.id,name:clan.name,avatar:clan.avatar,level:read(level),capacity:read(capacity),cxp:clan.cxp,cp,streamCp,treasury:clan.treasury,extraSlot:clan.extra_slot,paidSlots:clan.paid_slots??Number(clan.extra_slot),minLevel:clan.min_level,minBp:clan.min_bp,period,ends:end,createdAt:clan.created_at,decorations:clan.decorations,
   members:(read(members)||[]).map((m:any)=>({login:login(m),owner:m.user_id===clan.owner_id,joinedAt:m.joined_at})),
   requests:(read(requests)||[]).map((r:any)=>({login:login(r),created_at:r.created_at})),
-  tasks:(read(tasks)||[]).map((t:any)=>({...t,progress:progress.get(t.source)||0,done:done.has(t.source)})),
+  tasks:(read(tasks)||[]).filter((t:any)=>t.source!=='red').map((t:any)=>({...t,progress:progress.get(t.source)||0,done:done.has(t.source)})),
   chat:(read(chat)||[]).map((r:any)=>({login:login(r),message:r.message,created_at:r.created_at})).reverse(),
   proposals:(read(proposals)||[]).map((p:any)=>({label:p.label,amount:p.amount,required:Math.floor(p.eligible/2)+1,status:p.status==='pending'&&Date.parse(p.expires_at)<=Date.now()?'expired':p.status,yes:(p.rewards_clan_spend_votes||[]).filter((v:any)=>v.approve).length,no:(p.rewards_clan_spend_votes||[]).filter((v:any)=>!v.approve).length})),
   ledger:(read(ledger)||[]).map((r:any)=>({login:r.rewards_users?.twitch_login||null,amount:r.amount,kind:r.kind,description:r.description,created_at:r.created_at}))};

@@ -147,5 +147,27 @@ test('clan membership, wallet, task receipts and level rewards',async()=>{
  assert.deepEqual(hidden.clans.map(c=>c.name),['Newer','Older','Renamed']);assert(hidden.clans.every(c=>!Object.hasOwn(c,'rank')&&!Object.hasOwn(c,'score')&&!Object.hasOwn(c,'base_cp')));
  assert.equal((await rpc('101','admin')).ranking,null);
  const ownerRank=await rpc('102','admin');assert(ownerRank.ranking.some(c=>c.id===id));assert.equal(ownerRank.ranking[0].rank,1);
+ // Retiring Red Button hides even an already-completed assignment without
+ // touching its earned CXP, seasonal CP, historical award, or the game.
+ const redBefore=await rpc('101','detail',{clanId:id});
+ const scoreBefore=(await rpc('101','list')).myScore;
+ assert.equal(redBefore.tasks.find(t=>t.source==='red').done,true);
+ const retirement=await readFile(new URL('../supabase/migrations/20261216070000_retire_clan_red_button.sql',import.meta.url),'utf8');
+ await db.exec(retirement);await db.exec(retirement);
+ const redAfter=await rpc('101','detail',{clanId:id});
+ assert(!redAfter.tasks.some(t=>t.source==='red'));
+ assert(redAfter.tasks.some(t=>t.source==='vault'));
+ assert.equal(redAfter.cxp,redBefore.cxp);
+ assert.equal((await rpc('101','list')).myScore,scoreBefore);
+ assert(!(await rpc('102','admin')).templates.some(t=>t.source==='red'));
+ await assert.rejects(rpc('102','templates',{source:'red',target:3,cxp:180,label:'Red'}),/invalid_request/);
+ assert.equal((await db.query("select count(*)::int n from rewards_clan_task_awards where clan_id=$1 and source='red'",[id])).rows[0].n,1);
+ const redEvents=(await db.query("select count(*)::int n from rewards_clan_events where source='red'")).rows[0].n;
+ await db.query("insert into rewards_red_button_rounds(id) values(gen_random_uuid())");
+ await db.query("update rewards_red_button_rounds set winner=$1,ends_at=clock_timestamp() where winner is null",[bob]);
+ await db.query('select rewards_clan_tick()');
+ assert.equal((await db.query("select count(*)::int n from rewards_clan_events where source='red'")).rows[0].n,redEvents);
+ assert.equal((await db.query("select count(*)::int n from rewards_clan_task_templates where source='red'")).rows[0].n,0);
+ assert(!(await rpc('102','detail',{clanId:tie[0].id})).tasks.some(t=>t.source==='red'));
  }finally{await db.close()}
 });
