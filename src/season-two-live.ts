@@ -1,14 +1,15 @@
+import {withPassOfferClock} from './premium-pass-offer.js';
 import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
 import {installSeasonAdmin} from './season-two-admin.js';
-import {newRealState,realSeasonHtml,realSeasonJs,realDay,moscowDay,synchronizeRealState,hasRetiredRedTasks,type RealState} from './season-two-real.js';
+import {newRealState,realSeasonHtml,realSeasonJs,realDay,moscowDay,synchronizeRealState,hasRetiredRedTasks,replacementAllowance,type PremiumTier,type RealState} from './season-two-real.js';
 import {testProgress,type TestState} from './season-two-test.js';
 import {seasonTwoThresholds} from './season-two-draft.js';
 import {s2PlayerLiveHtml,s2PlayerLiveJs} from './s2-design-preview.js';
 
 const page='/admin/monetization/s2-live',path='/api/admin/monetization/s2-live';
-const command=z.discriminatedUnion('action',[z.object({action:z.literal('sync')}).strict(),z.object({action:z.literal('replace'),slot:z.number().int().min(0).max(2),day:z.number().int().min(1).max(90),revision:z.number().int().min(0)}).strict(),z.object({action:z.literal('claim'),track:z.enum(['free','premium']),level:z.number().int().min(1).max(50),revision:z.number().int().min(0)}).strict()]);
+const command=z.discriminatedUnion('action',[z.object({action:z.literal('sync')}).strict(),z.object({action:z.literal('replace'),slot:z.number().int().min(0).max(2),day:z.number().int().min(1).max(90),revision:z.number().int().min(0)}).strict(),z.object({action:z.literal('replaceWeekly'),slot:z.number().int().min(0).max(8),day:z.number().int().min(1).max(90),revision:z.number().int().min(0)}).strict(),z.object({action:z.literal('claim'),track:z.enum(['free','premium']),level:z.number().int().min(1).max(50),revision:z.number().int().min(0)}).strict()]);
 type Season={season:string;starts_at:string;ends_at:string};
 async function activeSeason(db:SupabaseClient):Promise<Season|null>{
  const cfg=await db.from('rewards_s2_live_config').select('season').eq('enabled',true).limit(2);if(cfg.error)throw Error('season_unavailable');if(cfg.data?.length!==1)return null;
@@ -28,7 +29,7 @@ const guard:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');
 // Only the public season endpoint uses the player session. Admin endpoints retain their own guard.
 export function installS2PlayerLive(app:Express,db:SupabaseClient,user:RequestHandler,origin:string){
  app.get('/battle-pass/season-2',guard,user,async(_q,r,next)=>{
-  try{const season=await activeSeason(db);if(!season||Date.now()<Date.parse(season.starts_at))return next();r.type('html').send(s2PlayerLiveHtml)}catch{r.status(503).send('Сезон временно недоступен. Попробуйте обновить страницу.')}
+  try{const season=await activeSeason(db);if(!season||Date.now()<Date.parse(season.starts_at))return next();r.type('html').send(withPassOfferClock(s2PlayerLiveHtml))}catch{r.status(503).send('Сезон временно недоступен. Попробуйте обновить страницу.')}
  });
  app.get(playerPath+'-script',guard,user,(_q,r)=>r.type('application/javascript').send(s2PlayerLiveJs));
  app.get(playerPath,guard,user,async(_q,r)=>{
@@ -51,16 +52,17 @@ function liveCommand(db:SupabaseClient,origin:string):RequestHandler{return asyn
   try{
    const season=await activeSeason(db);if(!season)return void r.status(409).json({error:'season_not_ready'});const now=Date.now(),start=Date.parse(season.starts_at),end=Date.parse(season.ends_at);if(now<start)return void r.status(409).json({error:'season_not_started'});if(now>=end+7*86400000)return void r.status(409).json({error:'season_finished'});
    const account=await db.from('rewards_users').select('id,steam_trade_url_valid,banned').eq('twitch_user_id',actor).maybeSingle();if(account.error||!account.data||account.data.banned)return void r.status(403).json({error:'user_unavailable'});const user=account.data;
+   const rights=await db.rpc('rewards_stars_entitlements',{p_actor:actor});const tier:PremiumTier=rights?.error?'free':rights?.data?.tier==='plus'?'plus':rights?.data?.tier==='lite'?'lite':'free';
    const record=await db.from('rewards_s2_live_profiles').select('revision,state').eq('user_id',user.id).eq('season',season.season).maybeSingle();if(record.error)throw Error('season_unavailable');let revision=record.data?.revision??-1;
    if(!record.data&&c.action!=='sync')return void r.status(409).json({error:'start_season_first'});if(c.action!=='sync'&&c.revision!==revision)return void r.status(409).json({error:'season_conflict'});
    const seed='s2-live:'+season.season+':'+actor,s:RealState=record.data?.state??newRealState(seed,moscowDay(start),season.season,await catalog(db,season.season));const day=Math.min(90,realDay(s.start)),ended=now>=end;
-   if(c.action==='replace'&&(ended||c.day!==day))return void r.status(409).json({error:'day_changed'});
+   if((c.action==='replace'||c.action==='replaceWeekly')&&(ended||c.day!==day))return void r.status(409).json({error:'day_changed'});
    if(c.action==='claim'){
     const result=await db.rpc('rewards_s2_live_claim',{p_actor:actor,p_season:season.season,p_track:c.track,p_level:c.level});if(result.error)return void r.status(409).json({error:['level_locked','premium_required','season_finished','season_not_ready','admin_required','user_unavailable','season_prize_missing'].includes(result.error.message)?result.error.message:'claim_unavailable'});
-   }else if(!s.closed&&(c.action==='replace'||s.lastDay!==day||now-s.lastSync>=60000||hasRetiredRedTasks(s,day)||ended)){
-    await synchronizeRealState(db,s,seed,user,c.action==='replace'?c.slot:undefined);s.receipts=[];const payload={state:s,revision:revision+1,updated_at:new Date().toISOString()};const saved=record.data?await db.from('rewards_s2_live_profiles').update(payload).eq('user_id',user.id).eq('season',season.season).eq('revision',revision).select('revision').maybeSingle():await db.from('rewards_s2_live_profiles').insert({...payload,user_id:user.id,season:season.season}).select('revision').maybeSingle();if(saved.error&&saved.error.code!=='23505')throw Error('season_unavailable');if(!saved.data)return void r.status(409).json({error:'season_conflict'});revision=saved.data.revision;
+   }else if(!s.closed&&(c.action==='replace'||c.action==='replaceWeekly'||s.lastDay!==day||now-s.lastSync>=60000||hasRetiredRedTasks(s,day)||ended)){
+    await synchronizeRealState(db,s,seed,user,c.action==='replace'?c.slot:undefined,undefined,{tier,weeklySlot:c.action==='replaceWeekly'?c.slot:undefined});s.receipts=[];const payload={state:s,revision:revision+1,updated_at:new Date().toISOString()};const saved=record.data?await db.from('rewards_s2_live_profiles').update(payload).eq('user_id',user.id).eq('season',season.season).eq('revision',revision).select('revision').maybeSingle():await db.from('rewards_s2_live_profiles').insert({...payload,user_id:user.id,season:season.season}).select('revision').maybeSingle();if(saved.error&&saved.error.code!=='23505')throw Error('season_unavailable');if(!saved.data)return void r.status(409).json({error:'season_conflict'});revision=saved.data.revision;
    }
-   const [claims,premium]=await Promise.all([db.from('rewards_s2_live_claims').select('level,track,kind,label,value').eq('user_id',user.id).eq('season',season.season),paidAccess(db,actor,season)]);if(claims.error)throw Error('season_unavailable');s.receipts=(claims.data||[]).map(x=>({level:x.level,track:x.track,reward:{kind:x.kind,label:x.label,value:x.value}}));r.json({revision,state:s,day,ended,premium,progress:testProgress(s),thresholds:seasonTwoThresholds,testOnly:false});
+   const [claims,premium]=await Promise.all([db.from('rewards_s2_live_claims').select('level,track,kind,label,value').eq('user_id',user.id).eq('season',season.season),paidAccess(db,actor,season)]);if(claims.error)throw Error('season_unavailable');s.receipts=(claims.data||[]).map(x=>({level:x.level,track:x.track,reward:{kind:x.kind,label:x.label,value:x.value}}));r.json({revision,state:s,day,ended,premium,progress:testProgress(s),thresholds:seasonTwoThresholds,replacements:ended?{daily:0,weekly:0}:replacementAllowance(s,day,tier),testOnly:false});
   }catch(e){const reason=e instanceof Error?e.message:'';r.status(['replacement_unavailable','season_finished','day_changed'].includes(reason)?409:503).json({error:['replacement_unavailable','season_finished','day_changed','season_not_ready'].includes(reason)?reason:'season_unavailable'})}finally{busy.delete(actor)}
  }}
 export function installLiveSeason(app:Express,db:SupabaseClient,admin:RequestHandler,origin:string){

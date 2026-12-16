@@ -2,7 +2,7 @@ import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
 import {createTestState,testProgress,type TestState} from './season-two-test.js';
-import {dailyTasks,weeklyTasks,challenges,previewDaily,previewWeekly,previewReplace,normalizeWithdrawalTask,type Availability} from './season-two-tasks.js';
+import {dailyTasks,weeklyTasks,challenges,previewDaily,previewWeekly,previewReplace,previewWeeklyReplace,normalizeWithdrawalTask,type Availability} from './season-two-tasks.js';
 import {readObserved,observedTask,type Observed} from './season-two-observed.js';
 import {seasonTwoRewardDraft,seasonTwoThresholds} from './season-two-draft.js';
 import {testEntitlements} from './monetization-test-payments.js';
@@ -10,7 +10,9 @@ import {fullCoinBalance} from './coin-ledger-paged.js';
 
 type Metric={progress:number;complete:boolean}|null;
 type Group=TestState['days'][number];
-export type RealState=TestState&{adminResets?:Record<string,string>;start:string;lastDay:number;lastSync:number;metrics:Record<string,Metric[]>;closed?:boolean};
+export type PremiumTier='free'|'lite'|'plus';
+type ReplacementUsage={daily:Record<string,number>;weekly:Record<string,number>;history:Record<string,string[]>};
+export type RealState=TestState&{premiumReplacements?:ReplacementUsage;adminResets?:Record<string,string>;start:string;lastDay:number;lastSync:number;metrics:Record<string,Metric[]>;closed?:boolean};
 const plusDays=(date:string,n:number)=>new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
 export const moscowDay=(now=Date.now())=>new Date(now+3*3600000).toISOString().slice(0,10);
 const weekOf=(day:number)=>Math.ceil(day/7),monthOf=(day:number)=>Math.ceil(day/30);
@@ -71,7 +73,29 @@ export function reconcileRealGroup(s:RealState,key:string,g:Group,d:Observed){
  for(let i=0;i<results.length;i++){if(results[i]?.complete)g.mask|=1<<i;}
  s.metrics[key]=results;
 }
-export function replaceReal(s:RealState,seed:string,day:number,slot:number,flags:ReadonlySet<Availability>){const g=s.days[day];if(!g)throw Error('day_not_assigned');g.tasks=previewReplace(seed,day,g.tasks,slot,flags,!!g.replaced,!!(g.mask&(1<<slot)),s.start);g.replaced=true;if(s.metrics['d'+day])s.metrics['d'+day][slot]=null;}
+const usageFor=(s:RealState)=>s.premiumReplacements??={daily:{},weekly:{},history:{}};
+const usedInWeek=(counts:Record<string,number>,day:number)=>Object.entries(counts).filter(([d])=>weekOf(Number(d))===weekOf(day)).reduce((sum,[,n])=>sum+n,0);
+export function replacementAllowance(s:RealState,day:number,tier:PremiumTier){
+ const usage=s.premiumReplacements,free=s.days[day]&&!s.days[day].replaced?1:0;
+ const daily=tier==='plus'?Math.max(0,1-(usage?.daily[day]||0)):tier==='lite'?Math.max(0,2-usedInWeek(usage?.daily||{},day)):0;
+ const weekly=tier==='plus'?Math.max(0,1-(usage?.weekly[day]||0)):tier==='lite'?Math.max(0,1-usedInWeek(usage?.weekly||{},day)):0;
+ return {daily:free+daily,weekly};
+}
+export function replaceReal(s:RealState,seed:string,day:number,slot:number,flags:ReadonlySet<Availability>,tier:PremiumTier='free',kind:'daily'|'weekly'='daily'){
+ const key=kind==='daily'?'d'+day:'w'+weekOf(day),g=kind==='daily'?s.days[day]:s.weeks[weekOf(day)];
+ if(!g||!Number.isInteger(slot)||slot<0||slot>=g.tasks.length||g.mask&(1<<slot)||replacementAllowance(s,day,tier)[kind]<1)throw Error('replacement_unavailable');
+ const usage=usageFor(s),history=usage.history[key]||[],exclude=new Set(history),prior=g.tasks[slot].id;
+ if(kind==='daily'){
+  const paid=!!g.replaced,sequence=paid?(usage.daily[day]||0)+1:0;
+  g.tasks=previewReplace(seed,day,g.tasks,slot,flags,false,false,s.start,exclude,sequence);
+  if(paid)usage.daily[day]=(usage.daily[day]||0)+1;else g.replaced=true;
+ }else{
+  g.tasks=previewWeeklyReplace(seed,weekOf(day),g.tasks,slot,flags,exclude,usedInWeek(usage.weekly,day)+1);
+  usage.weekly[day]=(usage.weekly[day]||0)+1;
+ }
+ usage.history[key]=[...history,prior];if(s.metrics[key])s.metrics[key][slot]=null;
+ if(s.adminResets?.[key+':'+slot]===prior)delete s.adminResets[key+':'+slot];
+}
 type Window={key:string;group:Group;start:string;days:number};
 // Current and previously opened periods are reconciled once at rollover. No
 // invented retrospective daily assignments on dates the closed test was not used.
@@ -99,13 +123,14 @@ type SyncDeps={now:()=>number;read:typeof readObserved;availability:typeof avail
 const realDeps:SyncDeps={now:Date.now,read:readObserved,availability:available};
 // Shared by the admin page and the background worker. All credit remains in
 // the existing isolated JSON profile; no wallet, inventory or S1 writes.
-export async function synchronizeRealState(db:SupabaseClient,s:RealState,seed:string,user:RealUser,replaceSlot?:number,deps:SyncDeps=realDeps){
+export async function synchronizeRealState(db:SupabaseClient,s:RealState,seed:string,user:RealUser,replaceSlot?:number,deps:SyncDeps=realDeps,premium?:{tier:PremiumTier;weeklySlot?:number}){
  const rawDay=realDay(s.start,deps.now()),day=Math.min(90,Math.max(1,rawDay)),ended=rawDay>90;
  if(!Number.isInteger(rawDay)||rawDay<1)throw Error('invalid_season_day');
- if(ended&&replaceSlot!==undefined)throw Error('season_finished');if(s.closed)return;
- const flags=(!ended&&(!s.days[day]||replaceSlot!==undefined))?await deps.availability(db,user):new Set<Availability>();
+ if(ended&&(replaceSlot!==undefined||premium?.weeklySlot!==undefined))throw Error('season_finished');if(s.closed)return;
+ const flags=(!ended&&(!s.days[day]||replaceSlot!==undefined||premium?.weeklySlot!==undefined))?await deps.availability(db,user):new Set<Availability>();
  if(!ended){assignRealDay(s,seed,day,flags);replaceRetiredRedTasks(s,day)}
- if(replaceSlot!==undefined){reconcileRealGroup(s,'d'+day,s.days[day],await deps.read(db,user,plusDays(s.start,day-1),1));replaceReal(s,seed,day,replaceSlot,flags)}
+ if(replaceSlot!==undefined){reconcileRealGroup(s,'d'+day,s.days[day],await deps.read(db,user,plusDays(s.start,day-1),1));replaceReal(s,seed,day,replaceSlot,flags,premium?.tier)}
+ if(premium?.weeklySlot!==undefined){const week=weekOf(day),w=s.weeks[week];reconcileRealGroup(s,'w'+week,w,await deps.read(db,user,plusDays(s.start,(week-1)*7),Math.min(7,90-(week-1)*7)));replaceReal(s,seed,day,premium.weeklySlot,flags,premium.tier,'weekly')}
  for(const w of realWindows(s,day)){const data=await deps.read(db,user,w.start,w.days);reconcileRealGroup(s,w.key,w.group,data)}
  if(realDay(s.start,deps.now())!==rawDay)throw Error('day_changed');s.lastDay=day;s.lastSync=deps.now();if(ended)s.closed=true;
 }

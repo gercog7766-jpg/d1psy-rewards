@@ -34,10 +34,11 @@ export function previewDaily(actor:string,day:number,flags:ReadonlySet<Availabil
  if(!Number.isInteger(day)||day<1||day>90)throw Error('invalid_day');const seed=`s2:${actor}:day:${day}`;const result:AssignedTask[]=[];
  for(let i=0;i<3;i++){const pool=ranked(dailyTasks[i].filter(x=>available(x,flags)&&!result.some(o=>o.family===x.family)&&!(x.requires&&live.has(x.requires)&&result.some(o=>o.requires&&live.has(o.requires)))),seed+':'+i);const clan=i===0&&flags.has('clan')&&parseInt(hash(seed+':clan').slice(0,8),16)%100<90?pool.find(x=>x.id==='clanJoin'):undefined;const choice=clan||pool[0];if(!choice)throw Error('insufficient_daily_pool');result.push({...choice,sp:[100,125,150][i]})}return result;
 }
+const weeklyObjectiveGroup=(x:SeasonTask)=>x.family==='mine'?(x.id.includes('Easy')?'mine-easy':'mine-medium'):x.family==='defuse'?(x.id.includes('Easy')?'defuse-easy':x.id.includes('Hard')?'defuse-hard':'defuse-medium'):x.family==='night'?(x.id.includes('coins')||x.id.includes('10x3')?'night-coins':'night-distance'):x.family;
 export function previewWeekly(actor:string,week:number,flags:ReadonlySet<Availability>):AssignedTask[]{
  if(!Number.isInteger(week)||week<1||week>13)throw Error('invalid_week');const result:AssignedTask[]=[];
  // Different difficulty modes are distinct objectives; overlapping thresholds within the same mode are not.
- const group=(x:SeasonTask)=>x.family==='mine'?(x.id.includes('Easy')?'mine-easy':'mine-medium'):x.family==='defuse'?(x.id.includes('Easy')?'defuse-easy':x.id.includes('Hard')?'defuse-hard':'defuse-medium'):x.family==='night'?(x.id.includes('coins')||x.id.includes('10x3')?'night-coins':'night-distance'):x.family;
+ const group=weeklyObjectiveGroup;
  for(const x of ranked(weeklyTasks.filter(x=>available(x,flags)&&!(week===13&&x.id==='wBonus7')),`s2:${actor}:week:${week}`)){if(result.some(o=>group(o)===group(x)))continue;result.push({...x,sp:600});if(result.length===9)break}return result;
 }
 export function previewChallenges(actor:string):AssignedTask[][]{
@@ -45,6 +46,14 @@ export function previewChallenges(actor:string):AssignedTask[][]{
  const ordered=ranked(challenges,`s2:${actor}:challenges`).sort((a,b)=>count(b.family)-count(a.family));const groups:SeasonTask[][]=[[],[],[]];
  for(const task of ordered){const i=[0,1,2].filter(n=>groups[n].length<3&&!groups[n].some(x=>x.family===task.family)).sort((a,b)=>groups[a].length-groups[b].length||a-b)[0];if(i===undefined)throw Error('challenge_pool_unavailable');groups[i].push(task)}return groups.map((g,i)=>ranked(g,`s2:${actor}:challenge-rank:${i}`).map((x,n)=>({...x,sp:[1500,2000,3000][n]})));
 }
-export function previewReplace(actor:string,day:number,assigned:AssignedTask[],slot:number,flags:ReadonlySet<Availability>,used:boolean,completed:boolean,start=openingDay):AssignedTask[]{
- if(used||completed||slot<0||slot>2||!Number.isInteger(slot)||assigned.length!==3)throw Error('replacement_unavailable');const keep=assigned.filter((_,i)=>i!==slot),pool=ranked(dailyTasks[slot].filter(x=>x.id!==assigned[slot].id&&available(x,flags)&&!keep.some(o=>o.family===x.family)&&!(x.requires&&live.has(x.requires)&&keep.some(o=>o.requires&&live.has(o.requires)))),`s2:${actor}:day:${day}:replace:${slot}`);if(!pool.length)throw Error('replacement_unavailable');return assigned.map((x,i)=>i===slot?{...pool[0],sp:x.sp}:x);
+export function previewReplace(actor:string,day:number,assigned:AssignedTask[],slot:number,flags:ReadonlySet<Availability>,used:boolean,completed:boolean,start=openingDay,exclude:ReadonlySet<string>=new Set(),sequence=0):AssignedTask[]{
+ if(used||completed||slot<0||slot>2||!Number.isInteger(slot)||assigned.length!==3)throw Error('replacement_unavailable');const keep=assigned.filter((_,i)=>i!==slot),pool=ranked(dailyTasks[slot].filter(x=>x.id!==assigned[slot].id&&!exclude.has(x.id)&&available(x,flags)&&!keep.some(o=>o.family===x.family)&&!(x.requires&&live.has(x.requires)&&keep.some(o=>o.requires&&live.has(o.requires)))),`s2:${actor}:day:${day}:replace:${slot}`+(sequence?':'+sequence:''));if(!pool.length)throw Error('replacement_unavailable');return assigned.map((x,i)=>i===slot?{...pool[0],sp:x.sp}:x);
+}
+
+export function previewWeeklyReplace(actor:string,week:number,assigned:AssignedTask[],slot:number,flags:ReadonlySet<Availability>,exclude:ReadonlySet<string>,sequence:number):AssignedTask[]{
+ if(!Number.isInteger(week)||week<1||week>13||!Number.isInteger(slot)||slot<0||slot>=assigned.length)throw Error('replacement_unavailable');
+ const keep=assigned.filter((_,i)=>i!==slot);
+ const pool=ranked(weeklyTasks.filter(x=>x.id!==assigned[slot].id&&!exclude.has(x.id)&&available(x,flags)&&!(week===13&&x.id==='wBonus7')&&!keep.some(o=>weeklyObjectiveGroup(o)===weeklyObjectiveGroup(x))),`s2:${actor}:week:${week}:replace:${slot}:${sequence}`);
+ if(!pool.length)throw Error('replacement_unavailable');
+ return assigned.map((x,i)=>i===slot?{...pool[0],sp:x.sp}:x);
 }

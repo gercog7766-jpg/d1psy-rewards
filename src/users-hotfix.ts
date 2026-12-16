@@ -56,6 +56,7 @@ export function installUsers(){
    const progress=dropsoProgress(target.xp_total);
    data.levelProgress={xp:progress.xp,level:progress.level,levelXp:progress.levelXp,nextXp:progress.nextXp};data.levelRank=progress.rank;
    if(!data.isPrivate || data.isSelf){
+    try{const t=await db.rpc('rewards_premium_trophy_public',{p_viewer:params.p_viewer,p_user:target.id});if(!t.error&&Array.isArray(t.data))data.trophies=t.data}catch{/* staged deployment */}
     const {data:entry}=await db.from('rewards_major_pickem_entries').select('medal').eq('user_id',target.id).maybeSingle();
     if(entry?.medal && majorMedals[entry.medal])data.majorMedal=majorMedals[entry.medal];
     // The permanent purchase receipt is the entitlement, including all previous buyers.

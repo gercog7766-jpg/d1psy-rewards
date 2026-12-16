@@ -1,3 +1,4 @@
+import {installPremiumProfilePerks} from './premium-profile-perks.js';
 import {membershipEditorHtml} from './stars-profile-cosmetics.js';
 import {installPlayerMembership} from './player-membership.js';
 import type {Express,RequestHandler} from 'express';
@@ -10,6 +11,7 @@ export async function attachProfileStyles(db:any,users:any[],viewer?:string){if(
 export function installProfileCustomization(app:Express,userAuth:RequestHandler,adminAuth:RequestHandler,client?:any){
  const db=client||createClient(process.env.SUPABASE_URL||'https://ssqjogdcynmjjgtxknng.supabase.co',process.env.SUPABASE_SECRET_KEY||'not-configured',{auth:{persistSession:false}});
  installPlayerMembership(app,userAuth,db);
+ installPremiumProfilePerks(app,db,userAuth,new URL(process.env.APP_URL||'http://localhost:'+String(process.env.PORT||10000)).origin);
  const privateGet:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private,no-store');n()};
  const origin:RequestHandler=(q,r,n)=>{r.set('Cache-Control','private,no-store');const expected=new URL(process.env.APP_URL||'http://localhost:'+String(process.env.PORT||10000)).origin;if(q.get('sec-fetch-site')==='cross-site'||q.get('origin')&&q.get('origin')!==expected)return void r.sendStatus(403);if(!q.is('application/json'))return void r.sendStatus(415);n()};
  const counts=new Map<string,{n:number,until:number}>();const throttle:RequestHandler=(_q,r,n)=>{const actor=r.locals.session.twitchUserId,now=Date.now(),c=counts.get(actor);if(c&&c.until>now&&c.n>=60)return void r.status(429).json({error:'rate_limited'});counts.set(actor,{n:c&&c.until>now?c.n+1:1,until:c&&c.until>now?c.until:now+60000});if(counts.size>2000)for(const[k,v]of counts)if(v.until<now)counts.delete(k);n()};

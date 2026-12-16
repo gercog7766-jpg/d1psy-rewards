@@ -1,3 +1,4 @@
+import {passOfferMarkup,passOfferJs} from './premium-pass-offer.js';
 import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {brandLogoUrl} from './site-branding.js';
@@ -119,8 +120,8 @@ export const s2PlayerLiveHtml=s2DesignHtml
  .replace('Запусти синхронизацию тестового профиля.','Загружаем твой прогресс…')
  .replace('Обновить TEST','Обновить прогресс')
  .replace('Обнови тестовый профиль.','Загружаем задания…')
- .replace('href="/admin/monetization">PREMIUM · TEST','aria-disabled="true">PREMIUM')
- .replace('<div class="prices" id="prices"></div>','<p class="muted" id="prices">PREMIUM выдаёт администрация. Ранее приобретённый и выданный доступ сохраняется.</p>')
+ .replace('href="/admin/monetization">PREMIUM · TEST','href="https://t.me/dropso_cs2" target="_blank" rel="noopener noreferrer">Купить PREMIUM в Telegram')
+ .replace('<div class="prices" id="prices"></div>','<p class="muted" id="prices">Для покупки напиши в личные сообщения канала Dropso в Telegram. Ранее приобретённый доступ сохраняется.</p>'+passOfferMarkup)
  .replace('<a href="/admin/monetization" class="cta" style="display:block">Открыть тестовый журнал</a>','')
  .replace(api+'-script','/api/me/s2-live-script');
 export const s2PlayerLiveJs=s2DesignJs
@@ -135,7 +136,9 @@ export const s2PlayerLiveJs=s2DesignJs
  .replace('TEST · прогресс обновлён','Прогресс обновлён')
  .replace('Тест не обновлён: ','Не удалось обновить: ')
  .replace("d.error||'test_unavailable'","d.error||'season_unavailable'")
- .replace(/\$\('heroCta'\)\.textContent='♛ PREMIUM · '\+d\.prices\[d\.tier\][\s\S]*?\}tick\(\);render\(\);/,"$('heroCta').textContent='♛ PREMIUM · проверяем доступ';tick();render();")
- .replace("function render(){if(!catalog)return;","function render(){if(!catalog)return;if(current)$('heroCta').textContent=current.premium?'✓ PREMIUM активен':'♛ PREMIUM · нет доступа';")
+ .replace(/\$\('heroCta'\)\.textContent='♛ PREMIUM · '\+d\.prices\[d\.tier\][\s\S]*?\}tick\(\);render\(\);/,"$('heroCta').textContent='Купить PREMIUM в Telegram';tick();render();")
+ .replace("function render(){if(!catalog)return;","function render(){if(!catalog)return;if(current){const c=$('heroCta');c.textContent=current.premium?'✓ PREMIUM активен':'Купить PREMIUM в Telegram';if(current.premium){c.removeAttribute('href');c.setAttribute('aria-disabled','true')}else{c.href='https://t.me/dropso_cs2';c.removeAttribute('aria-disabled')}}")
  .replace("$('status').textContent='Сохранённые награды загружены · закрытый TEST';$('sync').disabled=false","$('status').textContent='Сезон начался';$('sync').disabled=false;void send('sync')")
- .replace("level<=current.progress.level&&(track==='free'||current.premium)","level<=current.progress.level&&(level!==50||Date.now()>=Date.parse(catalog.endsAt)-86400000)&&(track==='free'||current.premium)");
+ .replace("if(group==='daily'&&!done&&!g.replaced&&!current.ended){const b=node('button','Заменить','action');b.disabled=busy;b.onclick=()=>send('replace',{slot:i,day:d,revision:current.revision});n.append(b)}","if(!done&&!current.ended&&((group==='daily'&&(current.replacements?.daily??(!g.replaced?1:0))>0)||(group==='weekly'&&current.replacements?.weekly>0))){const b=node('button','Заменить','action');b.disabled=busy;b.onclick=()=>send(group==='weekly'?'replaceWeekly':'replace',{slot:i,day:d,revision:current.revision});n.append(b)}")
+ .replace("if(!g){root.append(node('p','Задания не назначены'));return}g.tasks.forEach","if(!g){root.append(node('p','Задания не назначены'));return}if(current.replacements&&(group==='daily'||group==='weekly'))root.append(node('p','Доступно замен: '+(group==='daily'?current.replacements.daily:current.replacements.weekly),'muted'));g.tasks.forEach")
+ .replace("level<=current.progress.level&&(track==='free'||current.premium)","level<=current.progress.level&&(level!==50||Date.now()>=Date.parse(catalog.endsAt)-86400000)&&(track==='free'||current.premium)")+'\n'+passOfferJs;

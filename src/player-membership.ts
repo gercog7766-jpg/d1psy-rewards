@@ -1,4 +1,5 @@
 import type {Express,RequestHandler} from 'express';
+import {withPassOfferClock} from './premium-pass-offer.js';
 import {membershipPageHtml,membershipPageJs} from './membership-page.js';
 
 // Pre-launch storefront. Its only actions navigate to sections on this page.
@@ -31,7 +32,7 @@ export const playerMembershipHtml=membershipPageHtml
 export const playerMembershipScript=membershipPageJs.replace("fetch('/api/admin/monetization/stars',{cache:'no-store'})","fetch('/membership/state',{cache:'no-store'}).then(async r=>({ok:r.ok,json:async()=>(await r.json()).stars}))");
 export function installPlayerMembership(app:Express,user:RequestHandler,db:any){
  const noStore:RequestHandler=(_req,res,next)=>{res.set('Cache-Control','private,no-store');next()};
- app.get('/membership',noStore,user,(_req,res)=>res.type('html').send(playerMembershipHtml));
+ app.get('/membership',noStore,user,(_req,res)=>res.type('html').send(withPassOfferClock(playerMembershipHtml)));
  app.get('/membership/script',noStore,user,(_req,res)=>res.type('application/javascript').send(playerMembershipScript));
  app.get('/membership/state',noStore,user,async(_req,res)=>{
   try{
