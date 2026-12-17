@@ -1,6 +1,9 @@
 import {createHash} from 'node:crypto';
 import {inflateSync} from 'node:zlib';
-const MAX=2*1024*1024;
+// Source files are limited to 2 MiB in the uploader. A 1024×1024
+// decoded RGBA PNG can be substantially larger without losing image quality.
+export const WORKSHOP_SOURCE_MAX=2*1024*1024;
+export const WORKSHOP_PNG_MAX=5*1024*1024;
 const signature=Buffer.from([137,80,78,71,13,10,26,10]);
 const crcTable=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
 function crc(b:Buffer){let n=0xffffffff;for(const value of b)n=crcTable[(n^value)&255]^(n>>>8);return (n^0xffffffff)>>>0}
@@ -8,7 +11,7 @@ function paeth(a:number,b:number,c:number){const p=a+b-c,pa=Math.abs(p-a),pb=Mat
 /** Canonical, browser-decoded PNG: preserve true alpha, reject fake transparent
  * previews, truncated/corrupt files, oversized or decompression-bomb images. */
 export function workshopImage(body:unknown){
- if(!Buffer.isBuffer(body)||body.length<57||body.length>MAX||!body.subarray(0,8).equals(signature))return null;
+ if(!Buffer.isBuffer(body)||body.length<57||body.length>WORKSHOP_PNG_MAX||!body.subarray(0,8).equals(signature))return null;
  let offset=8,w=0,h=0,ended=false,foundData=false,closedData=false;const chunks:Buffer[]=[];
  try{
   while(offset+12<=body.length){
@@ -50,3 +53,4 @@ export function workshopImage(body:unknown){
   return {id:createHash('sha256').update('image/png').update(body).digest('hex'),encoded:body.toString('base64'),width:w,height:h};
  }catch{return null}
 }
+

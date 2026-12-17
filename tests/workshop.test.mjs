@@ -1,26 +1,27 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
-import {randomUUID,createHash} from 'node:crypto';
+import {randomUUID,createHash,randomFillSync} from 'node:crypto';
 import {deflateSync} from 'node:zlib';
 import {PGlite} from '@electric-sql/pglite';
 import express from 'express';
 import {JSDOM} from 'jsdom';
-import {workshopImage} from '../src/workshop-image.ts';
+import {workshopImage,WORKSHOP_PNG_MAX,WORKSHOP_SOURCE_MAX} from '../src/workshop-image.ts';
 import {workshopHtml,workshopJs} from '../src/workshop-ui.ts';
 import {installWorkshop} from '../src/workshop.ts';
 import {collectionsAdminHtml,collectionsAdminJs} from '../src/collections-admin.ts';
-const migrations=['20261215110000_collections_admin.sql','20261215130000_collections_single_primary.sql','20261215140000_collections_configurable_primary.sql','20261215160000_collections_market_release.sql','20261216210000_collection_workshop.sql','20261217001000_workshop_gallery.sql'];
-function png(w=8,h=8,alpha=true){
+const migrations=['20261215110000_collections_admin.sql','20261215130000_collections_single_primary.sql','20261215140000_collections_configurable_primary.sql','20261215160000_collections_market_release.sql','20261216210000_collection_workshop.sql','20261217001000_workshop_gallery.sql','20261217013000_workshop_image_transport.sql'];
+function png(w=8,h=8,alpha=true,detailed=false){
  const crc=b=>{let c=0xffffffff;for(const byte of b){c^=byte;for(let i=0;i<8;i++)c=c&1?0xedb88320^(c>>>1):c>>>1}return (c^0xffffffff)>>>0};
  const chunk=(type,data)=>{const head=Buffer.alloc(8);head.writeUInt32BE(data.length);head.write(type,4);const checksum=Buffer.alloc(4);checksum.writeUInt32BE(crc(Buffer.concat([head.subarray(4),data])));return Buffer.concat([head,data,checksum])};
  const header=Buffer.alloc(13);header.writeUInt32BE(w);header.writeUInt32BE(h,4);header[8]=8;header[9]=6;
- const scan=Buffer.alloc(h*(1+w*4));for(let y=0;y<h;y++)for(let x=0;x<w;x++){let i=y*(1+w*4)+1+4*x;scan[i]=200;scan[i+3]=alpha&&x===0?0:255}
+ const scan=Buffer.alloc(h*(1+w*4));if(detailed)randomFillSync(scan);for(let y=0;y<h;y++){scan[y*(1+w*4)]=0;for(let x=0;x<w;x++){let i=y*(1+w*4)+1+4*x;if(!detailed)scan[i]=200;scan[i+3]=alpha&&x<Math.max(1,Math.ceil(w*.02))?0:255}}
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(scan)),chunk('IEND',Buffer.alloc(0))]);
 }
+let detailedPng;const expanded=()=>detailedPng??=png(1024,1024,true,true);
 test('Workshop validates decoded transparency, image dimensions, CRC and size, has a custom upload form and protected endpoints',async()=>{
  const good=png();assert.equal(workshopImage(good).width,8);assert.equal(workshopImage(good).id,createHash('sha256').update('image/png').update(good).digest('hex'));
- assert.equal(workshopImage(png(8,8,false)),null);assert.equal(workshopImage(png(1025,8)),null);assert.equal(workshopImage(Buffer.alloc(2*1024*1024+1)),null);const corrupt=Buffer.from(good);corrupt[35]^=255;assert.equal(workshopImage(corrupt),null);assert.equal(workshopImage(good.subarray(0,good.length-1)),null);
+ assert.equal(workshopImage(png(8,8,false)),null);assert.equal(workshopImage(png(1025,8)),null);assert.equal(workshopImage(Buffer.alloc(WORKSHOP_PNG_MAX+1)),null);const expandedPng=expanded();assert(expandedPng.length>WORKSHOP_SOURCE_MAX&&expandedPng.length<WORKSHOP_PNG_MAX);assert.equal(workshopImage(expandedPng).width,1024);const corrupt=Buffer.from(good);corrupt[35]^=255;assert.equal(workshopImage(corrupt),null);assert.equal(workshopImage(good.subarray(0,good.length-1)),null);
  new Function(workshopJs);new Function(collectionsAdminJs);const dom=new JSDOM(workshopHtml);try{const d=dom.window.document;assert(d.getElementById('wsDrop'));assert(d.getElementById('wsRights'));assert(d.getElementById('wsQuota'));assert(d.getElementById('wsPublished'))}finally{dom.window.close()}
  assert(collectionsAdminHtml.includes('id="authorLogin"'));assert(collectionsAdminHtml.includes('id="workshopQueue"'));
  const app=express();app.use(express.json());const user=(q,r,n)=>{if(!q.get('x-user'))return r.sendStatus(401);r.locals.session={twitchUserId:'1'};n()};let calls=0;
@@ -32,11 +33,19 @@ test('Workshop validates decoded transparency, image dimensions, CRC and size, h
   assert.equal((await fetch(base+'/api/me/workshop',{method:'POST',headers,body:good})).status,403);
   headers.Origin='https://dropso.test';assert.equal((await fetch(base+'/api/me/workshop',{method:'POST',headers,body:png(8,8,false)})).status,400);
   assert.equal((await fetch(base+'/api/me/workshop',{method:'POST',headers,body:good})).status,201);assert.equal(calls,1);
+  const largeHeaders={...headers,'X-Workshop-Request':randomUUID()};
+  assert.equal((await fetch(base+'/api/me/workshop',{method:'POST',headers:largeHeaders,body:expandedPng})).status,413);
+  largeHeaders['X-Workshop-Source-Size']=String(WORKSHOP_SOURCE_MAX+1);
+  assert.equal((await fetch(base+'/api/me/workshop',{method:'POST',headers:largeHeaders,body:expandedPng})).status,413);
+  largeHeaders['X-Workshop-Source-Size']=String(1500000);
+  assert.equal((await fetch(base+'/api/me/workshop',{method:'POST',headers:largeHeaders,body:expandedPng})).status,201);
+  assert.equal(calls,2);
+
   const voteHeaders={'x-user':'1','Content-Type':'application/json'},voteBody=JSON.stringify({id:randomUUID(),value:1});
   assert.equal((await fetch(base+'/api/me/workshop/gallery/vote',{method:'POST',headers:voteHeaders,body:voteBody})).status,403);
   voteHeaders.Origin='https://dropso.test';assert.equal((await fetch(base+'/api/me/workshop/gallery/vote',{method:'POST',headers:voteHeaders,body:voteBody})).status,200);
   assert.equal((await fetch(base+'/api/me/workshop/gallery?sort=top',{headers:{'x-user':'1'}})).status,200);
-  assert.equal(calls,3);
+  assert.equal(calls,4);
 
  }finally{await new Promise(r=>s.close(r))}
 });
@@ -76,7 +85,11 @@ test('Workshop weekly quota, moderation, dynamic royalties, idempotency and cons
 
 
  for(let i=2;i<=7;i++)await submit('author',i);assert.equal((await state('author')).used,7);assert.equal((await state('author')).limit,7);await assert.rejects(submit('author',8),/workshop_weekly_limit/);
- for(let i=10;i<13;i++)await submit('lite',i);assert.equal((await state('lite')).limit,3);await assert.rejects(submit('lite',13),/workshop_weekly_limit/);
+ const largeImage=workshopImage(expanded());assert(largeImage.encoded.length>2796204);
+ const largeSubmission=(await db.query("select public.rewards_workshop_publish_upload('lite',$1,'Detailed','',$2,$3) v",[randomUUID(),largeImage.id,largeImage.encoded])).rows[0].v;
+ assert.equal((await db.query("select char_length(encoded)::int size from rewards_collection_art where id=$1",[largeImage.id])).rows[0].size,largeImage.encoded.length);
+ assert.equal((await state('lite')).items[0].id,largeSubmission.id);
+ for(let i=11;i<13;i++)await submit('lite',i);assert.equal((await state('lite')).limit,3);await assert.rejects(submit('lite',13),/workshop_weekly_limit/);
  const first=(await db.query("select public.rewards_workshop_submit('a',$1,'Art','Description',$2,'eA==') v",[randomUUID(),'14'.padStart(64,'0')])).rows[0].v;
  assert.equal((await gallery('b','alice')).total,0);assert.equal(await art('b',first.id),null);
  await assert.rejects(db.query("select public.rewards_workshop_publish_existing('b',$1)",[first.id]),/workshop_work_unavailable/);
@@ -115,4 +128,23 @@ test('Community Workshop opens the author gallery and toggles one vote without e
  w.fetch=async(url,options)=>{if(String(url).includes('/vote')){const body=JSON.parse(options.body);values.push(body.value);return {ok:true,json:async()=>({likes:body.value===1?2:1,dislikes:body.value===-1?1:0,vote:body.value})}}assert.match(String(url),/author=creator/);return {ok:true,json:async()=>({author:'creator',total:1,items:[item]})}};
  const flush=()=>new Promise(r=>setTimeout(r,10));
  try{w.eval(workshopJs);await flush();assert.equal(d.getElementById('wsGallery').hidden,false);assert.equal(d.getElementById('wsPersonal').hidden,true);assert.equal(d.getElementById('wsGalleryTitle').textContent,'Мастерская @creator');const up=d.querySelector('.ws-vote[data-value="1"]'),down=d.querySelector('.ws-vote[data-value="-1"]');assert.equal(d.querySelector('.ws-gallery-author').getAttribute('href'),'/workshop?author=creator');up.click();await flush();assert.equal(up.getAttribute('aria-pressed'),'true');down.click();await flush();assert.equal(up.getAttribute('aria-pressed'),'false');assert.equal(down.getAttribute('aria-pressed'),'true');down.click();await flush();assert.deepEqual(values,[1,-1,0]);assert.equal(down.getAttribute('aria-pressed'),'false');assert(!d.getElementById('wsGallery').textContent.includes('модерации'))}finally{w.close()}
+});
+
+
+test('Workshop accepts an under-limit source when normalized PNG grows and distinguishes invalid format',async()=>{
+ const dom=new JSDOM(workshopHtml,{url:'https://dropso.test/workshop?view=mine',runScripts:'outside-only'}),w=dom.window,d=w.document;const sent=[];
+ const pngBlob=new w.Blob([expanded()],{type:'image/png'});
+ const pixels=new Uint8ClampedArray(8*8*4);for(let i=0;i<64;i++)pixels[i*4+3]=i%8===0?0:255;
+ w.createImageBitmap=async()=>({width:8,height:8,close(){}});w.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},getImageData(){return {data:pixels}}});w.HTMLCanvasElement.prototype.toBlob=cb=>cb(pngBlob);
+ w.URL.createObjectURL=()=> 'blob:preview';w.URL.revokeObjectURL=()=>{};Object.defineProperty(w.crypto,'randomUUID',{value:randomUUID,configurable:true});
+ const personal={author:'creator',tier:'plus',limit:7,used:0,rate:5,reset:'2026-12-21T00:00:00Z',earnings:{},remainder:0,items:[],total:0,published:[]};
+ w.fetch=async(_url,opts)=>{if(opts?.method==='POST'){sent.push(opts);return {ok:true,json:async()=>({id:randomUUID()})}}return {ok:true,json:async()=>personal}};
+ const flush=()=>new Promise(r=>setTimeout(r,15));
+ const choose=async(bytes,size=1500000)=>{const file={size,type:'',name:'art.webp',slice(){return {arrayBuffer:async()=>Uint8Array.from(bytes).buffer}}};Object.defineProperty(d.getElementById('wsFile'),'files',{value:[file],configurable:true});d.getElementById('wsFile').onchange();await flush()};
+ try{w.eval(workshopJs);await flush();
+  await choose([255,216,255]);assert.match(d.getElementById('wsStatus').textContent,/Неподдерживаемый формат/);assert(d.getElementById('wsSubmit').disabled);
+  await choose([82,73,70,70,0,0,0,0,87,69,66,80],WORKSHOP_SOURCE_MAX+1);assert.match(d.getElementById('wsStatus').textContent,/Максимум/);
+  await choose([82,73,70,70,0,0,0,0,87,69,66,80]);assert.match(d.getElementById('wsStatus').textContent,/готово к публикации/);assert(!d.getElementById('wsSubmit').disabled);
+  d.getElementById('wsName').value='Artwork';d.getElementById('wsRights').checked=true;await d.getElementById('wsForm').onsubmit({preventDefault(){}});assert.equal(sent[0].headers['X-Workshop-Source-Size'],'1500000');assert(sent[0].body.size>WORKSHOP_SOURCE_MAX);
+ }finally{w.close()}
 });

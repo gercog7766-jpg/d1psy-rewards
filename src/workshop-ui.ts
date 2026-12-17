@@ -24,26 +24,37 @@ export const workshopHtml=String.raw`<!doctype html><html lang="ru"><head><meta 
 
 export const workshopJs=String.raw`(()=>{
 'use strict';
-const $=id=>document.getElementById(id),root='/api/me/workshop',limit=2*1024*1024,fmt=n=>Number(n||0).toLocaleString('ru-RU'),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
-const messages={workshop_weekly_limit:'Лимит этой недели исчерпан. Новые загрузки доступны в понедельник.',duplicate_workshop_art:'Ты уже публиковал это изображение.',invalid_workshop_image:'Нужен качественный PNG/WebP с прозрачным фоном до 1024×1024 и 2 МБ.',request_conflict:'Конфликт запроса. Выбери изображение снова.',invalid_request:'Проверь название, описание и подтверждение прав.',user_unavailable:'Мастерская недоступна для этого аккаунта.',workshop_unavailable:'Мастерская временно недоступна.',workshop_author_unavailable:'Мастерская этого автора недоступна.',workshop_work_unavailable:'Работа больше недоступна.',workshop_self_vote:'Нельзя оценивать свою работу.'};
-let page=0,state=null,selected=null,previewUrl=null,selection=0,requestId=null,busy=false;
+const $=id=>document.getElementById(id),root='/api/me/workshop',limit=2*1024*1024,pngLimit=5*1024*1024,fmt=n=>Number(n||0).toLocaleString('ru-RU'),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
+const messages={workshop_weekly_limit:'Лимит этой недели исчерпан. Новые загрузки доступны в понедельник.',duplicate_workshop_art:'Ты уже публиковал это изображение.',invalid_workshop_image:'Не удалось проверить подготовленное изображение. Нужен PNG/WebP с прозрачным фоном до 1024×1024.',request_conflict:'Конфликт запроса. Выбери изображение снова.',invalid_request:'Проверь название, описание и подтверждение прав.',user_unavailable:'Мастерская недоступна для этого аккаунта.',workshop_unavailable:'Мастерская временно недоступна.',workshop_source_too_large:'Исходный файл превышает 2 МБ. Выбери файл меньшего размера.',workshop_author_unavailable:'Мастерская этого автора недоступна.',workshop_work_unavailable:'Работа больше недоступна.',workshop_self_vote:'Нельзя оценивать свою работу.'};
+let page=0,state=null,selected=null,previewUrl=null,selection=0,requestId=null,sourceSize=0,busy=false;
 function status(text,error=false){$('wsStatus').textContent=text;$('wsStatus').dataset.error=String(error)}
 function controls(){const full=!state||state.used>=state.limit;$('wsSubmit').disabled=busy||full||!selected; $('wsFile').disabled=busy||full;if(full&&state&&!busy)$('wsSubmit').textContent='Лимит исчерпан';else $('wsSubmit').textContent=busy?'Публикуем…':'Опубликовать работу'}
-function clearImage(){if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;selected=null;requestId=null;$('wsFile').value='';$('wsPreview').hidden=true;$('wsPreview').removeAttribute('src');$('wsPlaceholder').hidden=false;$('wsPick').textContent='Выбрать изображение';$('wsHelp').hidden=false;$('wsFileInfo').textContent='';controls()}
+function clearImage(){if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;selected=null;requestId=null;sourceSize=0;$('wsFile').value='';$('wsPreview').hidden=true;$('wsPreview').removeAttribute('src');$('wsPlaceholder').hidden=false;$('wsPick').textContent='Выбрать изображение';$('wsHelp').hidden=false;$('wsFileInfo').textContent='';controls()}
 async function choose(file){
  if(busy||!state||state.used>=state.limit)return;const seq=++selection;clearImage();if(!file)return;
- if(!['image/png','image/webp'].includes(file.type)||file.size>limit||file.size<1){status('Допустим PNG/WebP до 2 МБ.',true);return}
- let img;
+ if(file.size<1){status('Файл пустой.',true);return}
+ if(file.size>limit){status('Исходный файл '+Math.ceil(file.size/1024)+' КБ. Максимум — 2048 КБ (2 МБ).',true);return}
+ let img,decodeUrl;
+
  try{
-  status('Проверяем изображение…');img=await createImageBitmap(file);
-  if(img.width<1||img.height<1||img.width>1024||img.height>1024)throw Error('Размер изображения не должен превышать 1024×1024.');
-  const width=img.width,height=img.height,canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d',{alpha:true,willReadFrequently:true});if(!ctx)throw Error('Не удалось проверить изображение.');
+  status('Проверяем изображение…');
+  // iOS and file managers sometimes omit or mislabel the MIME type. Inspect
+  // the file header instead of reporting a false size error.
+  const bytes=new Uint8Array(await file.slice(0,12).arrayBuffer());
+  const pngMagic=[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+  const webpMagic=bytes.length===12&&String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP';
+  if(!pngMagic&&!webpMagic)throw Error('Неподдерживаемый формат. Загрузи PNG или WebP с прозрачным фоном.');
+  const source=file.type===(pngMagic?'image/png':'image/webp')?file:new Blob([file],{type:pngMagic?'image/png':'image/webp'});
+  if(typeof createImageBitmap==='function')try{img=await createImageBitmap(source)}catch{}
+  if(!img){decodeUrl=URL.createObjectURL(source);img=await new Promise((resolve,reject)=>{const picture=new Image();picture.onload=()=>resolve(picture);picture.onerror=()=>reject(Error('Не удалось открыть изображение.'));picture.src=decodeUrl})}
+  const width=img.naturalWidth||img.width,height=img.naturalHeight||img.height;if(width<1||height<1||width>1024||height>1024)throw Error('Размер изображения не должен превышать 1024×1024.');
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d',{alpha:true,willReadFrequently:true});if(!ctx)throw Error('Не удалось проверить изображение.');
   ctx.drawImage(img,0,0);const rgba=ctx.getImageData(0,0,width,height).data;let transparent=0,opaque=0,edge=0;
   for(let n=0;n<width*height;n++){const a=rgba[n*4+3];if(a<=16){transparent++;const x=n%width,y=Math.floor(n/width);if(x===0||x===width-1||y===0||y===height-1)edge++}if(a>=200)opaque++}
   if(transparent<Math.ceil(width*height*.01)||opaque<Math.ceil(width*height*.01)||!edge)throw Error('Фон должен быть прозрачным, а сама работа видимой. Нарисованная шахматная сетка не считается прозрачностью.');
-  const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png||png.size>limit)throw Error('После сохранения в PNG изображение превышает 2 МБ. Уменьши его размер.');
-  if(seq!==selection)return;selected=png;requestId=crypto.randomUUID();previewUrl=URL.createObjectURL(png);$('wsPreview').src=previewUrl;$('wsPreview').hidden=false;$('wsPlaceholder').hidden=true;$('wsHelp').hidden=true;$('wsPick').textContent='Заменить изображение';$('wsFileInfo').textContent=width+' × '+height+' · '+(png.size/1024).toFixed(0)+' КБ · прозрачный фон';if(!$('wsName').value)$('wsName').value=file.name.replace(/\.[^.]+$/,'').slice(0,120);status('Изображение готово к публикации.');
- }catch(e){if(seq===selection){clearImage();status(e.message||'Не удалось открыть изображение.',true)}}finally{img?.close();controls()}
+  const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw Error('Не удалось подготовить PNG.');if(png.size>pngLimit)throw Error('Не удалось подготовить изображение. Попробуй сохранить его как PNG.');
+  if(seq!==selection)return;selected=png;sourceSize=file.size;requestId=crypto.randomUUID();previewUrl=URL.createObjectURL(png);$('wsPreview').src=previewUrl;$('wsPreview').hidden=false;$('wsPlaceholder').hidden=true;$('wsHelp').hidden=true;$('wsPick').textContent='Заменить изображение';$('wsFileInfo').textContent=width+' × '+height+' · '+(file.size/1024).toFixed(0)+' КБ (исходник) · прозрачный фон';if(!$('wsName').value)$('wsName').value=file.name.replace(/\.[^.]+$/,'').slice(0,120);status('Изображение готово к публикации.');
+ }catch(e){if(seq===selection){clearImage();status(e.message||'Не удалось открыть изображение.',true)}}finally{img?.close?.();if(decodeUrl)URL.revokeObjectURL(decodeUrl);controls()}
 }
 $('wsDrop').onclick=()=>$('wsFile').click();$('wsDrop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('wsFile').click()}};
 $('wsFile').onchange=()=>void choose($('wsFile').files[0]);for(const type of ['dragenter','dragover'])$('wsDrop').addEventListener(type,e=>{e.preventDefault();$('wsDrop').classList.add('drag')});for(const type of ['dragleave','drop'])$('wsDrop').addEventListener(type,e=>{e.preventDefault();$('wsDrop').classList.remove('drag')});$('wsDrop').addEventListener('drop',e=>void choose(e.dataTransfer?.files[0]));
@@ -59,7 +70,7 @@ async function load(){try{const r=await fetch(root+'?page='+page,{cache:'no-stor
 $('wsPrev').onclick=()=>{if(page>0){page--;void load()}};$('wsNext').onclick=()=>{if(state&&(page+1)*24<state.total){page++;void load()}};
 for(const id of ['wsName','wsDescription','wsRights'])$(id).addEventListener('input',()=>{if(selected&&!busy)requestId=crypto.randomUUID()});
 $('wsForm').onsubmit=async e=>{e.preventDefault();if(!selected||!state||state.used>=state.limit||busy)return;busy=true;controls();status('Публикуем работу…');
- try{const desc=$('wsDescription').value,name=$('wsName').value.trim();const r=await fetch(root,{method:'POST',headers:{'Content-Type':'image/png','X-Workshop-Name':encodeURIComponent(name),'X-Workshop-Description':encodeURIComponent(desc),'X-Workshop-Request':requestId,'X-Workshop-Rights':$('wsRights').checked?'yes':'no'},body:selected,cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(messages[d.error]||(r.status===413?'Изображение превышает 2 МБ.':r.status===429?'Слишком много попыток. Попробуй чуть позже.':'Не удалось опубликовать работу.'));page=0;clearImage();$('wsForm').reset();status('Работа опубликована в мастерской.');await load()}catch(e){status(e.message,true);await load()}finally{busy=false;controls()}};
+ try{const desc=$('wsDescription').value,name=$('wsName').value.trim();const r=await fetch(root,{method:'POST',headers:{'Content-Type':'image/png','X-Workshop-Name':encodeURIComponent(name),'X-Workshop-Description':encodeURIComponent(desc),'X-Workshop-Request':requestId,'X-Workshop-Rights':$('wsRights').checked?'yes':'no','X-Workshop-Source-Size':String(sourceSize)},body:selected,cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(messages[d.error]||(r.status===413?'Сервер отклонил подготовленный файл по размеру. Попробуй другое изображение.':r.status===429?'Слишком много попыток. Попробуй чуть позже.':'Не удалось опубликовать работу.'));page=0;clearImage();$('wsForm').reset();status('Работа опубликована в мастерской.');await load()}catch(e){status(e.message,true);await load()}finally{busy=false;controls()}};
 const params=new URLSearchParams(location.search),author=params.get('author'),personal=params.get('view')==='mine'&&!author;
 let galleryPage=0,galleryTotal=0,galleryRevision=0;
 function galleryNotice(text){$('wsGalleryStatus').textContent=text||''}
@@ -89,4 +100,5 @@ $('wsSort').onchange=()=>{galleryPage=0;void loadGallery()};$('wsGalleryPrev').o
 if(personal){$('wsPersonal').hidden=false;$('wsTier').hidden=false;$('wsMineTab').setAttribute('aria-current','page');void load()}
 else{$('wsGallery').hidden=false;$('wsAllTab').setAttribute('aria-current','page');if(author)$('wsGalleryTitle').textContent='Мастерская автора';void loadGallery()}
 })();`;
+
 

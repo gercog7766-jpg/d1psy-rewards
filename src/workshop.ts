@@ -1,7 +1,7 @@
 import express,{type Express,type RequestHandler,type Response} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
-import {workshopImage} from './workshop-image.js';
+import {workshopImage,WORKSHOP_SOURCE_MAX,WORKSHOP_PNG_MAX} from './workshop-image.js';
 import {workshopHtml,workshopJs} from './workshop-ui.js';
 const page='/workshop',root='/api/me/workshop',uuid=z.string().uuid();
 const upload=z.object({name:z.string().trim().min(1).max(120),description:z.string().max(500),request:uuid}).strict();
@@ -53,9 +53,15 @@ export function installWorkshop(app:Express,db:SupabaseClient,user:RequestHandle
   const p=z.object({id:uuid,consent:z.literal(true)}).strict().safeParse(q.body);if(!p.success)return void r.status(400).json({error:'invalid_request'});
   try{const result=await db.rpc('rewards_workshop_publish_existing',{p_actor:actor(r),p_id:p.data.id});if(result.error)throw result.error;r.json(result.data)}catch(e){fail(r,e)}
  });
- app.post(root,noStore,user,throttle,express.raw({type:'image/png',limit:2*1024*1024}),async(q,r)=>{
+ app.post(root,noStore,user,throttle,express.raw({type:'image/png',limit:WORKSHOP_PNG_MAX}),async(q,r)=>{
   const p=upload.safeParse({name:decode(q.get('x-workshop-name')),description:decode(q.get('x-workshop-description')),request:q.get('x-workshop-request')});
   if(!p.success||q.get('x-workshop-rights')!=='yes')return void r.status(400).json({error:'invalid_request'});
+  // Older clients sent only the canonical PNG. New clients declare the chosen
+  // source length separately; it is a UI consistency check, not a proof of
+  // original file contents. The decoded PNG is still independently bounded.
+  const sourceSize=q.get('x-workshop-source-size');
+  if(sourceSize!==undefined&&(!/^\d{1,8}$/.test(sourceSize)||Number(sourceSize)<1||Number(sourceSize)>WORKSHOP_SOURCE_MAX))return void r.status(413).json({error:'workshop_source_too_large'});
+  if(Buffer.isBuffer(q.body)&&q.body.length>WORKSHOP_SOURCE_MAX&&sourceSize===undefined)return void r.status(413).json({error:'workshop_source_too_large'});
   const image=workshopImage(q.body);if(!image)return void r.status(400).json({error:'invalid_workshop_image'});
   try{const result=await db.rpc('rewards_workshop_publish_upload',{p_actor:actor(r),p_request:p.data.request,p_name:p.data.name,p_description:p.data.description,p_art_id:image.id,p_encoded:image.encoded});if(result.error)throw result.error;r.status(201).json(result.data)}catch(e){fail(r,e)}
  });
@@ -69,4 +75,5 @@ export function installWorkshop(app:Express,db:SupabaseClient,user:RequestHandle
   }catch(e){fail(r,e)}
  });
 }
+
 
