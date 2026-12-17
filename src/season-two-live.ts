@@ -12,8 +12,8 @@ const page='/admin/monetization/s2-live',path='/api/admin/monetization/s2-live';
 const command=z.discriminatedUnion('action',[z.object({action:z.literal('sync')}).strict(),z.object({action:z.literal('replace'),slot:z.number().int().min(0).max(2),day:z.number().int().min(1).max(90),revision:z.number().int().min(0)}).strict(),z.object({action:z.literal('replaceWeekly'),slot:z.number().int().min(0).max(8),day:z.number().int().min(1).max(90),revision:z.number().int().min(0)}).strict(),z.object({action:z.literal('claim'),track:z.enum(['free','premium']),level:z.number().int().min(1).max(50),revision:z.number().int().min(0)}).strict()]);
 type Season={season:string;starts_at:string;ends_at:string};
 async function activeSeason(db:SupabaseClient):Promise<Season|null>{
- const cfg=await db.from('rewards_s2_live_config').select('season').eq('enabled',true).limit(2);if(cfg.error)throw Error('season_unavailable');if(cfg.data?.length!==1)return null;
- const season=cfg.data[0].season,[dates,ready]=await Promise.all([db.from('rewards_stars_seasons').select('season,starts_at,ends_at').eq('season',season).single(),db.rpc('rewards_s2_live_ready',{p_season:season})]);if(dates.error||ready.error)throw Error('season_unavailable');return ready.data===true?dates.data:null;
+ const cfg=await db.from('rewards_s2_live_config').select('season').eq('enabled',true).limit(2);if(cfg.error)throw cfg.error;if(cfg.data?.length!==1)return null;
+ const season=cfg.data[0].season,[dates,ready]=await Promise.all([db.from('rewards_stars_seasons').select('season,starts_at,ends_at').eq('season',season).single(),db.rpc('rewards_s2_live_ready',{p_season:season})]);if(dates.error)throw dates.error;if(ready.error)throw ready.error;return ready.data===true?dates.data:null;
 }
 async function catalog(db:SupabaseClient,season:string):Promise<TestState['rewards']>{
  const r=await db.from('rewards_s2_live_rewards').select('level,track,kind,label,value').eq('season',season).order('level');if(r.error||r.data?.length!==100)throw Error('season_not_ready');

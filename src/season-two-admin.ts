@@ -19,17 +19,23 @@ export function installSeasonAdmin(app:Express,db:SupabaseClient,admin:RequestHa
  const path='/api/admin/season-2/users';
  app.get(path,admin,async(_q,r)=>{
   r.set('Cache-Control','private,no-store');
+  let stage='active_season';
   try{
    const season=await active(db);
    if(!season){r.json({season:null,users:[]});return}
    const users=[];
-   for(let start=0;;start+=100){
-    const page=await db.from('rewards_users').select('id,twitch_login,twitch_display_name').order('twitch_login').order('id').range(start,start+99);
+   // Keep PostgREST IN URLs small enough for reverse proxies (UUIDs are long).
+   const pageSize=20;
+   for(let start=0;;start+=pageSize){
+    stage='users';
+    const page=await db.from('rewards_users').select('id,twitch_login,twitch_display_name').order('twitch_login').order('id').range(start,start+pageSize-1);
     if(page.error)throw page.error;
     if(!page.data.length)break;
     const ids=page.data.map(u=>u.id);
+    stage='profiles';
     const profiles=await db.from('rewards_s2_live_profiles').select('user_id,revision,state').eq('season',season.season).in('user_id',ids);
     if(profiles.error)throw profiles.error;
+    stage='claims';
     const claims=new Map<string,string[]>();
     for(let offset=0;;offset+=500){
      const result=await db.from('rewards_s2_live_claims').select('user_id,track,level').eq('season',season.season).in('user_id',ids).order('user_id').order('track').order('level').range(offset,offset+499);
@@ -37,17 +43,23 @@ export function installSeasonAdmin(app:Express,db:SupabaseClient,admin:RequestHa
      for(const c of result.data){const list=claims.get(c.user_id)??[];list.push(c.track+' '+c.level);claims.set(c.user_id,list)}
      if(result.data.length<500)break;
     }
+    stage='profile_state';
     for(const u of page.data){
      const profile=profiles.data.find(p=>p.user_id===u.id),s:RealState|undefined=profile?.state;
      const progress=s&&testProgress(s);
      const tasks=s?periods(s).flatMap(({key,label,g})=>g.tasks.map((t,i)=>({task_key:t.id,label:t.label,period_key:key,period_label:label,
-      progress:s.metrics[key]?.[i]?.progress??0,completed_at:!!(g.mask&(1<<i)),sp_awarded:t.sp,reset:s.adminResets?.[key+':'+i]===t.id}))):[];
+      progress:s.metrics?.[key]?.[i]?.progress??0,completed_at:!!(g.mask&(1<<i)),sp_awarded:t.sp,reset:s.adminResets?.[key+':'+i]===t.id}))):[];
      users.push({...u,sp:progress?.sp??0,bp_level:progress?.level??0,revision:profile?.revision??-1,claimed_levels:claims.get(u.id)??[],tasks});
     }
-    if(page.data.length<100)break;
+    if(page.data.length<pageSize)break;
    }
    r.json({season:season.season,users});
-  }catch{r.status(503).json({error:'season_unavailable'})}
+  }catch(error){
+   // Keep provider errors out of the browser and never log profile contents.
+   const e=error as {code?:unknown;message?:unknown}|null;
+   console.error('[s2-admin] season load failed',stage,typeof e?.code==='string'?e.code:'',typeof e?.message==='string'?e.message.slice(0,200):'unknown error');
+   r.status(503).json({error:'season_unavailable'});
+  }
  });
  for(const action of ['sp','tasks/reset'] as const)app.post(path+'/:id/'+action,admin,async(q,r)=>{
   if(q.get('origin')!==origin||!q.is('application/json'))return void r.sendStatus(403);
