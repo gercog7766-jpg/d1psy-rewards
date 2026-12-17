@@ -486,3 +486,46 @@ test('S2 retires daily registration and all remaining monthly Red Button challen
  await synchronizeRealState({},legacy,'legacy',{id:'u'},undefined,{now:()=>Date.parse('2026-12-15T12:00:00Z'),read:async()=>data,availability:async()=>new Set()});
  assert.equal(legacy.months[1].tasks[0].id,'cDayBonus15');
 });
+
+test('S2 live layout uses only shared navigation and keeps rewards and unchanged missions mounted across sync',async()=>{
+ const {s2PlayerLiveHtml,s2PlayerLiveJs}=await import('../src/s2-design-preview.ts');
+ const {withHomeProfile}=await import('../src/home-profile.ts'),{withSiteNavigation}=await import('../src/site-navigation.ts'),{withDropsoRedesign}=await import('../src/dropso-redesign.ts'),{JSDOM}=await import('jsdom');
+ const path='/battle-pass/season-2';
+ const html=withHomeProfile(withDropsoRedesign(withSiteNavigation(s2PlayerLiveHtml,path),path),path);
+ const dom=new JSDOM(html,{url:'https://dropso.site'+path,runScripts:'outside-only'}),w=dom.window,d=w.document;
+ const rows=Array.from({length:50},(_,i)=>['free','premium'].map(track=>({level:i+1,track,kind:'skin',label:'Reward '+(i+1)+' '+track,value:i+1,image:'https://example.test/skin.png'}))).flat();
+ const catalog={testOnly:false,rows,thresholds:Array.from({length:50},(_,i)=>(i+1)*1000),startsAt:'2026-12-14T21:00:00Z',endsAt:'2027-03-14T21:00:00Z'};
+ const group={tasks:[{id:'daily',label:'Mission',sp:100,target:3,unit:'count'}],mask:0};
+ const state={testOnly:false,revision:0,day:1,premium:true,replacements:{daily:1,weekly:1},progress:{level:3,sp:3250,weekly:2,challenges:0,remainingDaily:90,remainingWeekly:109,remainingChallenges:9},state:{receipts:[],days:{1:group},weeks:{1:group},months:[group],metrics:{d1:[{progress:1}],w1:[{progress:1}],m1:[{progress:0}]}}};
+ let syncs=0;
+ const waitFor=async(fn)=>{for(let i=0;i<100&&!fn();i++)await new Promise(r=>setTimeout(r,5));assert(fn())};
+ try{
+  assert.equal(d.querySelectorAll('body > header:not(.dropso-site-header)').length,1);
+  assert(d.querySelector('.ds-new-header'));
+  assert(d.querySelector('.ds-header-right a[href="/notifications"]'));
+  assert(d.querySelector('.ds-more > summary'));
+  assert(!d.querySelector('body > header > .admin'));
+  w.setInterval=()=>0;
+  w.fetch=async(url,options)=>{
+   assert.equal(url,'/api/me/s2-live');
+   if(!options?.method)return {ok:true,json:async()=>structuredClone(catalog)};
+   assert.equal(JSON.parse(options.body).action,'sync');
+   syncs++;state.revision++;
+   return {ok:true,json:async()=>structuredClone(state)};
+  };
+  w.eval(s2PlayerLiveJs);
+  await waitFor(()=>syncs===1&&!d.getElementById('sync').disabled&&!!d.querySelector('#tasks .task'));
+  const root=d.getElementById('levels'),scroll=d.getElementById('scroller'),level=root.children[2],reward=level.children[1],image=reward.querySelector('img'),mission=d.querySelector('#tasks .task'),stat=d.querySelector('#stats .stat');
+  assert.equal(root.children.length,50);assert.equal(root.querySelectorAll('.reward').length,100);
+  assert.match(reward.querySelector('button').textContent,/Забрать/);
+  scroll.scrollLeft=450;
+  d.getElementById('sync').click();
+  await waitFor(()=>syncs===2&&!d.getElementById('sync').disabled);
+  assert.equal(root.children[2],level);assert.equal(level.children[1],reward);assert.equal(reward.querySelector('img'),image);assert.equal(d.querySelector('#tasks .task'),mission);assert.equal(d.querySelector('#stats .stat'),stat);assert.equal(scroll.scrollLeft,450);
+  state.state.receipts.push({level:3,track:'free'});state.state.metrics.d1[0].progress=2;
+  d.getElementById('sync').click();
+  await waitFor(()=>syncs===3&&!d.getElementById('sync').disabled);
+  assert.equal(level.children[1],reward);assert(reward.classList.contains('claimed'));assert.match(reward.querySelector('button').textContent,/Получено/);
+  assert.match(d.querySelector('#tasks .task').textContent,/2 \/ 3/);assert.equal(scroll.scrollLeft,450);
+ }finally{w.close()}
+});
