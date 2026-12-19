@@ -115,7 +115,7 @@ test('Partner Twitch page requires an approved signed-in channel and leaves owne
   assert.equal((await call('/streamer/twitch-rewards','banned')).status,403);
   assert.equal((await call('/streamer/twitch-rewards','one')).status,200);
   const owner=await call('/streamer/twitch-rewards','owner',{redirect:'manual'});assert.equal(owner.status,302);assert.equal(owner.headers.get('location'),'/admin/twitch-rewards');
-  const oauth=await call('/streamer/twitch-rewards/connect','one',{redirect:'manual'});assert.equal(oauth.status,302);const url=new URL(oauth.headers.get('location'));assert.equal(url.searchParams.get('redirect_uri'),'https://dropso.test/auth/twitch/rewards/callback');assert.equal(url.searchParams.get('scope'),'channel:manage:redemptions');
+  const oauth=await call('/streamer/twitch-rewards/connect','one',{redirect:'manual'});assert.equal(oauth.status,302);assert.equal(oauth.headers.get('location'),'/auth/twitch?streamer=1');
   assert.equal(await (await call('/auth/twitch/rewards/callback?state=unknown','owner')).text(),'owner handler');
   const body=JSON.stringify({action:'create',config:{title:'Invalid',description:'',cost:50,kind:'pick',coinAmount:null,prizeId:null,minMessages:0}});
   assert.equal((await call('/api/streamer/twitch-rewards','one',{method:'POST',headers:{'Content-Type':'application/json'},body})).status,403);

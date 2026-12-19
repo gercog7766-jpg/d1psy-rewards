@@ -18,13 +18,13 @@ export function installUsers(){
  proto.get=function(route:any,...handlers:any[]){if(route==='/api/me'&&handlers.length>1)auth=handlers[0];return get.call(this,route,...handlers)};
  const response:any=(express as any).response,send=response.send;
  response.send=function(body:any){const path=this.req?.path||'';
-  if(typeof body==='string'&&/<html\b/i.test(body)&&body.includes('</head>')&&!/^\/(?:api|admin|obs|pwa\/offline|auth)(?:\/|$)/.test(path)){
+  if(typeof body==='string'&&/<html\b/i.test(body)&&body.includes('</head>')&&!/^\/(?:api|obs|pwa\/offline|auth)(?:\/|$)/.test(path)){
    if(path==='/account'&&!body.includes('id="usersLink"'))body=body.replace(/(<a\b[^>]*href="\/contracts"[^>]*>[\s\S]*?<\/a>)/,'$1<a id="usersLink" class="shoplink" href="/users">Пользователи</a>');
    if(path==='/account'&&!body.includes('id="communityLink"'))body=body.replace(/(<a\b[^>]*href="\/users"[^>]*>[\s\S]*?<\/a>)/,'$1<a id="communityLink" class="shoplink" href="/community">Сообщения</a>');
    if(path==='/account'&&!body.includes('id="customizeProfileLink"'))body=body.replace(/(<a\b[^>]*href="\/users"[^>]*>[\s\S]*?<\/a>)/,'$1<a id="customizeProfileLink" class="shoplink" href="/profile/customize">Оформление профиля</a>');
    if(path==='/account'&&!body.includes('mobileAccountMenuScript'))body=body.replace('</head>',mobileAccountMenu+'</head>');
    if(path==='/account')body=body.replace('</head>','<style>'+clanProfileCss+'</style></head>');
-   if(path!=='/'&&!body.includes('id="sitePresenceScript"'))body=body.replace('</head>','<script id="sitePresenceScript" src="/site-presence.js" defer></script></head>');
+   if(path!=='/'&&path!=='/login-again'&&path!=='/streamer/obs'&&!body.includes('id="sitePresenceScript"'))body=body.replace('</head>','<script id="sitePresenceScript" src="/site-presence.js" '+(this.locals?.deviceHash?'data-session="active" ':'')+'defer></script></head>');
   }return send.call(this,body);
  };
  proto.listen=function(...args:any[]){const app:any=this;if(!app.locals.__users&&auth){app.locals.__users=true;

@@ -33,6 +33,7 @@ export function installOrdersHotfix(){
   if(path==='/api/admin/state' && handlers.length){
    const last=handlers.length-1, originalHandler=handlers[last];
    handlers[last]=async function(req:any,res:any,next:any){
+    if(req.get?.('X-Dropso-Summary')==='1')return originalHandler(req,res,next);
     const originalJson=res.json.bind(res);
     res.json=(payload:any)=>{
      if(!payload||typeof payload!=='object')return originalJson(payload);

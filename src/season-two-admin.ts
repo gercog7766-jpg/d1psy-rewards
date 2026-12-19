@@ -23,37 +23,38 @@ export function installSeasonAdmin(app:Express,db:SupabaseClient,admin:RequestHa
   try{
    const season=await active(db);
    if(!season){r.json({season:null,users:[]});return}
-   const users=[];
-   // Keep PostgREST IN URLs small enough for reverse proxies (UUIDs are long).
-   const pageSize=20;
-   for(let start=0;;start+=pageSize){
-    stage='users';
-    const page=await db.from('rewards_users').select('id,twitch_login,twitch_display_name').order('twitch_login').order('id').range(start,start+pageSize-1);
+   // Read each dataset in stable pages. Never put a list of viewer UUIDs in the URL.
+   const users=new Map<string,Record<string,unknown>&{claimed_levels:string[]}>();
+   stage='users';
+   for(let start=0;;start+=500){
+    const page=await db.from('rewards_users').select('id,twitch_login,twitch_display_name').order('twitch_login').order('id').range(start,start+499);
     if(page.error)throw page.error;
-    if(!page.data.length)break;
-    const ids=page.data.map(u=>u.id);
+    for(const u of page.data)users.set(u.id,{...u,sp:0,bp_level:0,revision:-1,claimed_levels:[],tasks:[]});
+    if(page.data.length<500)break;
+   }
+   for(let start=0;users.size;start+=100){
     stage='profiles';
-    const profiles=await db.from('rewards_s2_live_profiles').select('user_id,revision,state').eq('season',season.season).in('user_id',ids);
-    if(profiles.error)throw profiles.error;
-    stage='claims';
-    const claims=new Map<string,string[]>();
-    for(let offset=0;;offset+=500){
-     const result=await db.from('rewards_s2_live_claims').select('user_id,track,level').eq('season',season.season).in('user_id',ids).order('user_id').order('track').order('level').range(offset,offset+499);
-     if(result.error)throw result.error;
-     for(const c of result.data){const list=claims.get(c.user_id)??[];list.push(c.track+' '+c.level);claims.set(c.user_id,list)}
-     if(result.data.length<500)break;
-    }
+    const page=await db.from('rewards_s2_live_profiles').select('user_id,revision,state').eq('season',season.season).order('user_id').range(start,start+99);
+    if(page.error)throw page.error;
     stage='profile_state';
-    for(const u of page.data){
-     const profile=profiles.data.find(p=>p.user_id===u.id),s:RealState|undefined=profile?.state;
+    for(const profile of page.data){
+     const u=users.get(profile.user_id);if(!u)continue;
+     const s:RealState|undefined=profile.state;
      const progress=s&&testProgress(s);
      const tasks=s?periods(s).flatMap(({key,label,g})=>g.tasks.map((t,i)=>({task_key:t.id,label:t.label,period_key:key,period_label:label,
       progress:s.metrics?.[key]?.[i]?.progress??0,completed_at:!!(g.mask&(1<<i)),sp_awarded:t.sp,reset:s.adminResets?.[key+':'+i]===t.id}))):[];
-     users.push({...u,sp:progress?.sp??0,bp_level:progress?.level??0,revision:profile?.revision??-1,claimed_levels:claims.get(u.id)??[],tasks});
+     Object.assign(u,{sp:progress?.sp??0,bp_level:progress?.level??0,revision:profile.revision,tasks});
     }
-    if(page.data.length<pageSize)break;
+    if(page.data.length<100)break;
    }
-   r.json({season:season.season,users});
+   stage='claims';
+   for(let start=0;users.size;start+=500){
+    const page=await db.from('rewards_s2_live_claims').select('user_id,track,level').eq('season',season.season).order('user_id').order('track').order('level').range(start,start+499);
+    if(page.error)throw page.error;
+    for(const c of page.data)users.get(c.user_id)?.claimed_levels.push(c.track+' '+c.level);
+    if(page.data.length<500)break;
+   }
+   r.json({season:season.season,users:[...users.values()]});
   }catch(error){
    // Keep provider errors out of the browser and never log profile contents.
    const e=error as {code?:unknown;message?:unknown}|null;
