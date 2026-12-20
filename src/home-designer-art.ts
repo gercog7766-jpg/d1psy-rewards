@@ -9,6 +9,8 @@ export const designerDescriptions:Record<string,string>={
  season2:'Выполняй задания и открывай награды',winterfest:'Собирай билеты на розыгрыш',vault:'Открой сейф вместе с другими игроками',streamers:'Смотри стримы партнёров',boss:'Сразись с боссом на стриме',advent:'Забирай подарок каждый день',doors:'Оставишь выбор или сменишь?',games:'Выбери мини-игру',wanted:'Контракты на стримах',clans:'Найди свой клан',red:'Участвуй в недельной гонке',black:'Аукцион за тайный приз',level:'Повышай уровень и открывай привилегии',savings:'Копи монеты на свою цель',users:'Смотри рейтинг игроков',challenges:'Брось вызов стримеру'
 };
 export const designerHomeCss=String.raw`
+/* The level frame belongs on individual cards, not the entire home layout. */
+body[data-account-design="neon"][data-ds-home-profile="home"][data-level-frame] main:has(> .ds-new-home .ds-home-grid){box-shadow:none!important;background:transparent!important}
 @media(min-width:971px){body[data-ds-home-profile=home] .ds-new-home{padding-inline:12px;box-sizing:border-box}}
 @media(min-width:1180px) and (max-width:1299px){
  body[data-ds-home-profile=home]>.ds-new-header>.ds-brand{font-size:18px;gap:4px}
