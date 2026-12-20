@@ -75,3 +75,32 @@ test('Collections reference layout: rarity controls, separate grids and full-wid
   d.querySelector('[data-rarity=rare]').click();await new Promise(r=>setTimeout(r,5));assert(requests.some(r=>r.includes('rarity=rare')));assert.equal(d.querySelector('[data-rarity=rare]').getAttribute('aria-pressed'),'true');
  }finally{w.close()}
 });
+
+test('Collection filters include later pages, keep limits and link directly to the workshop',async()=>{
+ const dom=new JSDOM(collectionsHtml,{url:'https://dropso.test/collections',runScripts:'outside-only'});
+ const w=dom.window,d=w.document;
+ const rows=Array.from({length:38},(_,i)=>({id:randomUUID(),art:'a'.repeat(64),name:'Gift '+i,group:i<36?'First':'Last',rarity:'epic',kind:'limited',edition:5,issued:i===36?5:1,limit:1,purchased:i===0?1:0,price:25,distribution:'shop',purchaseGift:true,starts:'2020-01-01'}));
+ w.fetch=async url=>{
+  const offset=Number(new URL(url,'https://dropso.test').searchParams.get('page'))*36;
+  return {ok:true,json:async()=>({items:rows.slice(offset,offset+36),total:rows.length,balance:100,salesEnabled:true})};
+ };
+ try{
+  w.eval(collectionsJs);
+  for(let n=0;n<40&&!d.querySelector('.collect-card');n++)await new Promise(r=>setTimeout(r,5));
+  const get=id=>d.getElementById(id);
+  assert.equal(d.querySelector('.collect-tabs a').getAttribute('href'),'/workshop');
+  assert.equal(d.querySelectorAll('.collect-card').length,36);
+  assert(d.querySelector('.collect-card .collect-primary').disabled);
+  get('collectNext').click();
+  assert.equal(get('collectPage').textContent,'Страница 2 из 2');
+  assert(get('collectNext').disabled);
+  assert.equal(d.querySelector('.collect-card .collect-primary').textContent,'Распродано');
+  get('collectGroup').value='Last';get('collectGroup').dispatchEvent(new w.Event('change'));
+  assert.equal(get('collectCount').textContent,'2');
+  assert(get('collectPrev').disabled);
+  get('collectAvailable').click();
+  assert.equal(get('collectCount').textContent,'1');
+  assert.equal(d.querySelector('.collect-card h3').textContent,'Gift 37');
+  assert(!d.querySelector('.collect-gift').disabled);
+ }finally{w.close()}
+});
