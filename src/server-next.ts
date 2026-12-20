@@ -1,3 +1,4 @@
+import {startMarketPilot} from './market-pilot.js';
 import {twitchSession,Reconnect,streamerScopes,viewerScopes,hasScopes} from './twitch-session.js';
 import {installPlayerMembership} from './player-membership.js';
 import {installManualPremiumAdmin} from './manual-premium-admin.js';
@@ -296,3 +297,5 @@ app.get('/admin',requireAdmin,(_req,res)=>res.send(shell('Admin — d1psy Reward
 app.listen(PORT,'0.0.0.0',()=>console.log(`d1psy Rewards listening on ${PORT}; channel=${TWITCH_CHANNEL_LOGIN}; eventsub=${!!process.env.TWITCH_EVENTSUB_SECRET}`));
 
 
+
+startMarketPilot(db);
