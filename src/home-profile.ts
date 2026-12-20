@@ -22,7 +22,7 @@ const seasonGroups=[
 const seasonTwoCards=seasonGroups.flatMap(group=>group.ids.map(id=>homeCardsById.get(id)!));
 const actions:Record<string,string>={season2:'К заданиям →',winterfest:'Участвовать',level:'→',savings:'→'};
 const top=[['/steam-topup','Пополнение Steam'],['/membership','♛ Dropso Premium'],['/upgrader','Апгрейдер'],['/contracts','Контракты'],['/shop','Магазин'],['/collections','Коллекции'],['/bonuses','Бонусы'],['/community','Сообщения']];
-const profileLinks=[['/profile/customize','Оформление'],['/workshop','Мастерская'],['/membership','Подписка'],['/statistics','Статистика'],['/referrals','Рефералы']];
+const profileLinks=[['/profile/customize','Оформление'],['/membership','Подписка'],['/statistics','Статистика'],['/referrals','Рефералы']];
 const featured=new Set([...cards.map(c=>c[1]),...top.map(c=>c[0]),...profileLinks.map(c=>c[0]),'/account','/account#inventory','/notifications','/streamer','/bosses/partners']);
 const more=destinationGroups.map(g=>({label:g.label,links:g.links.filter(([href])=>!featured.has(href))})).filter(g=>g.links.length).map(g=>'<section><h3>'+g.label+'</h3>'+g.links.map(([href,label])=>'<a href="'+href+'"><span>'+label+'</span><span class="ds-menu-arrow" aria-hidden="true">↗</span></a>').join('')+'</section>').join('');
 const header='<header class="ds-new-header"><a class="ds-brand" href="/account"><img src="'+brandLogoUrl+'" alt="" width="39" height="39">Dropso</a><nav aria-label="Основное меню">'+top.map(([href,label])=>'<a href="'+href+'">'+label+'</a>').join('')+'<details class="ds-more"><summary>Больше <span class="ds-more-caret" aria-hidden="true">⌄</span></summary><div class="ds-more-panel"><div class="ds-more-heading"><strong>Другие разделы</strong><small>Выбери, куда перейти</small></div>'+more+'</div></details></nav><div class="ds-header-right"><a href="/notifications" aria-label="Уведомления"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></a><a href="/account?view=profile" class="ds-header-balance">★ <span id="dsWallet">—</span></a><a class="ds-header-streamer" href="/streamer">Стримерская</a><a href="/account?view=profile" class="ds-header-avatar" aria-label="Мой профиль"><span>—</span></a></div></header>';
@@ -167,7 +167,7 @@ function withSharedPlayerHeader(html:string,path:string){
  if(!html.includes('data-dropso-redesign=')||!html.includes('data-dropso-shell')||html.includes('id="dsSharedHeaderStyle"'))return html;
  html=html.replace('<a class="dropso-streamer-entry" href="/streamer">Стримерская</a>','');
  const shared=header.replace('aria-label="Мой профиль"','aria-label="Мой профиль — инвентарь" title="Мой профиль — инвентарь"')
-  .replace('href="'+path+'"','href="'+path+'" aria-current="page"');
+  .replace('href="'+(path==='/workshop'?'/collections':path)+'"',match=>match+' aria-current="page"');
  const headerCss=css.slice(css.indexOf('.ds-brand{'),css.indexOf('.ds-home-grid{'));
  const style=`<style id="dsSharedHeaderStyle">${headerCss}
  body[data-ds-shared-header]>.ds-new-header{width:min(100%,1720px);max-width:1720px;margin:0 auto;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 24px;border-bottom:1px solid #633b7b;position:relative;z-index:60}
