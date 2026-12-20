@@ -1,0 +1,63 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {purchase,outcome} from '../src/market-pilot.ts';
+const job={partner:'123',hash_name:'AK-47 | Slate (Field-Tested)',cap:4166,order_id:'abc'};
+const url='https://steamcommunity.com/tradeoffer/new/?partner=123&token=abcd_13-';
+test('exact recipient, maximum kopecks, no alpha and stable custom id',()=>{
+ assert.deepEqual(purchase(job,url),{partner:'123',token:'abcd_13-',hash_name:job.hash_name,price:'4166',chance_to_transfer:'95',buy_alfaskin:'0',custom_id:'abc'});
+ for(const invalid of [url+'x',url.replace('123','124'),url.replace('.com','.com.evil')])assert.equal(purchase(job,invalid),null);
+ for(const cap of [0,5001,1.5])assert.equal(purchase({...job,cap},url),null);
+});
+test('delivery requires matching final trade',()=>{
+ const check=patch=>outcome(job,{success:true,data:{currency:'RUB',stage:'2',settlement:0,paid:41.66,for:'123',market_hash_name:job.hash_name,...patch}});
+ assert.equal(check({}),'sent');
+ for(const patch of [{stage:1},{settlement:123},{paid:55}])assert.equal(check(patch),'checking');
+ for(const patch of [{stage:5},{causer:'buyer'},{currency:'USD'},{for:'124'},{market_hash_name:'wrong'}])assert.equal(check(patch),'review');
+ assert.equal(outcome(job,null),'checking');
+});
+import {PGlite} from '@electric-sql/pglite';
+import {readFile} from 'node:fs/promises';
+test('pilot routes new orders only, locks dispatch, limits five per rolling day',async()=>{
+ const db=new PGlite();
+ try{
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create table rewards_users(id uuid,twitch_user_id text,banned boolean,participation_restricted boolean,steam_trade_url_valid boolean,steam_trade_url text);
+ create table rewards_orders(id uuid primary key default gen_random_uuid(),user_id uuid,win_id uuid,shop_item_id uuid,item_name text default 'skin',item_wear text default 'FT',item_variant_kind text default 'normal',item_stattrak boolean default false,price_coins int,status text default 'pending',sent_at timestamptz);
+ create table rewards_admin_order_procurement(order_id uuid);
+ create table rewards_order_replacements(order_id uuid);
+ create table rewards_wins(id uuid,delivery_status text,delivered_at timestamptz);
+ create view rewards_admin_order_queue as select id from rewards_orders;
+ create table rewards_shop_items(id uuid,name text);
+ create table rewards_shop_item_variants(shop_item_id uuid,wear text,variant_kind text,market_hash_name text,available boolean,market_seen_at timestamptz,market_rub numeric);
+ create table rewards_market_catalog_settings(id int,markup int);
+ insert into rewards_market_catalog_settings values(1,20);
+ insert into rewards_shop_items values(gen_random_uuid(),'skin');
+ insert into rewards_shop_item_variants select id,'FT','normal','hash',true,now(),40 from rewards_shop_items;
+ insert into rewards_users values(gen_random_uuid(),'11',false,false,true,'${url}');
+ `);
+ const add=(price=50)=>db.exec('insert into rewards_orders(user_id,price_coins) select id,'+price+' from rewards_users');
+ const count=async()=> (await db.query('select * from dropso_market_jobs')).rows.length;
+ await add();
+ await db.exec(await readFile(new URL('../supabase/migrations/20261220180000_market_pilot.sql',import.meta.url),'utf8'));
+ await add();
+ await db.exec("insert into dropso_market_pilot values(true,'11','123',now()+interval '1 hour')");
+ await add(51);await add(0);
+ await db.exec("update dropso_market_pilot set actor='22'");await add();
+ await db.exec("update dropso_market_pilot set actor='11'");
+ assert.equal(await count(),0);
+ for(let i=1;i<=5;i++){
+  await add();assert.equal(await count(),i);
+  if(i===1){
+   assert.equal((await db.query('select cap from dropso_market_jobs')).rows[0].cap,4166);
+   await assert.rejects(db.exec("update rewards_orders set status='cancelled'"),/market_order_locked/);
+   await assert.rejects(db.exec('insert into rewards_order_replacements select order_id from dropso_market_jobs'),/market_order_locked/);
+   await add();assert.equal(await count(),1);
+  }
+  await db.exec("update dropso_market_jobs set state='checking' where state='queued';select dropso_market_finish(order_id) from dropso_market_jobs;");
+ }
+ await add();assert.equal(await count(),5);
+ assert.equal((await db.query("select id from rewards_orders where status='sent'")).rows.length,5);
+ await db.exec("update dropso_market_jobs set reserved=now()-interval '25 hours'");
+ await add();assert.equal(await count(),6);
+ }finally{await db.close()}
+});

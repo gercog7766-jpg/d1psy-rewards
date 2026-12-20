@@ -40,7 +40,7 @@ export function installOrdersHotfix(){
      return (async()=>{
       try{
        const [{data:orders,error:oErr},{data:users,error:uErr}]=await Promise.all([
-        db.from('rewards_orders').select('id,user_id,source_type,win_id,shop_item_id,item_name,image_url,price_coins,status,created_at,sent_at,item_wear,item_stattrak,item_variant_kind').order('created_at',{ascending:false}).limit(200),
+        db.from(process.env.DROPSO_MARKET_KEY?'dropso_manual_orders':'rewards_orders').select('id,user_id,source_type,win_id,shop_item_id,item_name,image_url,price_coins,status,created_at,sent_at,item_wear,item_stattrak,item_variant_kind').order('created_at',{ascending:false}).limit(200),
         db.from('rewards_users').select('id,twitch_login,twitch_display_name,steam_trade_url,steam_trade_url_valid')
        ]);
        if(oErr)throw oErr;if(uErr)throw uErr;
