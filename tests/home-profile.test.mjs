@@ -111,7 +111,11 @@ test('Moscow cutoff swaps both retired events and promotes season two into the f
    const arts=[...d.querySelectorAll('.ds-home-grid a')].map(a=>a.dataset.art);
    assert.equal(arts.length,16);
    if(offset<0){assert(arts.includes('major'));assert(d.querySelector('#s2PreorderPromo'));continue}
-   assert.deepEqual(arts,['season2','winterfest','vault','streamers','boss','advent','doors','games','wanted','clans','red','black','level','savings','users','challenges']);
+   assert.deepEqual(arts,['season2','winterfest','vault','boss','advent','wanted','doors','games','black','red','streamers','challenges','clans','users','level','savings']);
+   assert.deepEqual([...d.querySelectorAll('.ds-home-grid h2')].map(h=>h.textContent),['События','Игры и аукционы','Сообщество']);
+   assert.equal(d.querySelectorAll('.ds-home-grid img.ds-designer-art').length,16);
+   assert.equal(d.querySelectorAll('.ds-home-stats [data-stat]').length,4);
+   assert.doesNotMatch(d.querySelector('.ds-home-stats').textContent,/Лайв-статистика|Обновлено в|За всё время/);
    assert.equal(d.querySelector('#s2PreorderPromo'),null);
    assert.equal(d.querySelector('[data-art=season2]').getAttribute('href'),'/battle-pass/season-2');
    assert.equal(d.querySelector('[data-art=doors]').getAttribute('href'),'/games/three-doors');
