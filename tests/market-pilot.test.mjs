@@ -15,6 +15,20 @@ test('delivery requires matching final trade',()=>{
  for(const patch of [{stage:5},{causer:'buyer'},{currency:'USD'},{for:'124'},{market_hash_name:'wrong'}])assert.equal(check(patch),'review');
  assert.equal(outcome(job,null),'checking');
 });
+test('self purchase requires explicit opt-in, tracks trade through protection and rollback',()=>{
+ const check=(patch={},partner='123',reason=null)=>outcome({...job,reason},{success:true,data:{
+  market_hash_name:job.hash_name,stage:1,paid:7,for:null,currency:'RUB',trade_id:9556386431,settlement:1798383600,...patch
+ }},partner);
+ assert.equal(check({trade_id:0,settlement:0}),'checking');
+ assert.equal(check(),'protected');
+ assert.equal(check({},'124'),'review');
+ assert.equal(check({for:'124'}),'review');
+ const reason='settlement:9556386431';
+ assert.equal(check({stage:5},'123',reason),'review');
+ assert.equal(check({stage:2,settlement:0},'123',reason),'sent');
+ assert.equal(check({stage:2,settlement:0,trade_id:42},'123',reason),'review');
+ assert.equal(check({stage:2,settlement:0}),'checking');
+});
 import {PGlite} from '@electric-sql/pglite';
 import {readFile} from 'node:fs/promises';
 test('pilot routes new orders only, locks dispatch, limits five per rolling day',async()=>{
@@ -39,6 +53,7 @@ test('pilot routes new orders only, locks dispatch, limits five per rolling day'
  const count=async()=> (await db.query('select * from dropso_market_jobs')).rows.length;
  await add();
  await db.exec(await readFile(new URL('../supabase/migrations/20261220180000_market_pilot.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261220190000_market_settlement.sql',import.meta.url),'utf8'));
  await add();
  await db.exec("insert into dropso_market_pilot values(true,'11','123',now()+interval '1 hour')");
  await add(51);await add(0);
@@ -60,5 +75,26 @@ test('pilot routes new orders only, locks dispatch, limits five per rolling day'
  assert.equal((await db.query("select id from rewards_orders where status='sent'")).rows.length,5);
  await db.exec("update dropso_market_jobs set reserved=now()-interval '25 hours'");
  await add();assert.equal(await count(),6);
+ await db.exec("update dropso_market_jobs set state='checking',reason='settlement:123' where state='queued'");
+ await add();assert.equal(await count(),7);
  }finally{await db.close()}
+});
+
+import {marketLabel,marketAdminHtml,marketAdminJs} from '../src/market-tracking.ts';
+import {JSDOM} from 'jsdom';
+test('admin history renders protected trade, amounts and untrusted strings as text',async()=>{
+ const dom=new JSDOM(marketAdminHtml,{runScripts:'outside-only',pretendToBeVisual:true});
+ try{
+  const w=dom.window;
+  w.document.querySelector('details').getClientRects=()=>[{}];
+  const job={state:'checking',reason:'settlement:2345',hash_name:'<img src=x>',trade_id:'2345',coins:9,paid_kopecks:700,cap:750};
+  assert.equal(marketLabel(job),'Получен');
+  assert.equal(marketLabel({...job,state:'review'}),'На проверке');
+  w.fetch=async()=>({ok:true,json:async()=>({active:true,count:1,coins:9,items:[{...job,label:marketLabel(job)}]})});
+  w.eval(marketAdminJs);
+  await new Promise(resolve=>setTimeout(resolve,10));
+  const table=w.document.querySelector('tbody');
+  assert.match(table.textContent,/Получен/);assert.match(table.textContent,/7.00 ₽/);
+  assert.match(table.textContent,/2345/);assert.equal(table.querySelector('img'),null);
+ }finally{dom.window.close()}
 });
