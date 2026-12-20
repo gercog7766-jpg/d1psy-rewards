@@ -27,6 +27,9 @@ begin
  if exists(select from dropso_market_jobs where state in ('queued','review') or
  (state='checking' and (coalesce(reason,'') !~ '^settlement:[1-9][0-9]*$'
  or (c.public_delivery and (partner=recipient or actor=login_id))))) then return new; end if;
+ if exists(select from dropso_market_jobs where state='manual' and reserved>clock_timestamp()-interval '24 hours'
+  and (actor=login_id or partner=recipient)) then return new; end if;
+ if (select count(*) from dropso_market_jobs where reserved>clock_timestamp()-interval '24 hours')>=5 then return new; end if;
  select count(*),coalesce(sum(coins),0) into n,spent from dropso_market_jobs where state <> 'manual' and reserved>clock_timestamp()-interval '24 hours';
  if n>=5 or spent+new.price_coins>250 then return new; end if;
  select min(v.market_hash_name),min(floor(new.price_coins*10000::numeric/(100+s.markup)))::int into h,cost

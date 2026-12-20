@@ -28,8 +28,8 @@ export function installMarketTracking(app:Express,db:SupabaseClient,user:Request
    ]);
    if(history.error||pilot.error||disputes.error)throw Error();
    const items=(history.data||[]).map(j=>({...j,label:marketLabel(j)}));
-   const day=items.filter(j=>j.state!=='manual'&&Date.parse(j.reserved)>Date.now()-86400000);
-   res.json({disputes:disputes.count,scope:pilot.data?.public_delivery?'Все пользователи':'Только владелец',active:!disputes.count&&Date.parse(pilot.data?.expires)>Date.now(),items,count:day.length,coins:day.reduce((n,j)=>n+j.coins,0)});
+   const day=items.filter(j=>Date.parse(j.reserved)>Date.now()-86400000);
+   res.json({disputes:disputes.count,scope:pilot.data?.public_delivery?'Все пользователи':'Только владелец',active:!disputes.count&&Date.parse(pilot.data?.expires)>Date.now(),items,count:day.length,coins:day.filter(j=>j.state!=='manual').reduce((n,j)=>n+j.coins,0)});
   }catch{res.sendStatus(503)}
  });
 }
@@ -51,7 +51,7 @@ export const marketAdminJs=`(()=>{
    const r=await fetch('/api/admin/market-delivery',{cache:'no-store'});
    if(!r.ok)throw Error();
    const d=await r.json();
-   total.textContent=(d.scope||'')+(d.disputes?' · Спорных: '+d.disputes:'')+' · '+(d.active?'Приём включён':'Приём приостановлен')+' · За 24 ч на весь сайт: '+d.count+' / 5 выводов · '+d.coins+' / 250 монет · До 50 за предмет';
+   total.textContent=(d.scope||'')+(d.disputes?' · Спорных: '+d.disputes:'')+' · '+(d.active?'Приём включён':'Приём приостановлен')+' · За 24 ч на весь сайт: '+d.count+' / 5 попыток · '+d.coins+' / 250 монет · До 50 за предмет';
    body.replaceChildren();
    if(!d.items.length)total.textContent+=' · Заявок пока нет';
    for(const j of d.items){

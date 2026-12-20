@@ -23,6 +23,7 @@ export function purchase(j:Job,url:string){
   chance_to_transfer:'95',buy_alfaskin:'0',custom_id:j.order_id};
 }
 export function reviewReason(d:any){
+ if(d?.cancellation_reason==='buyer_cancelled'||d?.cancellation_reason==='seller_cancelled')return 'expired_or_cancelled';
  if(d?.causer==='buyer'||d?.cancellation_reason==='buyer_rollback')return 'buyer_reversal';
  if(d?.causer==='seller'||d?.cancellation_reason==='seller_rollback')return 'seller_reversal';
  if(Number(d?.stage)===5)return 'expired_or_cancelled';
