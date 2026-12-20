@@ -39,10 +39,10 @@ test('public counter cache coalesces requests, expires, and never fabricates zer
  const [a,b]=await Promise.all([load(),load()]);assert.deepEqual(a,b);assert.equal(calls,1);assert.equal(a.drops,1234);
  time=29999;await load();assert.equal(calls,1);time=30001;fail=true;await assert.rejects(load(),/home_stats_unavailable/);assert.equal(calls,2);
 });
-test('the real homepage renders sixteen cards, four initially empty public counters, and keeps actual routes',()=>{
+test('the real homepage renders fifteen cards, four initially empty public counters, and keeps actual routes',()=>{
  const fixture='<!doctype html><html><head></head><body data-account-design="neon"><main><section><div id="inventory"></div></section></main></body></html>';
  const dom=new JSDOM(withHomeProfile(fixture,'/account',false,Date.parse('2026-12-15T00:00:00Z')));
- try{const d=dom.window.document;assert.equal(d.querySelectorAll('.ds-home-grid a').length,16);assert.equal(d.querySelector('.ds-home-grid a').getAttribute('href'),'/battle-pass/season-2');assert.equal(d.querySelector('.ds-home-grid').nextElementSibling.className,'ds-home-stats');assert.deepEqual([...d.querySelectorAll('.ds-stat-card strong')].map(e=>e.textContent),['—','—','—','—']);assert(d.querySelector('#dsHomeStatsScript'));assert(d.querySelector('#inventory'));assert(homePublicStatsHtml.includes('Уникальных победителей'))}finally{dom.window.close()}
+ try{const d=dom.window.document;assert.equal(d.querySelectorAll('.ds-home-grid a').length,15);assert.equal(d.querySelector('.ds-home-grid a').getAttribute('href'),'/battle-pass/season-2');assert.equal(d.querySelector('.ds-home-grid').nextElementSibling.className,'ds-home-stats');assert.deepEqual([...d.querySelectorAll('.ds-stat-card strong')].map(e=>e.textContent),['—','—','—','—']);assert(d.querySelector('#dsHomeStatsScript'));assert(d.querySelector('#inventory'));assert(homePublicStatsHtml.includes('Уникальных победителей'))}finally{dom.window.close()}
 });
 
 test('designer PNGs are the original files and all live cards retain accessible text and correct links',async()=>{
@@ -52,7 +52,8 @@ test('designer PNGs are the original files and all live cards retain accessible 
  const fixture='<!doctype html><html><head></head><body data-account-design="neon"><main><section><div id="inventory"></div></section></main></body></html>';
  const dom=new JSDOM(withHomeProfile(fixture,'/account',false,Date.parse('2026-12-15T00:00:00Z')));
  try{const d=dom.window.document;
-  const cards=[...d.querySelectorAll('.ds-home-tile[data-designer]')];assert.equal(cards.length,16);
+  const cards=[...d.querySelectorAll('.ds-home-tile[data-designer]')];assert.equal(cards.length,15);
+  assert.deepEqual(cards.map(a=>a.dataset.art),['season2','winterfest','vault','boss','advent','wanted','doors','games','black','streamers','challenges','clans','users','level','savings']);
   for(const a of cards){const key=a.dataset.art,img=a.querySelector('img');assert.equal(img.getAttribute('src'),designerHomeArt(key));assert.equal(img.getAttribute('width'),'406');assert.equal(img.getAttribute('height'),'211');assert(a.querySelector('strong').textContent);assert(a.querySelector('.ds-tile-copy span').textContent);assert(a.getAttribute('href').startsWith('/'))}
   for(const card of d.querySelectorAll('.ds-stat-card')){assert.equal(card.querySelector('img').getAttribute('src'),designerHomeArt('stats-'+card.dataset.stat));assert.equal(card.querySelector('strong').textContent,'—');assert(!card.querySelector('svg'))}
   for(const [key,sha] of Object.entries(expected)){const bytes=await readFile(new URL('../assets/home/designer/'+key+'.png',import.meta.url));assert.equal(bytes.readUInt32BE(16),406);assert.equal(bytes.readUInt32BE(20),key.startsWith('stats-')?150:211);assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),sha);assert.equal(designerHomeArt(key),'/artwork/'+createHash('sha256').update(bytes).digest('hex')+'.png')}

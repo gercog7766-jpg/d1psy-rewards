@@ -6,9 +6,20 @@ const names=["season2","boss","winterfest","vault","streamers","stats-streamers"
 const urls=new Map(names.map(name=>[name,registerDecorativeArtwork(readFileSync(new URL('../assets/home/designer/'+name+'.png',import.meta.url)),'png')]));
 export function designerHomeArt(name:string){const url=urls.get(name);if(!url)throw Error('Unknown designer asset: '+name);return url}
 export const designerDescriptions:Record<string,string>={
- season2:'Задания сезона и награды',winterfest:'30 призов · Собирай билеты',vault:'Эксклюзивные награды',streamers:'Трансляции и дропы партнёров',boss:'Сражайся с боссом в прямом эфире',advent:'31 день подарков до Нового года',doors:'Выбери дверь и открой награду',games:'Мини-игры и награды',wanted:'Контракты стримеров и награды',clans:'Объединяйся и побеждай',red:'Участвуй в недельной гонке',black:'Аукцион за скрытый приз',level:'Уровни и привилегии',savings:'Копи монеты на свою цель',users:'Рейтинги и достижения',challenges:'Челленджи стримеров и награды'
+ season2:'Выполняй задания и открывай награды',winterfest:'Собирай билеты на розыгрыш',vault:'Открой сейф вместе с другими игроками',streamers:'Смотри стримы партнёров',boss:'Сразись с боссом на стриме',advent:'Забирай подарок каждый день',doors:'Оставишь выбор или сменишь?',games:'Выбери мини-игру',wanted:'Контракты на стримах',clans:'Найди свой клан',red:'Участвуй в недельной гонке',black:'Аукцион за тайный приз',level:'Повышай уровень и открывай привилегии',savings:'Копи монеты на свою цель',users:'Смотри рейтинг игроков',challenges:'Брось вызов стримеру'
 };
 export const designerHomeCss=String.raw`
+@media(min-width:971px){body[data-ds-home-profile=home] .ds-new-home{padding-inline:12px;box-sizing:border-box}}
+@media(min-width:1180px) and (max-width:1299px){
+ body[data-ds-home-profile=home]>.ds-new-header>.ds-brand{font-size:18px;gap:4px}
+ body[data-ds-home-profile=home]>.ds-new-header>.ds-header-right{gap:4px}
+ body[data-ds-home-profile=home]>.ds-new-header>.ds-header-right>.ds-header-balance{min-width:76px}
+}
+@media(min-width:1180px){
+ body[data-ds-home-profile=home]>.ds-new-header{padding:9px 12px;gap:7px;min-height:60px}
+ body[data-ds-home-profile=home]>.ds-new-header>nav{order:0;flex:1 1 0;gap:4px;flex-wrap:wrap;justify-content:center}
+ body[data-ds-home-profile=home]>.ds-new-header :is(nav>a,.ds-more>summary,.ds-header-right>a:not(.ds-header-avatar)){padding:6px clamp(5px,.43vw,9px);min-height:34px;font-size:clamp(11px,.92vw,15px)}
+}
 body[data-ds-home-profile=home] .ds-home-grid:has(>[data-designer]){grid-auto-rows:auto;gap:8px;margin:12px 0 20px}
 body[data-ds-home-profile=home] .ds-home-tile[data-designer]{display:block;position:relative;isolation:isolate;aspect-ratio:406/211;height:auto;min-width:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
 body[data-ds-home-profile=home] .ds-home-tile[data-designer]::before,body[data-ds-home-profile=home] .ds-home-tile[data-designer]::after{display:none!important}
@@ -21,6 +32,39 @@ body[data-ds-home-profile=home] .ds-home-tile[data-designer]:focus-visible{outli
 @media(hover:hover){.ds-home-tile[data-designer]:hover .ds-designer-art{filter:brightness(1.09)}}
 @media(min-width:701px) and (max-width:1024px){body[data-ds-home-profile=home] .ds-home-tile[data-designer] .ds-tile-copy span{font-size:11px}}
 @media(max-width:700px){body[data-ds-home-profile=home] .ds-home-grid:has(>[data-designer]){gap:9px 7px}body[data-ds-home-profile=home] .ds-home-tile[data-designer]{aspect-ratio:auto;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}body[data-ds-home-profile=home] .ds-home-tile[data-designer] .ds-tile-copy{position:relative;top:auto;left:auto;width:auto;padding:2px 6px 6px}body[data-ds-home-profile=home] .ds-home-tile[data-designer] .ds-tile-copy span{font-size:11px;line-height:1.3;color:#d9c9eb}}
+.ds-home-grid:has(>[data-designer])>h2{grid-column:1/-1;color:#faf8ff;font-size:clamp(22px,2.4vw,36px);line-height:1.15;font-weight:850;margin:6px 4px 0;letter-spacing:-.025em}
+.ds-home-grid .ds-tile-action{display:inline-block;margin-top:1em;padding:.6em 1.15em;border-radius:10px;border:1px solid #ffffff50;background:linear-gradient(115deg,#9847f8,#6924cb);color:white;box-shadow:0 3px 14px #22074180;font-size:clamp(13px,1.35vw,22px);line-height:1.2}
+.ds-home-grid [data-art=winterfest] .ds-tile-action{background:linear-gradient(#544483,#29275c);font-size:clamp(12px,1.13vw,18px)}
+@media(min-width:701px){
+ body[data-ds-home-profile=home] .ds-home-grid:has(>[data-designer]){grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(8px,.86vw,14px)}
+ .ds-home-grid>[data-designer]{grid-column:span 3}
+ .ds-home-grid>[data-designer]:is([data-art=doors],[data-art=games],[data-art=black]){grid-column:span 4}
+ body[data-ds-home-profile=home] .ds-home-grid>[data-art=season2]{grid-column:span 7;aspect-ratio:auto;overflow:hidden;border-radius:clamp(14px,1.7vw,28px);border-bottom:2px solid #ac54eb}
+ .ds-home-grid>[data-art=season2] .ds-designer-art{position:absolute;inset:0;z-index:-1}
+ .ds-home-grid>[data-art=winterfest]{grid-column:span 5}
+ body[data-ds-home-profile=home] .ds-home-grid>[data-art=season2] .ds-tile-copy{top:43%;width:52%}
+ body[data-ds-home-profile=home] .ds-home-grid>[data-art=season2] .ds-tile-copy span{font-size:clamp(13px,1.36vw,22px)}
+ body[data-ds-home-profile=home] .ds-home-grid>[data-art=winterfest] .ds-tile-copy span{font-size:clamp(12px,1.18vw,18px)}
+ body[data-ds-home-profile=home] .ds-home-grid>[data-designer]:is([data-art=level],[data-art=savings]){grid-column:span 6;display:flex;flex-direction:row;align-items:center;aspect-ratio:auto;background:linear-gradient(120deg,#151328,#29154a,#161226);border-radius:16px;box-shadow:inset 0 0 0 1px #704f99;margin-top:6px}
+ .ds-home-grid :is([data-art=level],[data-art=savings]) .ds-designer-art{width:40%}
+ body[data-ds-home-profile=home] .ds-home-grid :is([data-art=level],[data-art=savings]) .ds-tile-copy{position:static;width:60%;padding:0 4%;display:flex;align-items:center;gap:8px;justify-content:space-between}
+ body[data-ds-home-profile=home] .ds-home-grid :is([data-art=level],[data-art=savings]) .ds-tile-copy span{font-size:clamp(13px,1.25vw,21px)}
+ .ds-home-grid :is([data-art=level],[data-art=savings]) .ds-tile-action{margin:0;padding:0;border:0;background:none;box-shadow:none;font-size:22px}
+}
+@media(min-width:701px) and (max-width:970px){
+ .ds-home-grid>[data-designer],body[data-ds-home-profile=home] .ds-home-grid>[data-art=season2]{grid-column:span 6}
+ body[data-ds-home-profile=home] .ds-home-grid>[data-art=season2] .ds-tile-copy{top:30%}
+ .ds-home-grid .ds-tile-action{margin-top:.45em;padding:.4em .7em}
+}
+@media(max-width:700px){
+ body[data-ds-home-profile=home] .ds-home-grid:has(>[data-designer]){grid-template-columns:repeat(2,minmax(0,1fr))}
+ body[data-ds-home-profile=home] .ds-home-grid>[data-designer][data-art=black]{grid-column:1/-1}
+ body[data-ds-home-profile=home] .ds-home-grid>[data-designer]:is([data-art=season2],[data-art=winterfest]){grid-column:1/-1}
+ body[data-ds-home-profile=home] .ds-home-grid>[data-designer]:is([data-art=season2],[data-art=winterfest]) .ds-tile-copy{position:absolute;left:6.4%;top:30%;width:48%;padding:0}
+ body[data-ds-home-profile=home] .ds-home-grid>[data-designer]:is([data-art=season2],[data-art=winterfest]) .ds-tile-copy span{font-size:clamp(12px,3.55vw,18px)}
+ .ds-home-grid .ds-tile-action{padding:.5em .8em;margin-top:.7em}
+ .ds-home-grid :is([data-art=level],[data-art=savings]) .ds-tile-action{display:none}
+}
 `;
 export const designerStatsCss=String.raw`
 body[data-ds-home-profile=home] .ds-stats-grid{gap:8px}
