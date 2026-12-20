@@ -1,49 +1,102 @@
-import {majorPickemShopItems} from './major-pickem-shop.js';
+import {readFileSync} from 'node:fs';
+import {registerDecorativeArtwork} from './decorative-artwork.js';
+import {designerStatsCss} from './home-designer-art.js';
+import {homePublicStatsHtml,homePublicStatsCss,homePublicStatsScript} from './home-public-stats.js';
+import {brandLogoUrl} from './site-branding.js';
 
-// Existing game item artwork; no catalog request or animation loop in JavaScript.
-const steam='https://community.steamstatic.com/economy/image/';
-const art=[0,5,1,2,8,7].map(i=>steam+majorPickemShopItems[i].image+'/256x192');
-const caseArt='/predict/major-bronze-case.webp';
-const gloveArt=steam+'i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5T441rsfhr9kYDl7h1I4_utY5t-NPmHDW-VxdFxouRsQRa0hxg-jDGMnYftb3mXblQnWJclRuNYtETux9DlYr-wtVaK2IsTmCT-jC4Y6ihjtr0FUaA7uvqAQikoKDk/256x192';
+const mascot=registerDecorativeArtwork(readFileSync(new URL('../assets/home/mascot.webp',import.meta.url)),'webp');
 const svg=(path:string)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const twitch=svg('<path d="M4 3h17v12l-5 5h-4l-3 3v-3H4V3zM8 3v15h4l3-3h3l3-3V3M13 7v5m4-5v5"/>');
-const link=svg('<path d="m10 13 4-4m-6 8-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m2 0 2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" transform="translate(1 0)"/>');
-const chat=svg('<path d="M21 11a9 9 0 0 1-9 9H8l-5 2 1.5-5A9 9 0 1 1 21 11Z"/><path d="M8 11h.01m4 0h.01m4 0h.01"/>');
-const trophy=svg('<path d="M7 3h10v8a5 5 0 0 1-10 0V3ZM7 5H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4M12 16v5m-5 0h10"/>');
-const steps=[['Войди через Twitch','Система узнает твой Twitch-аккаунт.',twitch],['Добавь Trade URL','Он понадобится для получения выигранного скина.',link],['Пиши в чат','Сообщение в текущем раунде делает тебя участником.',chat],['Выигрывай','Победитель определяется автоматически.',trophy]];
-const skins=[art[0],art[1],gloveArt,art[3],art[4],caseArt,art[5],art[2]];
-export const homeLandingMarkup=`<div class="page dropso-landing"><div class="landing-decor" aria-hidden="true"><div class="landing-watermark"></div>${skins.map((src,i)=>`<span class="landing-skin skin-${i+1}" style="--skin:url('${src}')"></span>`).join('')}</div><div class="nav landing-kicker">CS2 GIVEAWAYS <span>•</span> TWITCH</div><main class="hero"><section class="landing-intro"><div class="eyebrow"><i></i> Розыгрыши во время стрима</div><h1>Смотри стрим.<br><em>Забирай CS2-скины.</em></h1><p class="lead">Авторизуйся через Twitch, добавь Steam Trade URL и участвуй в автоматических розыгрышах прямо во время стрима.</p><button class="login" id="login" type="button">${twitch}<span>Войти через Twitch</span>${svg('<path d="M4 12h15m-6-6 6 6-6 6"/>')}</button></section><aside class="panel landing-steps" aria-labelledby="landingStepsTitle"><h3 id="landingStepsTitle">Как участвовать</h3><ol class="steps">${steps.map(([title,description,icon],i)=>`<li class="step"><span class="landing-step-icon">${icon}</span><div><b>0${i+1} · ${title}</b><p>${description}</p></div></li>`).join('')}</ol></aside></main></div>`;
+const steps=[
+ ['Войди через Twitch','Отдельный пароль не нужен.'],
+ ['Добавь Steam Trade URL','Укажи ссылку на обмен в профиле, чтобы получить скин.'],
+ ['Напиши в чат стрима','Оставь сообщение в текущем раунде розыгрыша.']
+];
+const winter='<a class="guest-winter" href="/winterfest"><span><strong>WINTERFEST 2026</strong>Новогодний розыгрыш · 30 призов</span><b>Подробнее →</b></a>';
 
-export const homeLandingCss=String.raw`
-body[data-dropso-page=landing]{background:#0d0c19!important;color:#f7f3ff}
-body[data-dropso-page=landing]>.dropso-site-header{background:#10101c!important;border-bottom:1px solid #63349b44;padding-inline:max(22px,calc((100% - 1490px)/2))!important;min-height:60px}
-body[data-dropso-page=landing]>.dropso-site-header .dropso-site-shortcuts:empty{display:none}
-body[data-dropso-page=landing] .dropso-landing{position:relative;isolation:isolate;overflow:hidden;flex:1;min-height:0;background:radial-gradient(ellipse at 50% 35%,#33205b66,transparent 56%),radial-gradient(ellipse at 14% 75%,#31145250,transparent 35%),radial-gradient(ellipse at 83% 90%,#43207c42,transparent 31%),#111020}
-.dropso-landing .landing-decor{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;contain:strict}
-.dropso-landing .landing-watermark{position:absolute;width:min(430px,33vw);height:min(430px,33vw);left:47%;top:7%;transform:translateX(-50%) rotate(-8deg);background:linear-gradient(150deg,#9d54ef,#3d146e);mask:url('/pwa/icon/brand-logo.png') center/contain no-repeat;opacity:.13}
-.dropso-landing .landing-kicker{position:relative;z-index:1;width:min(1140px,calc(100% - 64px));justify-content:flex-start;gap:7px;padding:30px 0 0!important;font-size:12px!important;letter-spacing:.16em;color:#c7bfd9!important;font-weight:650}
-.dropso-landing .landing-kicker span{color:#a785e7}
-body[data-dropso-page=landing] .dropso-landing main.hero{position:relative;z-index:1;width:min(1140px,calc(100% - 64px));flex:1 0 auto;align-content:center;grid-template-columns:minmax(0,1.22fr) minmax(0,.92fr);gap:clamp(32px,4vw,70px);padding:42px 0 74px;margin:0 auto}
-body[data-dropso-page=landing] .dropso-landing .landing-intro{min-width:0;max-width:640px}
-.dropso-landing .eyebrow{align-items:center;gap:7px;border:1px solid #a25af0;box-shadow:0 0 13px #9a48e830,inset 0 0 12px #7f39ce22;background:#1d142b;color:#eee7ff;padding:9px 13px;font-size:13px;letter-spacing:0}
-.dropso-landing .eyebrow i{height:6px;width:6px;background:#d096ff;box-shadow:0 0 8px #c480ff;border-radius:50%}
-body[data-dropso-page=landing] .dropso-landing .hero h1{font-size:clamp(43px,4.9vw,75px);line-height:1.02;font-weight:900;letter-spacing:-.054em;margin:24px 0 22px;color:#faf7ff}
-.dropso-landing h1 em{color:#c79bff;background:linear-gradient(175deg,#ebd3ff 8%,#ad70f0 85%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-body[data-dropso-page=landing] .dropso-landing .lead{max-width:610px;font-size:clamp(16px,1.5vw,19px);line-height:1.6;color:#bcb4cc;margin:0 0 25px}
-body[data-dropso-page=landing] .dropso-landing .login{display:inline-flex;align-items:center;justify-content:center;gap:13px;min-height:56px;padding:14px 22px;font-size:17px;line-height:1.2;font-weight:800;border:1px solid #b46af8;border-radius:12px;color:white;background:linear-gradient(180deg,#9d51f6,#641dcc);box-shadow:0 9px 28px #7025bb44,inset 0 1px 0 #ffffff30;transition:transform .15s,box-shadow .15s}
-.dropso-landing .login:hover{transform:translateY(-2px);box-shadow:0 12px 36px #a14cf677}.dropso-landing .login:focus-visible{outline:3px solid #e7ceff;outline-offset:4px}.dropso-landing .login svg{width:27px;height:27px;flex:none}.dropso-landing .login svg:last-child{width:22px;margin-left:4px}
-body[data-dropso-page=landing] .dropso-landing .landing-steps{background:linear-gradient(150deg,#271936e8,#171426f5 66%);border:1px solid #9256cf;border-radius:21px;padding:25px;box-shadow:0 0 29px #7936c329,inset 0 1px 16px #8b3cd02d;min-width:0}
-body[data-dropso-page=landing] .dropso-landing .landing-steps h3{margin:0 0 20px;font-size:clamp(23px,2.1vw,30px);font-weight:850;letter-spacing:-.035em;line-height:1.2;color:#faf6ff}
-.dropso-landing .steps{list-style:none;margin:0;padding:0;display:grid;gap:11px}
-body[data-dropso-page=landing] .dropso-landing .step{display:grid;grid-template-columns:49px minmax(0,1fr);gap:14px;align-items:center;padding:13px 12px;min-height:76px;border:1px solid #5b476d55;border-radius:13px;background:linear-gradient(135deg,#2b2540,#211d31);box-shadow:inset 0 1px 0 #ffffff07;color:#bdb5cb}
-.dropso-landing .step b{font-size:15px;line-height:1.3;color:#f7f1ff}.dropso-landing .step p{font-size:13px;line-height:1.45;margin:4px 0 0;color:#bdb5cb;overflow-wrap:anywhere}
-.dropso-landing .landing-step-icon{width:49px;height:49px;display:grid;place-items:center;border-radius:11px;background:linear-gradient(150deg,#6a35aa,#3e2169);color:#d2a6ff;box-shadow:inset 0 1px 0 #e3b8ff22}.dropso-landing .landing-step-icon svg{width:27px;height:27px}
-.dropso-landing .landing-skin{position:absolute;left:var(--x);top:0;width:var(--size);aspect-ratio:4/3;background:var(--skin) center/contain no-repeat;opacity:0;filter:drop-shadow(0 0 12px #8a4bc971);animation:landingFall var(--duration) linear infinite;animation-delay:var(--delay);will-change:transform,opacity;transform:translate3d(0,-160px,0) rotate(var(--angle))}
-.dropso-landing .skin-1{--x:1%;--size:clamp(120px,16vw,270px);--duration:29s;--delay:-7s;--angle:-18deg;--opacity:.55;--drift:25px}.dropso-landing .skin-2{--x:2%;--size:clamp(125px,16vw,280px);--duration:34s;--delay:-25s;--angle:12deg;--opacity:.5;--drift:-25px}.dropso-landing .skin-3{--x:4%;--size:clamp(85px,10vw,165px);--duration:31s;--delay:-17s;--angle:-24deg;--opacity:.25;--drift:-30px}.dropso-landing .skin-4{--x:86%;--size:clamp(100px,12vw,190px);--duration:28s;--delay:-6s;--angle:20deg;--opacity:.52;--drift:24px}.dropso-landing .skin-5{--x:84%;--size:clamp(140px,16vw,260px);--duration:34s;--delay:-17s;--angle:17deg;--opacity:.54;--drift:-20px}.dropso-landing .skin-6{--x:88%;--size:clamp(65px,8vw,130px);--duration:31s;--delay:-24s;--angle:-13deg;--opacity:.5;--drift:16px}.dropso-landing .skin-7{--x:86%;--size:clamp(75px,10vw,150px);--duration:39s;--delay:-34s;--angle:-25deg;--opacity:.34;--drift:-25px}.dropso-landing .skin-8{--x:0%;--size:clamp(80px,10vw,155px);--duration:38s;--delay:-33s;--angle:15deg;--opacity:.2;--drift:10px}
-@keyframes landingFall{0%{transform:translate3d(0,-200px,0) rotate(var(--angle));opacity:0}12%,82%{opacity:var(--opacity)}100%{transform:translate3d(var(--drift),max(740px,100vh),0) rotate(calc(var(--angle) + 12deg));opacity:0}}
-body[data-dropso-page=landing] #d1psyFooter{width:min(1490px,calc(100% - 42px));max-width:1490px;margin:0 auto;border-color:#8050bf4d;padding:22px 8px 18px;background:transparent}
-@media(max-width:1550px){.dropso-landing .landing-skin{--opacity:.18;filter:drop-shadow(0 0 10px #9658e045)}.dropso-landing .landing-watermark{opacity:.09}}
-@media(max-width:850px){body[data-dropso-page=landing] .dropso-landing main.hero{width:min(600px,calc(100% - 36px));grid-template-columns:minmax(0,1fr);gap:30px;padding:30px 0 42px}.dropso-landing .landing-kicker{width:min(600px,calc(100% - 36px));padding-top:24px!important}.dropso-landing .landing-watermark{width:65vw;height:65vw;left:75%;top:4%}.dropso-landing .landing-skin{display:none;background-image:none;animation:none}.dropso-landing .skin-1,.dropso-landing .skin-5{display:block;background:var(--skin) center/contain no-repeat;animation:landingFall var(--duration) linear infinite;animation-delay:var(--delay);--opacity:.13;--size:135px}.dropso-landing .skin-5{--x:72%}body[data-dropso-page=landing] .dropso-landing .hero h1{font-size:clamp(40px,8.7vw,57px);margin:20px 0 18px}body[data-dropso-page=landing] .dropso-landing .lead{font-size:16px}body[data-dropso-page=landing] .dropso-landing .landing-steps{padding:18px}body[data-dropso-page=landing] .dropso-landing .login{font-size:16px;min-height:54px}}
-@media(max-width:420px){body[data-dropso-page=landing] .dropso-landing .login{width:100%}.dropso-landing .step{gap:10px!important;grid-template-columns:43px minmax(0,1fr)!important}.dropso-landing .landing-step-icon{width:43px;height:43px}.dropso-landing .landing-step-icon svg{width:23px;height:23px}}
-@media(prefers-reduced-motion:reduce){.dropso-landing .landing-skin{animation:none!important;will-change:auto;transform:translateY(var(--static,90px)) rotate(var(--angle));opacity:.17}.dropso-landing .skin-2,.dropso-landing .skin-5{--static:260px}.dropso-landing .skin-3,.dropso-landing .skin-6{--static:430px}.dropso-landing .skin-7,.dropso-landing .skin-8{--static:590px}.dropso-landing .login{transition:none;transform:none!important}}
+export function homeLandingMarkup(now=Date.now()){
+ const showWinter=now>=Date.parse('2026-12-06T21:00:00Z')&&now<Date.parse('2026-12-31T21:00:00Z');
+ return `<div class="page dropso-landing">
+ <header class="guest-top">
+  <a class="guest-logo" href="/"><img src="${brandLogoUrl}" alt="" width="44" height="44">Dropso</a>
+  <a href="#how">Как участвовать</a><a href="/rules">Правила</a>
+  <a class="guest-enter" href="#login">${twitch} Войти</a>
+ </header>
+ <main class="guest-main">
+  <section class="guest-hero">
+   <div class="guest-badge">Розыгрыши на Twitch</div>
+   <h1>Смотри стримы.<br><em>Выигрывай скины CS2</em></h1>
+   <p>Участвуй в розыгрышах на стримах партнёров Dropso.</p>
+   <button class="login" id="login" type="button">${twitch} Продолжить через Twitch ${svg('<path d="M4 12h15m-6-6 6 6-6 6"/>')}</button>
+   <small>Впервые здесь? Создадим профиль при входе.</small>
+  </section>
+  <h2 class="guest-live">Лайв-статистика</h2>
+  ${homePublicStatsHtml}
+  <h2 id="how">Как участвовать</h2>
+  <ol class="guest-steps">${steps.map(([title,text],i)=>`<li class="step"><span>${i+1}</span><div><b>${title}</b><p>${text}</p></div></li>`).join('')}</ol>
+  ${showWinter?winter:''}
+ </main>
+ </div>${homePublicStatsScript}`;
+}
+
+export const homeLandingCss=homePublicStatsCss+designerStatsCss.replaceAll('body[data-ds-home-profile=home]','.dropso-landing')+String.raw`
+body[data-dropso-page=landing]{background:#0d0c20;color:#faf8ff}
+body[data-dropso-page=landing] .dropso-landing{width:min(1450px,92%);margin:0 auto;min-height:0;padding:0 0 18px;font-family:Inter,system-ui,sans-serif}
+.dropso-landing a{color:inherit;text-decoration:none}
+.dropso-landing .guest-top,.guest-logo,.guest-enter,.guest-badge,.guest-live,.guest-winter{display:flex;align-items:center}
+.dropso-landing .guest-top{gap:clamp(16px,2.4vw,40px);padding:6px 6px 9px;border-bottom:1px solid #9750b9;font-size:clamp(14px,1.08vw,18px);font-weight:620}
+.guest-logo{margin-right:auto;gap:8px;font-size:clamp(22px,1.9vw,30px);font-style:italic;font-weight:950}
+.guest-enter,.guest-badge{border:1px solid #d598ff;box-shadow:0 0 12px #b540f45e,inset 0 0 12px #b540f42e;border-radius:12px;padding:7px 20px;gap:10px;background:#1a102f}
+.guest-enter svg{width:24px;height:24px}
+.dropso-landing .guest-main{display:block;width:100%;margin:0;padding:0}
+.guest-hero{position:relative;isolation:isolate;overflow:hidden;border:1px solid #9a62c7;border-radius:20px;margin-top:18px;padding:clamp(18px,1.55vw,25px) 4%;background:#13092b}
+.guest-hero:before{content:'';position:absolute;inset:0;z-index:-1;background:url(${mascot}) 44% 51% / auto 135% no-repeat}
+.guest-badge{width:fit-content;font-weight:750;border-radius:30px;font-size:clamp(13px,1.05vw,17px);padding:5px 16px}
+.guest-badge:before,.guest-live:before{content:'';width:.58em;height:.58em;background:#00f7aa;border-radius:100%;box-shadow:0 0 12px #00ffa7}
+.dropso-landing .guest-hero h1{margin:.16em 0;letter-spacing:-.046em;font-weight:950;font-size:min(3.82vw,60px);line-height:1.04;color:white;text-shadow:0 2px 6px #0f0527}
+.guest-live:not(:has(+.ds-home-stats[data-state=live])):before{background:#aaa0c5;box-shadow:none}
+.guest-hero h1 em{font-style:normal;color:#e099ff}
+.dropso-landing .guest-hero p,.guest-hero small{display:block;margin:0;color:#e2d9f6;line-height:1.35;font-size:clamp(14px,1.25vw,20px)}
+.dropso-landing .guest-hero .login,.guest-winter b{display:inline-flex;align-items:center;justify-content:center;gap:.65em;padding:.6em 1.25em;color:white;border:1px solid #c17bff;background:linear-gradient(115deg,#ab4aff,#7d20e9);box-shadow:0 0 20px #9a2cfd50,inset 0 0 12px #e0adff55;border-radius:14px;font:800 clamp(16px,1.42vw,23px)/1.3 system-ui;cursor:pointer;text-decoration:none}
+.dropso-landing .guest-hero .login{margin:.85em 0 .4em}
+.guest-hero .login svg{width:1.4em;height:1.4em;flex:none}
+.guest-hero small{font-size:clamp(13px,1.04vw,17px)}
+.dropso-landing :is(a,button):focus-visible{outline:3px solid #ffd583;outline-offset:3px}
+.dropso-landing :is(a,button):hover{filter:brightness(1.16)}
+.dropso-landing h2{margin:14px 4px 7px;font-size:clamp(21px,1.8vw,30px);font-weight:850;line-height:1.18;gap:12px;color:#faf8ff}
+.dropso-landing .guest-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:16px;border:1px solid #635880;background:linear-gradient(120deg,#211f40,#171734);margin:0;padding:18px 0;list-style:none}
+.dropso-landing .guest-steps .step{display:flex;align-items:center;gap:1em;padding:0 6%;border:0;border-radius:0;background:none;margin:0;text-align:left}
+.guest-steps .step+.step{border-left:1px solid #686389}
+.guest-steps .step>span{display:grid;place-items:center;flex:none;width:2em;height:2em;border-radius:50%;background:linear-gradient(120deg,#d9a8ff,#aa65ff);color:#160827;font-size:clamp(18px,1.5vw,25px);font-weight:850}
+.guest-steps b{font-size:clamp(16px,1.3vw,21px)}
+.dropso-landing .guest-steps p{margin:4px 0 0;line-height:1.35;font-size:clamp(13px,.97vw,16px);color:#ddd9f1}
+.guest-winter{justify-content:space-between;margin-top:16px;border-radius:18px;padding:1.4% 7%;border:1px solid #7168d5;background:linear-gradient(90deg,#0d1449e8,transparent 65%),url(/winterfest/art.webp) center 46%/cover;font-size:clamp(15px,1.4vw,23px);text-shadow:0 2px 5px #09052a}
+.guest-winter strong{display:block;font-weight:950;font-size:clamp(26px,3.3vw,52px);font-style:italic;line-height:1.1}
+.guest-winter b{font-size:clamp(15px,1.2vw,20px)}
+@media(min-width:761px) and (max-width:1130px){
+ .guest-hero:before{background-position:41% 51%}
+ .guest-hero p{max-width:49%}
+ .dropso-landing .guest-steps .step{padding:0 4%;gap:8px}
+}
+@media(max-width:760px){
+ body[data-dropso-page=landing] .dropso-landing{width:94%}
+ .dropso-landing .guest-top{padding:8px 0;gap:12px;font-size:13px;flex-wrap:wrap}
+ .guest-logo{gap:3px;font-size:19px}.guest-logo img{width:30px;height:30px}
+ .guest-enter{padding:6px 10px;gap:5px}
+ .guest-hero{padding:calc(47vw + 8px) 5% 18px;margin-top:12px}
+ .guest-hero:before{bottom:auto;height:49vw;background:linear-gradient(transparent 74%,#13092b),url(${mascot}) right 51%/204% auto no-repeat}
+ .guest-badge{position:absolute;top:10px;left:10px;font-size:11px;padding:5px 9px}
+ .dropso-landing .guest-hero h1{font-size:min(7vw,46px);margin:0 0 12px}
+ .dropso-landing .guest-hero .login{width:100%;padding:13px 4px;font-size:clamp(14px,4vw,19px);gap:.4em}
+ .guest-hero small{text-align:center;font-size:12px}
+ .dropso-landing .guest-steps{grid-template-columns:1fr;padding:0 14px}
+ .dropso-landing .guest-steps .step{padding:14px 0}
+ .guest-steps .step+.step{border:0;border-top:1px solid #686389}
+ .guest-winter{align-items:flex-start;flex-direction:column;gap:14px;padding:20px;background-image:linear-gradient(90deg,#090e3be8,#100b3980 72%,transparent),url(/winterfest/art.webp);background-position:60% center}
+ .guest-winter b{padding:8px 14px}
+ .guest-winter span{max-width:85%;text-shadow:0 1px 5px #09052a,0 1px 4px #09052a}
+ .guest-winter strong{font-size:clamp(21px,6.6vw,32px)}
+}
+@media(max-width:490px){.guest-top a[href="/rules"]{display:none}}
+@media(max-width:360px){.guest-enter svg{display:none}.guest-top a[href="#how"]{font-size:11px}}
 `;

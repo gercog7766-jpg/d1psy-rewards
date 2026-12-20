@@ -194,7 +194,12 @@ test('full app: PWA metadata, device-only relaunch, expired/revoked login and lo
  try{
   await waitForTestServer(base,server);
   const home=await(await fetch(base+'/')).text();assert(home.includes('href="/manifest.webmanifest"'));assert.match(home,/data-dropso-page="landing"/);
-  assert.equal((home.match(/id="login"/g)||[]).length,1);assert.match(home,/class="page dropso-landing"/);assert.equal((home.match(/class="landing-skin skin-\d+"/g)||[]).length,8);assert.equal((home.match(/class="step"/g)||[]).length,4);assert.match(home,/prefers-reduced-motion:reduce/);assert.match(home,/action="\/legal\/accept"/);assert.match(home,/id="termsRules"/);assert.match(home,/id="adult"/);
+  assert.equal((home.match(/id="login"/g)||[]).length,1);assert.match(home,/class="page dropso-landing"/);assert.doesNotMatch(home,/class="landing-skin/);
+  assert.equal((home.match(/class="step"/g)||[]).length,3);
+  assert.equal((home.match(/class="ds-stat-card"/g)||[]).length,4);
+  assert.match(home,/href="#login"/);
+  assert.match(home,/id="dsHomeStatsScript"/);
+  assert.match(home,/action="\/legal\/accept"/);assert.match(home,/id="termsRules"/);assert.match(home,/id="adult"/);
   const page=await fetch(base+'/account',{headers:{Cookie:legacy}});const html=await page.text();assert(html.includes('<dialog id="d1PwaPanel"'));assert(html.includes('id="d1PwaOpen"'));assert(!html.includes('<section id="d1PwaPanel"'));assert.equal((html.match(/href="\/manifest.webmanifest"/g)||[]).length,1);
   assert(!page.headers.getSetCookie().some(c=>c.startsWith('rewards_device=')),'legacy sessions cannot renew without OAuth');
   const consent='d1psy_consent='+signed({v:'2026-11-02-rules1',terms:true,rules:true,privacy:true,adult:true});
