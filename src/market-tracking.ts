@@ -27,7 +27,16 @@ export function installMarketTracking(app:Express,db:SupabaseClient,user:Request
     db.from('dropso_market_jobs').select('order_id',{count:'exact',head:true}).eq('state','review')
    ]);
    if(history.error||pilot.error||disputes.error)throw Error();
-   const items=(history.data||[]).map(j=>({...j,label:marketLabel(j)}));
+   const jobs=history.data||[];
+   const actors=[...new Set(jobs.map(j=>String(j.actor)))];
+   const names=new Map<string,{login:string,display:string}>();
+   if(actors.length){
+    const users=await db.from('rewards_users').select('twitch_user_id,twitch_login,twitch_display_name').in('twitch_user_id',actors);
+    for(const u of users.data||[])names.set(String(u.twitch_user_id),{
+     login:u.twitch_login?.trim()||'',display:u.twitch_display_name?.trim()||''
+    });
+   }
+   const items=jobs.map(j=>({...j,label:marketLabel(j),recipient:names.get(String(j.actor))||null}));
    const day=items.filter(j=>Date.parse(j.reserved)>Date.now()-86400000);
    res.json({attemptLimit:pilot.data?.daily_attempts??5,coinLimit:pilot.data?.daily_coins??250,disputes:disputes.count,scope:pilot.data?.public_delivery?'Все пользователи':'Только владелец',active:!disputes.count&&Date.parse(pilot.data?.expires)>Date.now(),items,count:day.length,coins:day.filter(j=>j.state!=='manual').reduce((n,j)=>n+j.coins,0)});
   }catch{res.sendStatus(503)}
@@ -51,7 +60,9 @@ export const marketAdminJs=`(()=>{
    const r=await fetch('/api/admin/market-delivery',{cache:'no-store'});
    if(!r.ok)throw Error();
    const d=await r.json();
-   total.textContent=(d.scope||'')+(d.disputes?' · Спорных: '+d.disputes:'')+' · '+(d.active?'Приём включён':'Приём приостановлен')+' · За 24 ч на весь сайт: '+d.count+' / '+d.attemptLimit+' попыток · '+d.coins+' / '+d.coinLimit+' монет · До 50 за предмет';
+   const waiting=d.items.some(j=>j.state==='checking'&&!j.reason?.startsWith('settlement:'));
+   const intake=d.disputes?'Приём приостановлен':waiting?'Ожидаем подтверждения обмена':d.active?'Приём включён':'Приём приостановлен';
+   total.textContent=(d.scope||'')+(d.disputes?' · Спорных: '+d.disputes:'')+' · '+intake+' · За 24 ч на весь сайт: '+d.count+' / '+d.attemptLimit+' попыток · '+d.coins+' / '+d.coinLimit+' монет · До 50 за предмет';
    body.replaceChildren();
    if(!d.items.length)total.textContent+=' · Заявок пока нет';
    for(const j of d.items){
@@ -63,7 +74,15 @@ export const marketAdminJs=`(()=>{
     const status=cell(j.label+(reason&&!/^(settlement|confirmed):/.test(reason)?' · '+reason:''));
     status.style.color=j.state==='review'?'#ffbf68':j.label==='Получен'?'#57dfac':'inherit';
     cell(j.coins+' мон. · '+(j.paid_kopecks!=null?'':'до ')+((j.paid_kopecks??j.cap)/100).toFixed(2)+' ₽');
-    cell('Twitch '+j.actor+' · Steam '+j.partner);
+    const login=j.recipient?.login||'',display=j.recipient?.display||'';
+    const recipient=cell('');
+    const nick=document.createElement('strong');
+    nick.textContent=display||login||'Ник недоступен';
+    if(login&&display&&login.toLowerCase()!==display.toLowerCase())nick.textContent+=' (@'+login+')';
+    const ids=document.createElement('small');
+    ids.style.cssText='display:block;opacity:.76;margin-top:3px';
+    ids.textContent='Twitch '+j.actor+' · Steam '+j.partner;
+    recipient.append(nick,ids);
     cell(j.trade_id||'—');cell(date(j.protected_until));cell(date(j.checked));
    }
   }catch{total.textContent='Не удалось обновить историю Market'}
