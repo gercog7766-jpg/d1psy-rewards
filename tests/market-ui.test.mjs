@@ -112,6 +112,22 @@ test('full shop UI: variant favorites, goal, budget/quality filters, sort, persi
   assert.equal(names.size,products.length);assert(q('#pager [aria-label="Следующая страница"]').disabled);q('#pager [data-p="1"]').click();assert.equal(cards().length,24);assert(q('#pager [aria-label="Предыдущая страница"]').disabled);
   q('#search').value='Page 01';q('#search').dispatchEvent(new w.Event('input'));assert.equal(cards().length,1);assert(q('#pager .shop-page-info').textContent.includes('1–1 из 1'));assert(q('#pager [aria-label="Следующая страница"]').disabled);
   q('#search').value='';q('#search').dispatchEvent(new w.Event('input'));q('#pager [aria-label="Следующая страница"]').click();w.document.querySelector('#grid').style.gridTemplateColumns='repeat(4,minmax(0,1fr))';w.dispatchEvent(new w.Event('resize'));await pause(180);assert.equal(cards().length,16);assert.equal(q('#pager [aria-current="page"]').dataset.p,'2');
+  for(const [price,count] of [[5,192],[6,79],[7,12]]){
+   for(let i=1;i<=count;i++)products.push({id:randomUUID(),name:'AK-47 | Budget'+price+'-'+String(i).padStart(3,'0'),image_url:'/skin.png',price_coins:price,stock:null});
+  }
+  w=await mount();
+  const search=value=>{q('#search').value=value;q('#search').dispatchEvent(new w.Event('input'))};
+  search('Budget');
+  assert(q('#pager .shop-page-info').textContent.includes('из 32'));
+  const listed=[];
+  for(let n=0;n<10;n++){
+   listed.push(...cards().map(c=>c.textContent));
+   const next=q('#pager [aria-label="Следующая страница"]');
+   if(next.disabled)break;
+   next.click();
+  }
+  for(const [price,count] of [[5,10],[6,10],[7,12]])assert.equal(listed.filter(name=>name.includes('Budget'+price+'-')).length,count);
+  search('Budget5-192');assert.equal(cards().length,1);
   assert.deepEqual(errors,[]);
  }catch(error){console.error('MARKET REGRESSION DETAIL',error.stack);throw error;}finally{dom?.window.close();await stopTestServer(server);mock.closeAllConnections();await new Promise(r=>mock.close(r));}
 });

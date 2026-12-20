@@ -31,7 +31,17 @@ function marketRows(){var out=[],originalQ=q,originalSel=sel,cache={};marketFilt
   var wearRank=['FT','WW','BS','MW','FN'],kindRank=['normal','stattrak','souvenir'];options.sort(function(a,b){return kindRank.indexOf(a.kind)-kindRank.indexOf(b.kind)||wearRank.indexOf(a.wear)-wearRank.indexOf(b.wear)||Number(a.price)-Number(b.price)||String(a.variantId).localeCompare(String(b.variantId))});var selected=options[0];
   var row=marketAsItem(x,selected);if(marketPass(row)){row._marketChecked=true;out.push(row)}
  });
- out.sort(function(a,b){var ap=a._market.price,bp=b._market.price;if(ap==null)return bp==null?0:1;if(bp==null)return -1;return (marketSort==='desc'?-1:1)*(Number(ap)-Number(bp))||String(a.name).localeCompare(String(b.name),'ru')||String(a._market.variantId||a.id).localeCompare(String(b._market.variantId||b.id))});return out;}finally{q=originalQ;sel=originalSel;marketFilters=null}
+ out.sort(function(a,b){var ap=a._market.price,bp=b._market.price;if(ap==null)return bp==null?0:1;if(bp==null)return -1;return (marketSort==='desc'?-1:1)*(Number(ap)-Number(bp))||String(a.name).localeCompare(String(b.name),'ru')||String(a._market.variantId||a.id).localeCompare(String(b._market.variantId||b.id))});
+ // Cap each price across the filtered catalog, before the pager slices it.
+ if(marketView==='favorites')return out;
+ var five=0,six=0;
+ return out.filter(function(row){
+  var price=Number(row._market.price);
+  if(price===5)return ++five<=10;
+  if(price===6)return ++six<=10;
+  return true;
+ });
+ }finally{q=originalQ;sel=originalSel;marketFilters=null}
 }
 function marketActionButtons(v,modalMode){var f=marketFav(v),goal=marketGoal(),isGoal=!!(f&&goal&&f.id===goal.id),disabled=marketBusy||!marketState||!marketVariantsReady;
  var common=' data-market-item="'+marketEsc(v.itemId)+'" data-market-variant="'+marketEsc(v.variantId||'')+'" '+(disabled?'disabled':'');
