@@ -6,6 +6,7 @@ create table public.dropso_market_pilot (
 create table public.dropso_market_jobs (
  order_id uuid primary key references public.rewards_orders(id),
  actor text not null, partner text not null, hash_name text not null,
+ coins int not null check(coins between 1 and 50),
  cap int not null check(cap between 1 and 5000),
  reserved timestamptz not null default clock_timestamp(),
  state text not null default 'queued' check(state in ('queued','checking','review','manual','sent')),
@@ -17,7 +18,7 @@ revoke all on public.dropso_market_jobs,public.dropso_market_pilot from public,a
 grant select,insert,update on public.dropso_market_pilot to service_role;
 grant select,update on public.dropso_market_jobs to service_role;
 
-create function public.dropso_market_route() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+create function public.dropso_market_route() returns trigger language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
 declare c dropso_market_pilot; h text; cost int; n int; spent bigint;
 begin
  if new.status is distinct from 'pending' or not coalesce(new.price_coins between 1 and 50,false) then return new; end if;
@@ -27,8 +28,8 @@ begin
  for update of p;
  if not found then return new; end if;
  if exists(select from dropso_market_jobs where partner=c.partner and state in ('queued','checking','review')) then return new; end if;
- select count(*),coalesce(sum(cap),0) into n,spent from dropso_market_jobs where reserved>clock_timestamp()-interval '24 hours';
- if n>=5 then return new; end if;
+ select count(*),coalesce(sum(coins),0) into n,spent from dropso_market_jobs where state <> 'manual' and reserved>clock_timestamp()-interval '24 hours';
+ if n>=5 or spent+new.price_coins>250 then return new; end if;
  select min(v.market_hash_name),min(floor(new.price_coins*10000::numeric/(100+s.markup)))::int into h,cost
  from rewards_shop_items i join rewards_shop_item_variants v on v.shop_item_id=i.id
  cross join rewards_market_catalog_settings s
@@ -38,13 +39,13 @@ begin
  and v.available and v.market_seen_at>now()-interval '3 hours' and v.market_hash_name<>''
  and v.market_rub>0 and v.market_rub*100<=floor(new.price_coins*10000::numeric/(100+s.markup))
  having count(*)=1;
- if h is null or cost is null or spent+cost>50000 then return new; end if;
- insert into dropso_market_jobs(order_id,actor,partner,hash_name,cap) values(new.id,c.actor,c.partner,h,cost);
+ if h is null or cost is null then return new; end if;
+ insert into dropso_market_jobs(order_id,actor,partner,hash_name,coins,cap) values(new.id,c.actor,c.partner,h,new.price_coins,cost);
  return new;
 end $$;
 create trigger dropso_route after insert on public.rewards_orders for each row execute function public.dropso_market_route();
 
-create function public.dropso_market_guard() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+create function public.dropso_market_guard() returns trigger language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
 declare k uuid;
 begin
  if tg_table_name='rewards_orders' then k:=old.id; else k:=new.order_id; end if;

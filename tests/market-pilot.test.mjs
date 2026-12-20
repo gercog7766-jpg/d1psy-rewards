@@ -56,6 +56,7 @@ test('pilot routes new orders only, locks dispatch, limits five per rolling day'
   await db.exec("update dropso_market_jobs set state='checking' where state='queued';select dropso_market_finish(order_id) from dropso_market_jobs;");
  }
  await add();assert.equal(await count(),5);
+ assert.equal((await db.query('select sum(coins)::int as total from dropso_market_jobs')).rows[0].total,250);
  assert.equal((await db.query("select id from rewards_orders where status='sent'")).rows.length,5);
  await db.exec("update dropso_market_jobs set reserved=now()-interval '25 hours'");
  await add();assert.equal(await count(),6);
