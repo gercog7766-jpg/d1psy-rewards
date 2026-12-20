@@ -132,10 +132,13 @@ test('admin history renders protected trade, amounts and untrusted strings as te
   const job={state:'checking',reason:'settlement:2345',hash_name:'<img src=x>',trade_id:'2345',coins:9,paid_kopecks:700,cap:750};
   assert.equal(marketLabel(job),'Получен');
   assert.equal(marketLabel({...job,state:'review'}),'На проверке');
-  w.fetch=async()=>({ok:true,json:async()=>({active:true,count:1,coins:9,items:[{...job,label:marketLabel(job)}]})});
+  w.fetch=async()=>({ok:true,json:async()=>({active:true,count:1,coins:9,items:[{...job,actor:'11',partner:'222',recipient:{display:'Игрок',login:'player'},label:marketLabel(job)},{...job,actor:'33',partner:'444',label:marketLabel(job)}]})});
   w.eval(marketAdminJs);
   await new Promise(resolve=>setTimeout(resolve,10));
   const table=w.document.querySelector('tbody');
+  assert.equal(table.rows[0].cells[4].querySelector('strong').textContent,'Игрок (@player)');
+  assert.equal(table.rows[0].cells[4].querySelector('small').textContent,'Twitch 11 · Steam 222');
+  assert.match(table.rows[1].cells[4].textContent,/Ник недоступен.*Twitch 33/);
   assert.match(table.textContent,/Получен/);assert.match(table.textContent,/7.00 ₽/);
   assert.match(table.textContent,/2345/);assert.equal(table.querySelector('img'),null);
  }finally{dom.window.close()}
