@@ -96,7 +96,7 @@ const twitchAuth=twitchSession(db,{clientId:TWITCH_CLIENT_ID,clientSecret:TWITCH
 async function expireTwitch(req:express.Request,res:express.Response){
  res.set({'Cache-Control':'private,no-store','X-Dropso-Reauth':'1'});
  try{await deviceLogin.end(req,res)}catch{res.status(503).send('Не удалось завершить сеанс. Повтори вход позже.');return}
- if(req.path.startsWith('/api/'))res.status(401).json({error:'twitch_reauth_required'});
+ if(req.path.startsWith('/api/')||!req.get('accept')?.includes('text/html'))res.status(401).json({error:'twitch_reauth_required'});
  else res.redirect('/login-again');
 }
 app.get('/login-again',(_q,r)=>r.set('Cache-Control','no-store').type('html').send(`<!doctype html><html lang="ru"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Вход · Dropso</title></head><body style="background:#100c19;color:#faf6ff;font:16px system-ui;display:grid;place-items:center;min-height:90vh"><main style="max-width:380px;padding:28px;border:1px solid #774ba5;border-radius:20px;background:#20142f"><b>DROPSO</b><h1>Войди снова</h1><p>Сеанс завершён. Чтобы продолжить, подтверди вход через Twitch.</p><a style="display:block;text-align:center;padding:14px;background:#7623cc;color:white;border-radius:12px" href="/auth/twitch">Войти через Twitch</a></main></body></html>`));
@@ -104,7 +104,7 @@ app.use(async(req,res,next)=>{
  if(req.path==='/logout')return next();
  if(res.locals.deviceExpired){
   res.set('X-Dropso-Reauth','1');
-  if(req.path.startsWith('/api/'))return void res.status(401).json({error:'authentication_required'});
+  if(req.path.startsWith('/api/')||!req.get('accept')?.includes('text/html'))return void res.status(401).json({error:'authentication_required'});
   return void res.redirect('/login-again');
  }
  if(!res.locals.deviceHash)return next();
