@@ -15,7 +15,7 @@ homeCardsById.set('doors',['doors','/games/three-doors','Три двери','В�
 const seasonGroups=[
  {title:'',ids:['season2','winterfest']},
  {title:'События',ids:['vault','boss','advent','wanted']},
- {title:'Игры и аукционы',ids:['doors','games','black','red']},
+ {title:'Игры и аукционы',ids:['doors','games','black']},
  {title:'Сообщество',ids:['streamers','challenges','clans','users']},
  {title:'',ids:['level','savings']}
 ];
