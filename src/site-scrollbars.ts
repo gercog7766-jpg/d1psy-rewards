@@ -1,4 +1,3 @@
-import {playerDesign} from './player-design.js';
 import {withHomeProfile} from './home-profile.js';
 import {deploymentRelease} from './deployment-release.js';
 import {withDropsoRedesign} from './dropso-redesign.js';
@@ -69,7 +68,7 @@ function decorateHtml(html:string,path:string,profile:boolean){
  page=withDropsoRedesign(page,path);
  page=withHomeProfile(page,path,profile);
  page=withMobileBottomBar(page,path);
- return withReleaseAssets(playerDesign(referenceRefreshHtml(page,path),path));
+ return withReleaseAssets(referenceRefreshHtml(page,path));
 }
 
 export function installSiteScrollbars(){
