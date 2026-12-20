@@ -1,12 +1,18 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 
-type Job={order_id:string,actor:string,partner:string,hash_name:string,cap:number,state:string,reserved:string};
-export function outcome(j:Job,response:any){
+type Job={order_id:string,actor:string,partner:string,hash_name:string,cap:number,state:string,reserved:string,checked?:string,reason?:string|null};
+export function outcome(j:Job,response:any,selfPartner?:string){
  const d=response?.data;
  if(response?.success!==true||!d)return 'checking';
- if(d.currency!=='RUB'||String(d.for)!==j.partner||d.market_hash_name!==j.hash_name||
+ const own=d.for===null && !!selfPartner && selfPartner===j.partner;
+ const previous=j.reason?.match(/^(?:settlement|confirmed):([1-9]\d*)$/)?.[1];
+ if((previous && String(d.trade_id)!==previous)||
+    d.currency!=='RUB'||(!own && String(d.for)!==j.partner)||d.market_hash_name!==j.hash_name||
     Number(d.stage)===5||d.causer||d.cancellation_reason)return 'review';
- if(Number(d.stage)===2 && Number(d.paid)>0 && Math.round(Number(d.paid)*100)<=j.cap &&
+ const valid=Number(d.paid)>0 && Math.round(Number(d.paid)*100)<=j.cap;
+ if(Number(d.stage)===1 && Number.isSafeInteger(Number(d.settlement)) && Number(d.settlement)>0 &&
+    /^[1-9]\d*$/.test(String(d.trade_id)) && valid)return 'protected';
+ if(Number(d.stage)===2 && valid && (!own||!!previous) &&
     (d.settlement===0||d.settlement==='0'||d.settlement===null))return 'sent';
  return 'checking';
 }
@@ -30,15 +36,20 @@ export function startMarketPilot(db:SupabaseClient){
  const jobs=()=>db.from('dropso_market_jobs');
  async function tick(){
   const live=process.env.DROPSO_MARKET_LIVE==='1';
-  const j:Job|undefined=ok(await jobs().select('*').eq('actor',actor!).eq('partner',partner!)
-   .in('state',['queued','checking']).order('checked',{nullsFirst:true}).limit(1))[0];
+  const rows:Job[]=ok(await jobs().select('*').eq('actor',actor!).eq('partner',partner!)
+   .in('state',['queued','checking']).order('checked',{nullsFirst:true}));
+  const j=rows.find(x=>!x.reason?.startsWith('settlement:')) ??
+   rows.find(x=>Date.now()-Date.parse(x.checked||'')>3600000 || !x.checked);
   const now=new Date().toISOString();
   if(j?.state==='checking'){
    ok(await jobs().update({checked:now}).eq('order_id',j.order_id));
-   const state=outcome(j,await market('get-buy-info-by-custom-id',{custom_id:j.order_id}));
+   const response=await market('get-buy-info-by-custom-id',{custom_id:j.order_id});
+   const state=outcome(j,response,process.env.DROPSO_MARKET_SELF_PARTNER);
    if(state==='sent')ok(await db.rpc('dropso_market_finish',{p_order:j.order_id}));
    else if(state==='review'||Date.now()-Date.parse(j.reserved)>10*86400000)
     ok(await jobs().update({state:'review',reason:'verify_market'}).eq('order_id',j.order_id).eq('state','checking'));
+   else if(state==='protected')
+    ok(await jobs().update({reason:'settlement:'+response.data.trade_id}).eq('order_id',j.order_id).eq('state','checking'));
    return;
   }
   const wallet=live?await market('get-money'):null;
