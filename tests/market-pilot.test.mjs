@@ -79,3 +79,22 @@ test('pilot routes new orders only, locks dispatch, limits five per rolling day'
  await add();assert.equal(await count(),7);
  }finally{await db.close()}
 });
+
+import {marketLabel,marketAdminHtml,marketAdminJs} from '../src/market-tracking.ts';
+import {JSDOM} from 'jsdom';
+test('admin history renders protected trade, amounts and untrusted strings as text',async()=>{
+ const dom=new JSDOM(marketAdminHtml,{runScripts:'outside-only',pretendToBeVisual:true});
+ try{
+  const w=dom.window;
+  w.document.querySelector('details').getClientRects=()=>[{}];
+  const job={state:'checking',reason:'settlement:2345',hash_name:'<img src=x>',trade_id:'2345',coins:9,paid_kopecks:700,cap:750};
+  assert.equal(marketLabel(job),'Получен');
+  assert.equal(marketLabel({...job,state:'review'}),'На проверке');
+  w.fetch=async()=>({ok:true,json:async()=>({active:true,count:1,coins:9,items:[{...job,label:marketLabel(job)}]})});
+  w.eval(marketAdminJs);
+  await new Promise(resolve=>setTimeout(resolve,10));
+  const table=w.document.querySelector('tbody');
+  assert.match(table.textContent,/Получен/);assert.match(table.textContent,/7.00 ₽/);
+  assert.match(table.textContent,/2345/);assert.equal(table.querySelector('img'),null);
+ }finally{dom.window.close()}
+});

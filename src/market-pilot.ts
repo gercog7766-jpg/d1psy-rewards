@@ -45,11 +45,18 @@ export function startMarketPilot(db:SupabaseClient){
    ok(await jobs().update({checked:now}).eq('order_id',j.order_id));
    const response=await market('get-buy-info-by-custom-id',{custom_id:j.order_id});
    const state=outcome(j,response,process.env.DROPSO_MARKET_SELF_PARTNER);
-   if(state==='sent')ok(await db.rpc('dropso_market_finish',{p_order:j.order_id}));
+   if(state==='sent'){
+    ok(await jobs().update({paid_kopecks:Math.round(Number(response.data.paid)*100),
+     trade_id:String(response.data.trade_id||'')||null}).eq('order_id',j.order_id).eq('state','checking'));
+    ok(await db.rpc('dropso_market_finish',{p_order:j.order_id}));
+    ok(await jobs().update({reason:null}).eq('order_id',j.order_id).eq('state','sent'));
+   }
    else if(state==='review'||Date.now()-Date.parse(j.reserved)>10*86400000)
     ok(await jobs().update({state:'review',reason:'verify_market'}).eq('order_id',j.order_id).eq('state','checking'));
    else if(state==='protected')
-    ok(await jobs().update({reason:'settlement:'+response.data.trade_id}).eq('order_id',j.order_id).eq('state','checking'));
+    ok(await jobs().update({reason:'settlement:'+response.data.trade_id,trade_id:String(response.data.trade_id),
+     paid_kopecks:Math.round(Number(response.data.paid)*100),
+     protected_until:new Date(Number(response.data.settlement)*1000).toISOString()}).eq('order_id',j.order_id).eq('state','checking'));
    return;
   }
   const wallet=live?await market('get-money'):null;

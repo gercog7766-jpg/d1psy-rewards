@@ -1,3 +1,8 @@
+alter table public.dropso_market_jobs
+ add column if not exists trade_id text,
+ add column if not exists paid_kopecks int,
+ add column if not exists protected_until timestamptz;
+notify pgrst,'reload schema';
 create or replace function public.dropso_market_route() returns trigger language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
 declare c dropso_market_pilot; h text; cost int; n int; spent bigint;
 begin
