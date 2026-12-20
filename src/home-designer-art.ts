@@ -39,12 +39,8 @@ body[data-ds-home-profile=home] .ds-home-tile[data-designer]:focus-visible{outli
  body[data-ds-home-profile=home] .ds-home-grid:has(>[data-designer]){grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(8px,.86vw,14px)}
  .ds-home-grid>[data-designer]{grid-column:span 3}
  .ds-home-grid>[data-designer]:is([data-art=doors],[data-art=games],[data-art=black]){grid-column:span 4}
- body[data-ds-home-profile=home] .ds-home-grid>[data-art=season2]{grid-column:span 7;aspect-ratio:auto;overflow:hidden;border-radius:clamp(14px,1.7vw,28px);border-bottom:2px solid #ac54eb}
- .ds-home-grid>[data-art=season2] .ds-designer-art{position:absolute;inset:0;z-index:-1}
+ .ds-home-grid>[data-art=season2]{grid-column:span 7}
  .ds-home-grid>[data-art=winterfest]{grid-column:span 5}
- body[data-ds-home-profile=home] .ds-home-grid>[data-art=season2] .ds-tile-copy{top:43%;width:52%}
- body[data-ds-home-profile=home] .ds-home-grid>[data-art=season2] .ds-tile-copy span{font-size:clamp(13px,1.36vw,22px)}
- body[data-ds-home-profile=home] .ds-home-grid>[data-art=winterfest] .ds-tile-copy span{font-size:clamp(12px,1.18vw,18px)}
  body[data-ds-home-profile=home] .ds-home-grid>[data-designer]:is([data-art=level],[data-art=savings]){grid-column:span 6;display:flex;flex-direction:row;align-items:center;aspect-ratio:auto;background:linear-gradient(120deg,#151328,#29154a,#161226);border-radius:16px;box-shadow:inset 0 0 0 1px #704f99;margin-top:6px}
  .ds-home-grid :is([data-art=level],[data-art=savings]) .ds-designer-art{width:40%}
  body[data-ds-home-profile=home] .ds-home-grid :is([data-art=level],[data-art=savings]) .ds-tile-copy{position:static;width:60%;padding:0 4%;display:flex;align-items:center;gap:8px;justify-content:space-between}
@@ -53,17 +49,47 @@ body[data-ds-home-profile=home] .ds-home-tile[data-designer]:focus-visible{outli
 }
 @media(min-width:701px) and (max-width:970px){
  .ds-home-grid>[data-designer],body[data-ds-home-profile=home] .ds-home-grid>[data-art=season2]{grid-column:span 6}
- body[data-ds-home-profile=home] .ds-home-grid>[data-art=season2] .ds-tile-copy{top:30%}
  .ds-home-grid .ds-tile-action{margin-top:.45em;padding:.4em .7em}
 }
 @media(max-width:700px){
  body[data-ds-home-profile=home] .ds-home-grid:has(>[data-designer]){grid-template-columns:repeat(2,minmax(0,1fr))}
  body[data-ds-home-profile=home] .ds-home-grid>[data-designer][data-art=black]{grid-column:1/-1}
  body[data-ds-home-profile=home] .ds-home-grid>[data-designer]:is([data-art=season2],[data-art=winterfest]){grid-column:1/-1}
- body[data-ds-home-profile=home] .ds-home-grid>[data-designer]:is([data-art=season2],[data-art=winterfest]) .ds-tile-copy{position:absolute;left:6.4%;top:30%;width:48%;padding:0}
- body[data-ds-home-profile=home] .ds-home-grid>[data-designer]:is([data-art=season2],[data-art=winterfest]) .ds-tile-copy span{font-size:clamp(12px,3.55vw,18px)}
  .ds-home-grid .ds-tile-action{padding:.5em .8em;margin-top:.7em}
  .ds-home-grid :is([data-art=level],[data-art=savings]) .ds-tile-action{display:none}
+}
+/* Each original 406×211 illustration is a right-aligned layer. The title is live text. */
+body[data-ds-home-profile=home] .ds-home-grid>.ds-home-tile[data-designer]:is([data-art=season2],[data-art=winterfest]){
+ --tone:#8222dc;position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+ aspect-ratio:auto;min-height:213px;border-radius:18px;border:1px solid #9950cd;
+ background:radial-gradient(ellipse at 84% 48%,color-mix(in srgb,var(--tone) 28%,transparent),transparent 44%),radial-gradient(ellipse at 32% 125%,color-mix(in srgb,var(--tone) 55%,transparent),transparent 60%),linear-gradient(112deg,#191030,#0d0722 56%,#1e0a37);
+ box-shadow:inset 0 0 26px #ad42ff22,0 0 14px #8426d52b;overflow:hidden;
+}
+body[data-ds-home-profile=home] .ds-home-grid>.ds-home-tile[data-designer][data-art=winterfest]{--tone:#245bb9;border-color:#536fcc}
+.ds-home-grid>.ds-home-tile[data-designer]:is([data-art=season2],[data-art=winterfest]) .ds-designer-art{
+ position:absolute;inset:auto 0 0 auto;z-index:-1;width:min(100%,406px);max-width:406px;height:auto;object-fit:contain;
+ mask-image:linear-gradient(to right,transparent 2%,black 42%,black 94%,transparent 99%),linear-gradient(to bottom,transparent 3%,black 13%,black 93%,transparent 99%),linear-gradient(to bottom,transparent 26%,black 42%),linear-gradient(to right,transparent 65%,black 72%);
+ mask-composite:intersect,intersect,add;
+}
+.ds-home-grid>.ds-home-tile[data-designer][data-art=winterfest] .ds-designer-art{
+ mask-image:linear-gradient(to right,transparent 2%,black 42%,black 94%,transparent 99%),linear-gradient(to bottom,transparent 3%,black 13%,black 93%,transparent 99%),linear-gradient(to bottom,transparent 26%,black 34%),linear-gradient(to right,transparent 60%,black 69%);
+}
+body[data-ds-home-profile=home] .ds-home-grid>.ds-home-tile[data-designer]:is([data-art=season2],[data-art=winterfest]) .ds-tile-copy{
+ position:relative;inset:auto;padding:16px 5%;width:100%;text-align:left;text-shadow:0 2px 6px #100821;
+}
+.ds-home-grid>.ds-home-tile[data-designer]:is([data-art=season2],[data-art=winterfest]) .ds-tile-copy strong{
+ position:static;display:block;width:auto;height:auto;clip-path:none;overflow:visible;margin:0 0 8px;
+ font:950 italic clamp(26px,3.55vw,56px)/1.07 system-ui;letter-spacing:-.045em;color:white
+}
+.ds-home-grid>.ds-home-tile[data-designer][data-art=winterfest] .ds-tile-copy strong{font-size:clamp(23px,2.7vw,42px)}
+body[data-ds-home-profile=home] .ds-home-grid>.ds-home-tile[data-designer]:is([data-art=season2],[data-art=winterfest]) .ds-tile-copy span{width:53%;font-size:clamp(13px,1.14vw,18px);line-height:1.35;color:#eee6ff}
+.ds-home-grid>.ds-home-tile[data-designer]:is([data-art=season2],[data-art=winterfest]) .ds-tile-action{margin-top:14px;font-size:clamp(14px,1.1vw,17px)}
+@media(max-width:1100px){
+ body[data-ds-home-profile=home] .ds-home-grid>.ds-home-tile[data-designer]:is([data-art=season2],[data-art=winterfest]){min-height:min(51vw,213px)}
+ .ds-home-grid>.ds-home-tile[data-designer]:is([data-art=season2],[data-art=winterfest]) .ds-tile-copy strong{font-size:clamp(20px,5.6vw,27px)}
+}
+@media(max-width:400px){
+ .ds-home-grid>.ds-home-tile[data-designer]:is([data-art=season2],[data-art=winterfest]) .ds-tile-action{font-size:13px;margin-top:8px;padding:8px 12px}
 }
 `;
 export const designerStatsCss=String.raw`
