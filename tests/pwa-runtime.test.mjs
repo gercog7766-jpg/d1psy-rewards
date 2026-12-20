@@ -176,7 +176,9 @@ test('full app: PWA metadata, device-only relaunch, expired/revoked login and lo
  let sessions=new Map(),removed=false,draft={revision:0,config:{},updated_at:null},testAction=null;
  const mock=http.createServer(async(req,res)=>{res.setHeader('Content-Type','application/json');let raw='';for await(const c of req)raw+=c;const body=raw?JSON.parse(raw):null;const url=new URL(req.url,'http://mock');
   if(url.pathname.endsWith('/rewards_users'))return res.end(JSON.stringify({id:'00000000-0000-4000-8000-000000000001',twitch_login:'viewer',banned:false}));
-  if(url.pathname.endsWith('/rewards_device_sessions')){if(req.method==='POST')sessions.set(body.token_hash,true);if(req.method==='DELETE'){sessions.delete(url.searchParams.get('token_hash')?.replace('eq.',''));removed=true}return res.end('[]')}
+  if(url.pathname.endsWith('/rewards_device_sessions')){if(req.method==='GET')return res.end(JSON.stringify(sessions.get(url.searchParams.get('token_hash')?.slice(3))||null));if(req.method==='POST')sessions.set(body.token_hash,body);if(req.method==='DELETE'){sessions.delete(url.searchParams.get('token_hash')?.replace('eq.',''));removed=true}return res.end('[]')}
+  if(url.pathname.endsWith('/rewards_streamer_live_profiles'))return res.end('null');
+  if(url.pathname.endsWith('/rpc/rewards_register_twitch_identity'))return res.end(JSON.stringify({userId:'00000000-0000-4000-8000-000000000001',isNew:false,referralStatus:'existing_user'}));
   if(url.pathname.endsWith('/rpc/rewards_device_resolve'))return res.end(JSON.stringify(sessions.has(body.p_hash)?{twitchUserId:'viewer',login:'viewer',displayName:'Viewer',expiresAt:new Date(Date.now()+180*86400000).toISOString()}:null));
   if(url.pathname.endsWith('/rewards_push_config'))return res.end(JSON.stringify({public_key:'public-only'}));
   if(url.pathname.endsWith('/rewards_admins'))return res.end(JSON.stringify(url.searchParams.get('twitch_user_id')==='eq.owner'?{twitch_user_id:'owner'}:null));
@@ -186,7 +188,7 @@ test('full app: PWA metadata, device-only relaunch, expired/revoked login and lo
   res.end('[]');
  });await new Promise(r=>mock.listen(0,'127.0.0.1',r));
  const reserve=http.createServer();await new Promise(r=>reserve.listen(0,'127.0.0.1',r));const port=reserve.address().port;await new Promise(r=>reserve.close(r));
- const server=spawn(process.execPath,['--import','tsx','src/server-entry.ts'],{cwd:new URL('..',import.meta.url),env:{...process.env,PORT:String(port),APP_URL:'http://127.0.0.1:'+port,SESSION_SECRET:'pwa-test',SUPABASE_URL:'http://127.0.0.1:'+mock.address().port,SUPABASE_SECRET_KEY:'test-key',TWITCH_CLIENT_ID:'',TWITCH_EVENTSUB_SECRET:'',REWARDS_ENGINE_ENABLED:'false'},stdio:['ignore','ignore','pipe']});
+ const server=spawn(process.execPath,['--import','tsx','--import','data:text/javascript,'+encodeURIComponent(`const f=globalThis.fetch,scope=['user:read:chat','user:bot','channel:bot'];globalThis.fetch=async(u,i)=>String(u)==='https://id.twitch.tv/oauth2/token'?Response.json({access_token:'access',refresh_token:'refresh',expires_in:3600,scope}):String(u)==='https://id.twitch.tv/oauth2/validate'?Response.json({client_id:'test',user_id:'viewer',scopes:scope}):String(u)==='https://api.twitch.tv/helix/users'?Response.json({data:[{id:'viewer',login:'viewer',display_name:'Viewer'}]}):f(u,i)`),'src/server-entry.ts'],{cwd:new URL('..',import.meta.url),env:{...process.env,PORT:String(port),APP_URL:'http://127.0.0.1:'+port,SESSION_SECRET:'pwa-test',SUPABASE_URL:'http://127.0.0.1:'+mock.address().port,SUPABASE_SECRET_KEY:'test-key',TWITCH_CLIENT_ID:'test',TWITCH_CLIENT_SECRET:'test',TWITCH_EVENTSUB_SECRET:'',REWARDS_ENGINE_ENABLED:'false'},stdio:['ignore','ignore','pipe']});
  const base='http://127.0.0.1:'+port;const signed=data=>{const p=Buffer.from(JSON.stringify(data)).toString('base64url');return p+'.'+createHmac('sha256','pwa-test').update(p).digest('base64url')};
  const legacy='rewards_session='+signed({twitchUserId:'viewer',login:'viewer',displayName:'Viewer',exp:Date.now()+120000});
  try{
@@ -194,7 +196,13 @@ test('full app: PWA metadata, device-only relaunch, expired/revoked login and lo
   const home=await(await fetch(base+'/')).text();assert(home.includes('href="/manifest.webmanifest"'));assert.match(home,/data-dropso-page="landing"/);
   assert.equal((home.match(/id="login"/g)||[]).length,1);assert.match(home,/class="page dropso-landing"/);assert.equal((home.match(/class="landing-skin skin-\d+"/g)||[]).length,8);assert.equal((home.match(/class="step"/g)||[]).length,4);assert.match(home,/prefers-reduced-motion:reduce/);assert.match(home,/action="\/legal\/accept"/);assert.match(home,/id="termsRules"/);assert.match(home,/id="adult"/);
   const page=await fetch(base+'/account',{headers:{Cookie:legacy}});const html=await page.text();assert(html.includes('<dialog id="d1PwaPanel"'));assert(html.includes('id="d1PwaOpen"'));assert(!html.includes('<section id="d1PwaPanel"'));assert.equal((html.match(/href="\/manifest.webmanifest"/g)||[]).length,1);
-  const cookies=page.headers.getSetCookie();const device=cookies.find(c=>c.startsWith('rewards_device='))?.split(';')[0];assert(device);assert(cookies.some(c=>c.includes('Max-Age=15552000')));assert(cookies.some(c=>c.includes('HttpOnly')));
+  assert(!page.headers.getSetCookie().some(c=>c.startsWith('rewards_device=')),'legacy sessions cannot renew without OAuth');
+  const consent='d1psy_consent='+signed({v:'2026-11-02-rules1',terms:true,rules:true,privacy:true,adult:true});
+  const start=await fetch(base+'/auth/twitch',{headers:{Cookie:consent},redirect:'manual'});
+  const state=new URL(start.headers.get('location')).searchParams.get('state');
+  const callback=await fetch(base+'/auth/twitch/callback?code=test&state='+state,{headers:{Cookie:consent+'; oauth_state='+state},redirect:'manual'});
+  assert.equal(callback.status,302);
+  const cookies=callback.headers.getSetCookie();const device=cookies.find(c=>c.startsWith('rewards_device='))?.split(';')[0];assert(device);assert(cookies.some(c=>c.includes('Max-Age=15552000')));assert(cookies.some(c=>c.includes('HttpOnly')));
   const manifest=await(await fetch(base+'/manifest.webmanifest')).json();assert.equal(manifest.name,'Dropso');const icon=await fetch(base+'/pwa/icon/512.png');assert.equal(icon.headers.get('content-type'),'image/png');assert.equal(Buffer.from(await icon.arrayBuffer()).readUInt32BE(16),512);
   const sw=await fetch(base+'/sw.js');assert.equal(sw.headers.get('service-worker-allowed'),'/');assert.equal(sw.headers.get('cache-control'),'no-cache');
   const relaunch=await fetch(base+'/app',{headers:{Cookie:device},redirect:'manual'});assert.equal(relaunch.headers.get('location'),'/account');assert.equal((await fetch(base+'/api/me',{headers:{Cookie:device}})).status,200);
@@ -218,6 +226,6 @@ test('full app: PWA metadata, device-only relaunch, expired/revoked login and lo
   assert.equal((await fetch(base+'/api/me',{headers:{Cookie:'rewards_session='+signed({twitchUserId:'viewer',exp:Date.now()+120000,deviceSession:true})}})).status,401);
   assert.equal((await fetch(base+'/api/me/push',{method:'POST',headers:{Cookie:device,Origin:'https://evil.test','Content-Type':'application/json'},body:'{}'})).status,403);
   const settings=await(await fetch(base+'/api/me/push',{headers:{Cookie:device}})).json();assert.equal(settings.publicKey,'public-only');assert(!JSON.stringify(settings).includes('privateKey'));
-  const logout=await fetch(base+'/logout',{method:'POST',headers:{Cookie:device},redirect:'manual'});assert.equal(logout.status,302);assert(removed);assert.equal((await fetch(base+'/api/me',{headers:{Cookie:device}})).status,401);
+  const logout=await fetch(base+'/logout',{method:'POST',headers:{Cookie:device,Origin:base},redirect:'manual'});assert.equal(logout.status,302);assert(removed);assert.equal((await fetch(base+'/api/me',{headers:{Cookie:device}})).status,401);
  }finally{await stopTestServer(server);await new Promise(r=>mock.close(r))}
 });

@@ -38,7 +38,8 @@ export function persistentLogin(db:SupabaseClient,appUrl:string,read:(req:Reques
      res.cookie('rewards_device_seen',new Date().toISOString().slice(0,10),{...options,maxAge:86400000});
     }
    }else{
-    const s=read(req);if(s){delete req.cookies.rewards_session;res.locals.deviceExpired=true;res.clearCookie('rewards_session',options)}
+    // Legacy signed sessions remain valid only until their original expiry. Never extend them without OAuth.
+    const s=read(req);if(s?.deviceSession){delete req.cookies.rewards_session;res.locals.deviceExpired=true;res.clearCookie('rewards_session',options)}
    }
    next();
   }catch{if(req.path==='/logout')return next();res.status(503).set('Cache-Control','no-store').send('Не удалось сохранить вход. Попробуй ещё раз.');}
