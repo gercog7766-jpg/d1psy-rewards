@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {purchase,outcome} from '../src/market-pilot.ts';
+import {purchase,outcome,reviewReason,allowedRecipient} from '../src/market-pilot.ts';
 const job={partner:'123',hash_name:'AK-47 | Slate (Field-Tested)',cap:4166,order_id:'abc'};
 const url='https://steamcommunity.com/tradeoffer/new/?partner=123&token=abcd_13-';
 test('exact recipient, maximum kopecks, no alpha and stable custom id',()=>{
@@ -28,6 +28,19 @@ test('self purchase requires explicit opt-in, tracks trade through protection an
  assert.equal(check({stage:2,settlement:0},'123',reason),'sent');
  assert.equal(check({stage:2,settlement:0,trade_id:42},'123',reason),'review');
  assert.equal(check({stage:2,settlement:0}),'checking');
+});
+test('recipient gate and cancellation causes never imply a refund',()=>{
+ const other={...job,actor:'22',partner:'456'};
+ assert.equal(allowedRecipient(other,'11','123',false),false);
+ assert.equal(allowedRecipient(other,'11','123',true),true);
+ assert.equal(allowedRecipient({...other,partner:'123'},'11','123',true),false);
+ assert.equal(allowedRecipient({...other,actor:'11'},'11','123',true),false);
+ for(const [causer,reason] of [['buyer','buyer_reversal'],['seller','seller_reversal'],[null,'expired_or_cancelled']]){
+  const data={stage:5,causer,currency:'RUB',for:'456',market_hash_name:other.hash_name};
+  assert.equal(outcome(other,{success:true,data}),'review');
+  assert.equal(reviewReason(data),reason);
+ }
+ assert.equal(purchase({...other,partner:'4294967296'},url.replace('123','4294967296')),null);
 });
 import {PGlite} from '@electric-sql/pglite';
 import {readFile} from 'node:fs/promises';
@@ -77,6 +90,17 @@ test('pilot routes new orders only, locks dispatch, limits five per rolling day'
  await add();assert.equal(await count(),6);
  await db.exec("update dropso_market_jobs set state='checking',reason='settlement:123' where state='queued'");
  await add();assert.equal(await count(),7);
+ await db.exec(await readFile(new URL('../supabase/migrations/20261220200000_market_recipients.sql',import.meta.url),'utf8'));
+ await db.exec("update dropso_market_jobs set state='sent';update rewards_users set twitch_user_id='22',steam_trade_url=replace(steam_trade_url,'123','456')");
+ await add();assert.equal(await count(),7);
+ await db.exec("update dropso_market_pilot set public_delivery=true");
+ await add();assert.equal(await count(),8);
+ const routed=(await db.query("select actor,partner from dropso_market_jobs where state='queued'")).rows[0];
+ assert.deepEqual(routed,{actor:'22',partner:'456'});
+ await db.exec("update dropso_market_jobs set state='review',reason='buyer_reversal' where state='queued';update rewards_users set twitch_user_id='33',steam_trade_url=replace(steam_trade_url,'456','789')");
+ await add();assert.equal(await count(),8);
+ await db.exec("update dropso_market_jobs set state='sent' where state='review'");
+ await add();assert.equal(await count(),9);
  }finally{await db.close()}
 });
 

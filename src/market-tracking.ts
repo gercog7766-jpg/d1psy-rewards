@@ -9,26 +9,27 @@ export function installMarketTracking(app:Express,db:SupabaseClient,user:Request
  app.get('/api/me/market-delivery',user,async(_req,res)=>{
   res.set('Cache-Control','private, no-store');
   const actor=res.locals.session.twitchUserId;
-  if(!actor||actor!==process.env.DROPSO_MARKET_TWITCH_ID)return void res.json({items:[]});
+  if(!actor)return void res.sendStatus(401);
   try{
    const {data,error}=await db.from('dropso_market_jobs').select('*,rewards_orders(win_id)').eq('actor',actor)
     .in('state',['queued','checking','review']).order('reserved',{ascending:false});
    if(error)throw error;
-   res.json({pilot:process.env.DROPSO_MARKET_LIVE==='1',items:(data||[]).filter(j=>j.rewards_orders?.win_id)
+   res.json({pilot:process.env.DROPSO_MARKET_LIVE==='1'&&(actor===process.env.DROPSO_MARKET_TWITCH_ID||process.env.DROPSO_MARKET_AUTHORIZED_SCOPE==='recipients'),items:(data||[]).filter(j=>j.rewards_orders?.win_id)
     .map(j=>({id:j.rewards_orders.win_id,label:marketLabel(j),until:j.protected_until}))});
   }catch{res.sendStatus(503)}
  });
  app.get('/api/admin/market-delivery',admin,async(_req,res)=>{
   res.set('Cache-Control','private, no-store');
   try{
-   const [history,pilot]=await Promise.all([
+   const [history,pilot,disputes]=await Promise.all([
     db.from('dropso_market_jobs').select('*').order('reserved',{ascending:false}).limit(100),
-    db.from('dropso_market_pilot').select('expires').maybeSingle()
+    db.from('dropso_market_pilot').select('*').maybeSingle(),
+    db.from('dropso_market_jobs').select('order_id',{count:'exact',head:true}).eq('state','review')
    ]);
-   if(history.error||pilot.error)throw Error();
+   if(history.error||pilot.error||disputes.error)throw Error();
    const items=(history.data||[]).map(j=>({...j,label:marketLabel(j)}));
-   const day=items.filter(j=>j.state!=='manual'&&Date.parse(j.reserved)>Date.now()-86400000);
-   res.json({active:Date.parse(pilot.data?.expires)>Date.now(),items,count:day.length,coins:day.reduce((n,j)=>n+j.coins,0)});
+   const day=items.filter(j=>Date.parse(j.reserved)>Date.now()-86400000);
+   res.json({disputes:disputes.count,scope:pilot.data?.public_delivery?'Все пользователи':'Только владелец',active:!disputes.count&&Date.parse(pilot.data?.expires)>Date.now(),items,count:day.length,coins:day.filter(j=>j.state!=='manual').reduce((n,j)=>n+j.coins,0)});
   }catch{res.sendStatus(503)}
  });
 }
@@ -50,7 +51,7 @@ export const marketAdminJs=`(()=>{
    const r=await fetch('/api/admin/market-delivery',{cache:'no-store'});
    if(!r.ok)throw Error();
    const d=await r.json();
-   total.textContent=(d.active?'Приём включён':'Приём приостановлен')+' · За 24 ч: '+d.count+' / 5 выводов · '+d.coins+' / 250 монет · До 50 за предмет';
+   total.textContent=(d.scope||'')+(d.disputes?' · Спорных: '+d.disputes:'')+' · '+(d.active?'Приём включён':'Приём приостановлен')+' · За 24 ч на весь сайт: '+d.count+' / 5 попыток · '+d.coins+' / 250 монет · До 50 за предмет';
    body.replaceChildren();
    if(!d.items.length)total.textContent+=' · Заявок пока нет';
    for(const j of d.items){
@@ -58,7 +59,7 @@ export const marketAdminJs=`(()=>{
     const cell=value=>{const td=row.insertCell();td.textContent=value;return td};
     cell(date(j.reserved)).title=j.order_id;
     cell(j.hash_name);
-    const reason=j.reason==='verify_market'?'Сверить с Market':j.reason==='preflight'?'Проверить баланс и ссылку':j.reason;
+    const reason=j.reason==='buyer_reversal'?'Откат получателем · проверить удержание':j.reason==='seller_reversal'?'Откат продавцом · проверить возврат':j.reason==='expired_or_cancelled'?'Обмен сорван · проверить возврат':j.reason==='verify_market'?'Сверить с Market':j.reason==='preflight'?'Проверить баланс и ссылку':j.reason;
     const status=cell(j.label+(reason&&!/^(settlement|confirmed):/.test(reason)?' · '+reason:''));
     status.style.color=j.state==='review'?'#ffbf68':j.label==='Получен'?'#57dfac':'inherit';
     cell(j.coins+' мон. · '+(j.paid_kopecks!=null?'':'до ')+((j.paid_kopecks??j.cap)/100).toFixed(2)+' ₽');
