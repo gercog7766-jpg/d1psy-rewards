@@ -57,10 +57,32 @@ export const usersHtml=page('Пользователи','directory',`<header clas
 export const profileHtml=page('Профиль пользователя','profile',`<header id="profileHead" class="profile-head"><h1>Загрузка профиля…</h1></header><div id="socialActions" class="social-actions"></div><section id="dropsoPublicTrophies" class="collect-showcase" hidden></section><section id="dropsoCollectionShowcase" class="collect-showcase" hidden></section><link rel="stylesheet" href="/collections/style"><script src="/collections/showcase-script" defer></script><p id="socialStatus" class="social-status" role="status"></p><section id="publicGoal" class="public-goal" hidden></section><section id="profileLevel" class="profile-level" aria-label="Уровень пользователя" hidden><div class="profile-level-top"><strong id="profileLevelBadge"></strong><span id="profileLevelText"></span></div><div id="profileLevelBar" class="profile-level-track" role="progressbar" aria-label="Опыт до следующего уровня"><div id="profileLevelFill" class="profile-level-fill"></div></div><small id="profileLevelTotal"></small><span id="profileLevelRank" class="dropso-profile-rank"></span></section>${privacy}<section id="profileAchievements" class="profile-achievements" aria-labelledby="profileAchievementsTitle" hidden><h2 id="profileAchievementsTitle">Достижения</h2><div id="profileMedals"></div></section><div id="ownNote" class="own-note"></div><h2 id="inventoryTitle" class="inventory-title">Инвентарь</h2><div id="items" class="items"></div><nav id="pager" class="pager" aria-label="Страницы инвентаря"></nav>`);
 
 export const presenceJs=String.raw`(()=>{
-if(window.__d1SitePresence||!crypto.randomUUID)return;window.__d1SitePresence=true;
+if(window.__d1SitePresence)return;window.__d1SitePresence=true;
+let active=document.currentScript?.dataset.session==='active',leaving=false;
+function reauth(){
+ if(leaving)return;
+ leaving=true;
+ location.replace('/login-again');
+}
+const original=window.fetch.bind(window);
+window.fetch=async function(input,init){
+ const response=await original(input,init);
+ if(response.status===401&&response.url){
+  const u=new URL(response.url,location.href);
+  if(u.origin===location.origin&&u.pathname.startsWith('/api/')){
+   if(response.headers.get('X-Dropso-Reauth')==='1')reauth();
+   else if(active){
+    const data=await response.clone().json().catch(()=>null);
+    if(data?.error==='authentication_required'||data?.error==='twitch_reauth_required')reauth();
+   }
+  }
+ }
+ return response;
+};
+if(!crypto.randomUUID)return;
 const tabId=crypto.randomUUID();let stopped=false,inflight=false;
 function gone(){if(stopped)return;try{navigator.sendBeacon('/api/me/site-presence',new Blob([JSON.stringify({tabId,online:false})],{type:'application/json'}))}catch{}}
-async function heartbeat(){if(stopped||inflight||document.hidden)return;inflight=true;try{const r=await fetch('/api/me/site-presence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tabId,online:true}),credentials:'same-origin',cache:'no-store'});if(r.status===401)stopped=true}catch{}finally{inflight=false}}
+async function heartbeat(){if(stopped||inflight||document.hidden)return;inflight=true;try{const r=await fetch('/api/me/site-presence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tabId,online:true}),credentials:'same-origin',cache:'no-store'});if(r.ok)active=true;if(r.status===401){stopped=true;if(active)reauth()}}catch{}finally{inflight=false}}
 document.addEventListener('visibilitychange',()=>document.hidden?gone():heartbeat());window.addEventListener('pagehide',gone);window.addEventListener('pageshow',heartbeat);window.addEventListener('focus',heartbeat);setInterval(heartbeat,30000);heartbeat();
 })();`;
 

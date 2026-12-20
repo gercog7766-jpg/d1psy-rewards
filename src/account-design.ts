@@ -77,6 +77,8 @@ export function accountDesignHtml(body:string){
  }
  body=body.replace('</head>','<style>.inventory-totals{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.inventory-totals .coinbox,.inventory-totals .inventory-value{margin:0;white-space:nowrap}@media(max-width:620px){.inventory-totals{width:100%}.inventory-totals .inventory-value{width:auto}}</style></head>');
  body=separateAccountBlocks(body);
+ const logout='<form method="post" action="/logout" id="dropsoLogout" style="margin:12px 0;display:flex;justify-content:flex-end"><button type="submit" style="min-height:42px;padding:8px 16px;border:1px solid #995579;background:#29162a;color:#ffc9dc;border-radius:12px;cursor:pointer;font:600 14px system-ui">Выйти из аккаунта</button></form>';
+ if(!body.includes('id="dropsoLogout"'))body=body.includes('class="inventory-totals"')?body.replace('<div class="inventory-totals">','<div class="inventory-totals">'+logout):body.replace('</main>',logout+'</main>');
  return body.replace('</head>','<style id="accountNeonDesign">'+css+accountRebrandCss+'</style></head>')
   .replace(/<body\b([^>]*)>/,'<body$1 data-account-design="neon">'+banners);
 }
