@@ -101,6 +101,24 @@ test('pilot routes new orders only, locks dispatch, limits five per rolling day'
  await add();assert.equal(await count(),8);
  await db.exec("update dropso_market_jobs set state='sent' where state='review'");
  await add();assert.equal(await count(),9);
+ const limits=await readFile(new URL('../supabase/migrations/20261220210000_market_limits.sql',import.meta.url),'utf8');
+ await db.exec(limits);
+ await db.exec(limits);
+ assert.deepEqual((await db.query('select public_delivery,daily_attempts,daily_coins from dropso_market_pilot')).rows[0],
+  {public_delivery:true,daily_attempts:9,daily_coins:450});
+ // Four recent reservations already exist. Keep them across migration.
+ await db.exec("update dropso_market_jobs set state='sent'");
+ await add(51);assert.equal(await count(),9);
+ for(let i=1;i<=5;i++){
+  await add();assert.equal(await count(),9+i);
+  await db.exec("update dropso_market_jobs set state='sent'");
+ }
+ await add();assert.equal(await count(),14);
+ assert.equal((await db.query("select sum(coins)::int as total from dropso_market_jobs where reserved>now()-interval '24 hours'")).rows[0].total,450);
+ await db.exec("update dropso_market_pilot set daily_attempts=10");
+ await add();assert.equal(await count(),14);
+ await db.exec("update dropso_market_jobs set reserved=now()-interval '25 hours'");
+ await add();assert.equal(await count(),15);
  }finally{await db.close()}
 });
 
