@@ -277,7 +277,7 @@ async function desk(){
   const d=await api('panel');main.replaceChildren(node('h2','Управление сообществом'),link('Открыть чат ↗','/community?chat=public'),button('Обновить',desk));
   const stats=section('Общий чат · последние 150');
   stats.append(node('p','Сообщений: '+d.total+' · Авторов: '+d.authors+' · Открытых жалоб: '+d.reports));
-  const section=title=>{const el=node('section');el.append(node('h3',title));main.append(el);return el};
+  function section(title){const el=node('section');el.append(node('h3',title));main.append(el);return el};
   const users=section('Модерация по нику'),login=node('input'),controls=node('div');login.placeholder='Twitch-логин';
   const pick=name=>{login.value=name;controls.replaceChildren();if(/^[a-z0-9_]{1,25}$/i.test(name))commandArea(controls,{login:name})};
   login.oninput=()=>pick(login.value);users.append(login,controls);

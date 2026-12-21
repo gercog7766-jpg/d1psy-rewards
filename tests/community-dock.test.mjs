@@ -112,3 +112,19 @@ test('community routes validate origin, role action surface, 250 Unicode charact
  assert.equal(events[0].p_actor,'11');
  }finally{server.closeAllConnections();server.close()}
 });
+
+test('community admin panel loads metrics, owner controls and report history',async()=>{
+ const dom=new JSDOM('<body></body>',{url:'https://example.test/admin/community',runScripts:'outside-only'});
+ const w=dom.window;
+ w.matchMedia=()=>({matches:true,addEventListener(){}});
+ w.fetch=async path=>({ok:true,json:async()=>path.endsWith('/state')?{role:'owner',login:'alice'}:
+  {total:2,authors:2,reports:0,config:{slow:3},members:[],log:[{action:'warn',actor:'alice',target:'bob',reason:'Тест предупреждения',at:new Date()}]}});
+ try{
+  w.eval(communityClient);await new Promise(r=>setTimeout(r,25));
+  const root=w.document.getElementById('dropso-community-root').shadowRoot;
+  const panel=root.getElementById('desk');
+  assert.match(panel.textContent,/Тест предупреждения/);
+  assert.match(panel.textContent,/Системное уведомление/);
+  assert.match(panel.textContent,/Сообщений: 2/);
+ }finally{w.close()}
+});
