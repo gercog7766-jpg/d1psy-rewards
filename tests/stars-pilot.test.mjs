@@ -432,7 +432,7 @@ test('S2 daily bonus tasks count distinct Moscow claim days from the daily strea
  assert.deepEqual(dailyBonusDays(ledger,'2026-12-15','2026-12-22'),[{id:'first'},{id:'second'}]);
  const seen=[],randomSeen=[];
  const db={from(table){
-  const ops=[];const q={};for(const k of ['select','eq','in','gt','gte','lt','order','range','or','limit'])q[k]=(...args)=>{ops.push([k,...args]);return q};
+  const ops=[];const q={};for(const k of ['select','eq','in','not','gt','gte','lt','order','range','or','limit'])q[k]=(...args)=>{ops.push([k,...args]);return q};
   q.then=(resolve)=>{if(table==='rewards_coin_transactions'){seen.push(ops);return resolve({data:ledger,error:null})}if(table==='rewards_bonus_claims'){randomSeen.push(ops);return resolve({data:[{id:'random-receipt'}],error:null})}return resolve({data:[],error:null})};return q;
  },rpc:async()=>({data:null,error:null})};
  const daily=dailyTasks.flat().find(t=>t.id==='bonus1'),weekly=weeklyTasks.find(t=>t.id==='wBonus7');
