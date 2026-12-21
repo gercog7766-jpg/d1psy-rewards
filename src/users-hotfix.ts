@@ -19,6 +19,8 @@ export function installUsers(){
  const response:any=(express as any).response,send=response.send;
  response.send=function(body:any){const path=this.req?.path||'';
   if(typeof body==='string'&&/<html\b/i.test(body)&&body.includes('</head>')&&!/^\/(?:api|obs|pwa\/offline|auth)(?:\/|$)/.test(path)){
+   if(!/^\/(?:admin|login-again|streamer\/obs|overlay|widgets?|embed|connect|community\/moderation)(?:\/|$)/i.test(path)&&!body.includes('src="/community-dock.js"'))
+    body=body.replace('</head>','<script src="/community-dock.js" defer></script></head>');
    if(path==='/account'&&!body.includes('id="usersLink"'))body=body.replace(/(<a\b[^>]*href="\/contracts"[^>]*>[\s\S]*?<\/a>)/,'$1<a id="usersLink" class="shoplink" href="/users">Пользователи</a>');
    if(path==='/account'&&!body.includes('id="communityLink"'))body=body.replace(/(<a\b[^>]*href="\/users"[^>]*>[\s\S]*?<\/a>)/,'$1<a id="communityLink" class="shoplink" href="/community">Сообщения</a>');
    if(path==='/account'&&!body.includes('id="customizeProfileLink"'))body=body.replace(/(<a\b[^>]*href="\/users"[^>]*>[\s\S]*?<\/a>)/,'$1<a id="customizeProfileLink" class="shoplink" href="/profile/customize">Оформление профиля</a>');
@@ -85,7 +87,7 @@ export function installUsers(){
   }
   app.get('/api/me/skin-gifts/:login',auth,(q:any,r:any)=>skinGift(q,r,false));
   app.post('/api/me/skin-gifts/:login',auth,origin,(q:any,r:any)=>skinGift(q,r,true));
-  app.get('/community',auth,(_req:any,res:any)=>res.set('Cache-Control','no-store').send(communityHtml));
+  app.get('/community',auth,(_req:any,res:any)=>res.set('Cache-Control','no-store').send(communityHtml.replace('<body class="messenger-page">','<body class="messenger-page" data-account="'+String(res.locals.session.twitchUserId).replace(/[^a-zA-Z0-9_]/g,'')+'">')));
   app.get('/social.css',(_req:any,res:any)=>res.type('text/css').send(socialCss));
   app.get('/social.js',(_req:any,res:any)=>res.type('application/javascript').set('Cache-Control','no-cache').send(socialJs));
   app.get('/api/me/social/',auth,async(req:any,res:any)=>{const p=page(req,res);if(!p)return;const id=await user(res);if(id)await rpc(res,'rewards_social_hub',{p_user:id,p_page:p})});
@@ -95,7 +97,7 @@ export function installUsers(){
   for(const action of ['friend','message','read','gift'])app.post('/api/me/social/'+action+'/:login',auth,origin,async(req:any,res:any)=>{
    if(!login(req.params.login))return res.sendStatus(404);const b=req.body||{};let params:any;
    if(action==='friend'&&['request','accept','remove','decline','block','unblock'].includes(b.action)&&Object.keys(b).every(k=>k==='action'))params={p_action:b.action};
-   if(action==='message'&&typeof b.text==='string'&&b.text.trim().length>=1&&b.text.length<=2000&&uuid(b.requestId)&&Object.keys(b).every(k=>['text','requestId'].includes(k)))params={p_body:b.text,p_request:b.requestId};
+   if(action==='message'&&typeof b.text==='string'&&b.text.trim().length>=1&&Array.from(b.text).length<=500&&uuid(b.requestId)&&Object.keys(b).every(k=>['text','requestId'].includes(k)))params={p_body:b.text,p_request:b.requestId};
    if(action==='gift'&&Number.isInteger(b.amount)&&b.amount>=1&&b.amount<=200&&uuid(b.requestId)&&Object.keys(b).every(k=>['amount','requestId'].includes(k)))params={p_amount:b.amount,p_request:b.requestId};
    if(action==='read'&&Number.isSafeInteger(b.through)&&b.through>0&&Object.keys(b).every(k=>k==='through'))params={p_through:Number(b.through)};
    if(!params)return res.status(400).json({error:'invalid_request'});const id=await user(res);if(!id)return;
