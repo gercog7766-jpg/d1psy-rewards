@@ -102,7 +102,7 @@ test('profile and inventory deep links select their view before deferred scripts
  }
 });
 
-test('Moscow cutoff swaps both retired events and promotes season two into the first of fifteen tiles',()=>{
+test('Moscow cutoff swaps both retired events and promotes season two into the first of sixteen tiles',()=>{
  const cutoff=Date.parse('2026-12-14T20:59:59Z');
  for(const offset of [-1,0,1]){
   const dom=new JSDOM(withHomeProfile(fixture,'/account',false,cutoff+offset));
