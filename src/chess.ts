@@ -27,7 +27,8 @@ export function installChess(app:Express,db:SupabaseClient,user:RequestHandler,o
  app.use('/api/me/red-button',(_,res)=>res.sendStatus(410));
  app.get('/games/chess',fresh,user,(_,res)=>res.send(page));
  app.get('/games/chess.js',fresh,(_,res)=>res.type('application/javascript').send(script));
- app.get('/games/chess.svg',(_,res)=>res.type('image/svg+xml').send(cover));
+ for(const size of [480,960])app.get('/games/chess-'+size+'.svg',(_,res)=>res.type('image/svg+xml').send(
+  cover.replace('<svg ','<svg width="'+size+'" height="'+size+'" ')));
  setInterval(()=>attempts.clear(),60000).unref();
  let sweeping=false;
  setInterval(async()=>{

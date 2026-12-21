@@ -4,7 +4,7 @@ import {accountFooterHtml,accountFooterStyles} from './account-footer-hotfix.js'
 export const destinationGroups: ReadonlyArray<{label:string;links:ReadonlyArray<readonly [string,string]>}> = [
   {label:'Аккаунт', links:[['/account','Главная'], ['/level','Dropso LEVEL'], ['/bonuses','Бонусы'], ['/statistics','Статистика'], ['/profile/customize','Оформление профиля'], ['/referrals','Рефералы'], ['/savings','Накопления'], ['/account#inventory','Инвентарь'], ['/account#application','Приложение']]},
   {label:'Общение', links:[['/users','Пользователи'], ['/community','Сообщения'], ['/collections','Коллекции'], ['/workshop','Мастерская'], ['/notifications','Уведомления']]},
-  {label:'Игровые режимы', links:[['/shop','Магазин'], ['/upgrader','Апгрейдер'], ['/contracts','Контракты'], ['/games/three-doors','Три двери'], ['/games/pick','Pick'], ['/games','Игры'], ['/predict','Предикт'], ['/bosses','Боссы'], ['/challenges','Челленджи'], ['/streamers','Стримеры'], ['/suggestions','Предложения'], ['/clans','Кланы'], ['/black-box','Чёрный ящик'], ['/games/red-button','Красная кнопка']]},
+  {label:'Игровые режимы', links:[['/shop','Магазин'], ['/upgrader','Апгрейдер'], ['/contracts','Контракты'], ['/games/three-doors','Три двери'], ['/games/pick','Pick'], ['/games','Игры'], ['/predict','Предикт'], ['/bosses','Боссы'], ['/challenges','Челленджи'], ['/streamers','Стримеры'], ['/suggestions','Предложения'], ['/clans','Кланы'], ['/black-box','Чёрный ящик'], ['/games/chess','Шахматы']]},
   {label:'События', links:[['/predict/major-pickem','Major Pick’em'], ['/advent','Адвент-календарь'], ['/vault','THE VAULT'], ['/season','NIGHT SHIFT']]},
 ];
 const destinations = destinationGroups.flatMap(group=>group.links);
