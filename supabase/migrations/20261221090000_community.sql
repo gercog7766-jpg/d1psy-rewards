@@ -65,10 +65,10 @@ declare
 begin
  select * into me from rewards_users where twitch_user_id=p_actor and not coalesce(banned,false);
  if not found then raise exception 'forbidden'; end if;
- who:=dropso_chat_role(me.id); staff:=who in ('owner','admin','mod'); boss:=who in ('owner','admin');
  if p_action in ('post','warn','mute','ban','restore','delete','report','grant','revoke','config','announce','resolve') then
   perform pg_advisory_xact_lock(hashtextextended('dropso-community-public',0));
  end if;
+ who:=dropso_chat_role(me.id); staff:=who in ('owner','admin','mod'); boss:=who in ('owner','admin');
  select * into pref from dropso_chat_profiles where uid=me.id;
  select * into cfg from dropso_chat_config where singleton;
  if p_action in ('state','settings','post') then
@@ -84,10 +84,15 @@ begin
   select coalesce(jsonb_agg(x),'[]') into alerts from (
    select id::text id,action,reason,at from dropso_chat_log where
     (target=me.id and action in ('warn','mute','ban','restore','grant','revoke') or action='announce' and (target is null or target=me.id))
-    and id>coalesce(pref.last_notice,0) order by id desc limit 15) x;
+    and id>coalesce(pref.last_notice,0) order by dropso_chat_log.id desc limit 15) x;
   return jsonb_build_object('login',me.twitch_login,'role',who,'premium',premium,'tone',coalesce(pref.tone,'lilac'),
    'alerts',coalesce(pref.alerts,true),'preview',coalesce(pref.preview,true),'incoming',incoming,'notices',alerts,
    'banned',coalesce(pref.banned,false),'until',pref.muted_until,'closed',cfg.closed,'slow',cfg.slow);
+ elsif p_action='archive' then
+  return (select coalesce(jsonb_agg(x),'[]') from (
+   select id::text id,action,reason,at,id>coalesce(pref.last_notice,0) unread from dropso_chat_log
+   where (target=me.id and action in ('warn','mute','ban','restore','grant','revoke')) or (action='announce' and (target is null or target=me.id))
+   order by dropso_chat_log.id desc limit 50) x);
  elsif p_action='settings' then
   if coalesce(p_data->>'tone','') not in ('lilac','mint','gold','rose','ice') or
    (not premium and p_data->>'tone'<>'lilac') then raise exception 'forbidden'; end if;
@@ -114,7 +119,7 @@ begin
     values(null,me.id,coalesce(nullif(me.twitch_display_name,''),me.twitch_login),body,case when premium then coalesce(pref.tone,'lilac') end,ref);
    delete from rewards_live_chat where room_id is null and id in(select id from rewards_live_chat where room_id is null order by id desc offset 150);
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id',m.id::text,'nick',m.nick,'login',u.twitch_login,'message',m.message,
+  select coalesce(jsonb_agg(jsonb_build_object('id',m.id::text,'nick',m.nick,'login',u.twitch_login,'avatar',u.twitch_avatar_url,'message',m.message,
    'tone',m.chat_tone,'at',m.created_at,'role',dropso_chat_role(m.sender_id),
    'quote',case when q.id is not null and not rewards_social_blocked(me.id,q.sender_id) then left(q.nick||' · '||q.message,90) end)
    order by m.id),'[]') into rows_out from (select * from rewards_live_chat where room_id is null order by id desc limit 150) m
@@ -123,7 +128,7 @@ begin
   return rows_out;
  elsif p_action='panel' then
   if not staff then raise exception 'forbidden';end if;
-  return jsonb_build_object('config',to_jsonb(cfg),'log',(select coalesce(jsonb_agg(x),'[]') from (
+  return jsonb_build_object('total',(select count(*) from rewards_live_chat where room_id is null),'authors',(select count(distinct sender_id) from rewards_live_chat where room_id is null),'reports',(select count(*) from dropso_chat_log where action='report' and not resolved),'config',to_jsonb(cfg),'log',(select coalesce(jsonb_agg(x),'[]') from (
    select l.id::text id,l.action,l.at,l.reason,l.excerpt,l.resolved,l.message_id::text message_id,a.twitch_login actor,b.twitch_login target
    from dropso_chat_log l left join rewards_users a on a.id=l.actor left join rewards_users b on b.id=l.target
    where boss or l.action<>'announce' or l.target is null or l.target=me.id

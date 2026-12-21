@@ -87,7 +87,7 @@ export function installUsers(){
   }
   app.get('/api/me/skin-gifts/:login',auth,(q:any,r:any)=>skinGift(q,r,false));
   app.post('/api/me/skin-gifts/:login',auth,origin,(q:any,r:any)=>skinGift(q,r,true));
-  app.get('/community',auth,(_req:any,res:any)=>res.set('Cache-Control','no-store').send(communityHtml));
+  app.get('/community',auth,(_req:any,res:any)=>res.set('Cache-Control','no-store').send(communityHtml.replace('<body class="messenger-page">','<body class="messenger-page" data-account="'+String(res.locals.session.twitchUserId).replace(/[^a-zA-Z0-9_]/g,'')+'">')));
   app.get('/social.css',(_req:any,res:any)=>res.type('text/css').send(socialCss));
   app.get('/social.js',(_req:any,res:any)=>res.type('application/javascript').set('Cache-Control','no-cache').send(socialJs));
   app.get('/api/me/social/',auth,async(req:any,res:any)=>{const p=page(req,res);if(!p)return;const id=await user(res);if(id)await rpc(res,'rewards_social_hub',{p_user:id,p_page:p})});

@@ -5,14 +5,15 @@ import {communityClient} from './community-client.js';
 // Only invalidations travel over SSE. Every read rechecks the signed-in session.
 export function installCommunity(app:Express,db:SupabaseClient,user:RequestHandler,admin:RequestHandler,origin:string){
  const listeners=new Map<Response,string>();
- function notify(kind:'chat'|'inbox'|'state',logins?:string[]){
+ function notify(kind:'chat'|'inbox'|'state'|'read',logins?:string[]){
   for(const [client,login] of listeners){
    if(!client.destroyed&&!client.writableNeedDrain&&(!logins||logins.includes(login)))client.write('data: '+kind+'\n\n');
   }
  }
  app.get('/community-dock.js',(_q,r)=>r.type('application/javascript').set('Cache-Control','no-cache').send(communityClient));
- app.get('/admin/community',admin,(_q,_r,next)=>next());
- app.get(['/admin/community','/community/moderation'],user,(_q,r)=>r.type('html').send('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Сообщество · Dropso</title></head><body style="margin:0;background:#100d19;color:white"><a style="color:#ddd;font:14px system-ui;display:inline-block;margin:18px" href="/admin">← Админка</a><script src="/community-dock.js" defer></script></body></html>'));
+ const management:RequestHandler=(q,r)=>{r.set('Cache-Control','private, no-store').type('html').send('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Сообщество · Dropso</title></head><body style="margin:0;background:#100d19;color:white"><a style="color:#ddd;font:14px system-ui;display:inline-block;margin:18px" href="/admin">← Админка</a><script src="/community-dock.js" defer></script></body></html>'.replace('href="/admin">← Админка',q.path.startsWith('/admin/')?'href="/admin">← Админка':'href="/community">← Сообщество'))};
+ app.get('/admin/community',admin,management);
+ app.get('/community/moderation',user,management);
  app.get('/api/me/community/events',user,(q,r)=>{
   if(q.get('sec-fetch-site')==='cross-site')return void r.sendStatus(403);
   const session=r.locals.session;
@@ -27,10 +28,11 @@ export function installCommunity(app:Express,db:SupabaseClient,user:RequestHandl
  });
  app.post('/api/me/social/:verb/:peer',(q,r,next)=>{
   const peer=String(q.params.peer).toLowerCase();
-  if(['message','friend','gift'].includes(String(q.params.verb))){
+  const read=q.params.verb==='read';
+  if(read||['message','friend','gift'].includes(String(q.params.verb))){
    r.once('finish',()=>{
     const login=r.locals.session?.login;
-    if(r.statusCode<300&&login)notify('inbox',[String(login).toLowerCase(),peer]);
+    if(r.statusCode<300&&login)notify(read?'read':'inbox',[String(login).toLowerCase(),peer]);
    });
   }
   next();
@@ -39,7 +41,7 @@ export function installCommunity(app:Express,db:SupabaseClient,user:RequestHandl
   if(q.query.room===undefined)r.once('finish',()=>{if(r.statusCode<300)notify('chat')});
   next();
  });
- const reads=['state','feed','panel'];
+ const reads=['state','feed','panel','archive'];
  const writes=['settings','post','seen','delete','report','warn','mute','ban','restore','grant','revoke','config','resolve','announce'];
  app.all('/api/me/community/:action',user,async(q,r)=>{
   r.set('Cache-Control','private, no-store');

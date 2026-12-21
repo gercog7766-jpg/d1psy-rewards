@@ -6,7 +6,7 @@ test('community: boundaries, persistence, authorization, roles, private legacy m
  const db=new PGlite();
  try{
  await db.exec(`create role anon;create role authenticated;create role service_role;
- create table rewards_users(id uuid primary key default gen_random_uuid(),twitch_user_id text,twitch_login text,twitch_display_name text,banned boolean default false,participation_restricted boolean default false);
+ create table rewards_users(id uuid primary key default gen_random_uuid(),twitch_user_id text,twitch_login text,twitch_display_name text,twitch_avatar_url text,banned boolean default false,participation_restricted boolean default false);
  create table rewards_admins(twitch_user_id text);
  create table rewards_streamers(twitch_broadcaster_id text,is_primary boolean);
  create table rewards_messages(id bigserial,sender_id uuid,recipient_id uuid,read_at timestamptz,body text,created_at timestamptz default now());
@@ -41,7 +41,15 @@ test('community: boundaries, persistence, authorization, roles, private legacy m
  assert.equal((await call('c','panel')).log[0].action,'report');
  await call('c','warn',{id,reason:'warning'});
  await call('c','mute',{id,reason:'spam',minutes:5});
- assert.equal((await call('b','state')).notices.length,2);
+ const notices=(await call('b','state')).notices;
+ assert.equal(notices.length,2);
+ await call('b','seen',{id:notices[0].id});
+ assert.equal((await call('b','state')).notices.length,0);
+ assert.equal((await call('b','archive')).length,2);
+ await assert.rejects(call('c','announce',{reason:'bad'}),/forbidden/);
+ await call('a','announce',{login:'bob',reason:'hello'});
+ assert.equal((await call('b','state')).notices[0].reason,'hello');
+ assert.equal((await call('c','archive')).some(x=>x.reason==='hello'),false);
  await assert.rejects(db.query("select rewards_live_chat_feed('b',null,'text')"),/restricted/);
  await call('c','restore',{login:'bob'});
  await call('c','ban',{id,reason:'spam'});
@@ -85,4 +93,22 @@ test('community panel docks, collapses, replies privately, counts emoji and rend
   input.value='ю'.repeat(500);input.oninput();assert.equal($('counter').textContent,'500 / 500');
   input.value+='x';input.oninput();assert.ok($('form').querySelector('button').disabled);
  }finally{w.close()}
+});
+import express from 'express';
+import {installCommunity} from '../src/community-server.ts';
+test('community routes validate origin, role action surface, 250 Unicode characters and signed sender',async()=>{
+ const app=express();app.use(express.json());const events=[];
+ const guard=(_q,r,next)=>{r.locals.session={login:'alice',twitchUserId:'11',exp:Date.now()+60000};next()};
+ installCommunity(app,{rpc:async(name,params)=>{events.push(params);return {data:[]}}},guard,guard,'https://dropso.test');
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ try{
+ const base='http://127.0.0.1:'+server.address().port+'/api/me/community/';
+ const write=(path,data,origin='https://dropso.test')=>fetch(base+path,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(data)});
+ assert.equal((await write('post',{message:'abc'},'https://other.test')).status,403);
+ assert.equal((await write('post',{message:'ю'.repeat(251)})).status,400);
+ assert.equal((await fetch(base+'ban')).status,405);
+ assert.equal(events.length,0);
+ assert.equal((await write('post',{message:'😀'.repeat(250),p_actor:'12'})).status,200);
+ assert.equal(events[0].p_actor,'11');
+ }finally{server.closeAllConnections();server.close()}
 });
