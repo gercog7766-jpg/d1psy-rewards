@@ -41,15 +41,21 @@ test('only actual non-cancelled withdrawal orders count; use the order price whe
 });
 
 test('S2 reads withdrawal requests for the player within the Moscow task period, not the purchase RPC',async()=>{
- const candidate=order(250),seen=[];
+ const candidate=order(250),seen=[],filters=new Map();
  const db={from(table){
-  const ops=[],q={};
-  for(const k of ['select','eq','in','gt','gte','lt','order','range','or','limit'])q[k]=(...args)=>{ops.push([k,...args]);return q};
+  const ops=[],q={};filters.set(table,ops);
+  for(const k of ['select','eq','in','not','gt','gte','lt','order','range','or','limit'])q[k]=(...args)=>{ops.push([k,...args]);return q};
   q.then=resolve=>{if(table==='rewards_orders'){seen.push(ops);return resolve({data:[candidate],error:null})}return resolve({data:[],error:null})};return q;
  },rpc:async()=>({data:{buyPrice:999,withdrawPrice:0},error:null})};
  const data=await readObserved(db,{id:'player'},'2026-12-15',7);
  assert.deepEqual(observedTask(weekly,data),{progress:1,complete:true});
  assert.equal(seen.length,1);
+ for(const game of ['ms','defuse','nr']){
+  const ops=filters.get('rewards_'+game+'_games');
+  const credit=game==='nr'?'settlement_transaction_id':'reward_transaction_id';
+  assert.ok(ops.some(([op,col,kind,val])=>op==='not'&&col===credit&&kind==='is'&&val===null));
+  if(game==='nr')assert.ok(ops.some(([op,col,val])=>op==='gt'&&col==='paid_coins'&&val===0));
+ }
  assert.ok(seen[0].some(o=>o[0]==='eq'&&o[1]==='user_id'&&o[2]==='player'));
  assert.ok(seen[0].some(o=>o[0]==='gte'&&o[1]==='created_at'&&o[2]==='2026-12-15T00:00:00+03:00'));
  assert.ok(seen[0].some(o=>o[0]==='lt'&&o[1]==='created_at'&&o[2]==='2026-12-22T00:00:00+03:00'));
