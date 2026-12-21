@@ -1,3 +1,4 @@
+import {installPuzzles} from './puzzles.js';
 import {installCommunity} from './community-server.js';
 import {installMarketTracking} from './market-tracking.js';
 import {startMarketPilot} from './market-pilot.js';
@@ -240,6 +241,11 @@ installCommunity(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installActivityFeed(app,db,requireUser);
 installSteamKeys(app,db,requireAdmin,requireUser,{origin:new URL(APP_URL).origin,ownerId:TWITCH_PRIMARY_BROADCASTER_ID,secret:process.env.STEAM_KEYS_ENCRYPTION_KEY||'',relaySecret:process.env.BONUS_TELEGRAM_RELAY_SECRET||'',telegramEnabled:process.env.STEAM_KEYS_TELEGRAM_ENABLED==='1',botUsername:process.env.BONUS_TELEGRAM_BOT_USERNAME||'',storeEnabled:false});
 installLiveChat(app,db,requireUser,new URL(APP_URL).origin,requireAdmin);
+installPuzzles(app,db,requireUser,new URL(APP_URL).origin);
+for(const [legacy,nextGame] of [['checkers','sudoku'],['tic-tac-toe','tiles']]){
+ app.get('/games/'+legacy,(req,res,next)=>req.query.room?next():res.redirect('/games/'+nextGame));
+ app.post(['/api/me/'+legacy+'/create','/api/me/'+legacy+'/:id/create','/api/me/'+legacy+'/:id/join'],(_,res)=>res.status(410).json({error:'room_closed'}));
+}
 installCheckers(app,db,requireUser,new URL(APP_URL).origin,SESSION_SECRET);
 installSavings(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installMostWanted(app,db,requireAdmin,TWITCH_PRIMARY_BROADCASTER_ID,new URL(APP_URL).origin,requireUser);
