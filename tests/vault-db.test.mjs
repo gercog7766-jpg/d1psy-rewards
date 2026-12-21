@@ -176,3 +176,46 @@ test('owner promo rewards are atomic and restricted to their intended products',
   await assert.rejects(db.exec('select * from rewards_promo_game_credits'),/permission denied/);
  }finally{await db.close()}
 });
+
+test('S2 Vault: Moscow launch day only, live mask edges, slot deduplication, cap and cutoff',async()=>{
+ const db=await dbFixture();
+ try{
+  await now(db,'2026-11-09T12:00:00+03:00');
+  const u=await user(db),v=await user(db,'other');
+  await earn(db,v,49);
+  await db.exec(`reset role;
+   create table rewards_stars_seasons(season text primary key,starts_at timestamptz,ends_at timestamptz);
+   create table rewards_s2_live_config(season text primary key,enabled boolean);
+   create table rewards_s2_live_profiles(user_id uuid,season text,state jsonb,primary key(user_id,season));
+   grant select,insert,update on rewards_stars_seasons,rewards_s2_live_config,rewards_s2_live_profiles to service_role;
+   insert into rewards_stars_seasons values('live','2026-11-03 00:00+03','2027-02-01 00:00+03');
+   insert into rewards_s2_live_config values('live',true);`);
+  const group=mask=>({mask,tasks:Array.from({length:9},(_,i)=>({id:'task'+i}))});
+  const state={start:'2026-11-03',days:{6:group(7),7:group(1)},weeks:{1:group(1)},months:[group(7)]};
+  const save=id=>db.query("insert into rewards_s2_live_profiles values($1,'live',$2) on conflict(user_id,season) do update set state=excluded.state",[id,state]);
+  await save(u);
+  const sql=(await readFile(new URL('../supabase/migrations/20261221183000_vault_s2_missions.sql',import.meta.url),'utf8')).replaceAll('2026-12-21',week);
+  const rows=async id=>(await db.query("select event_key,reason from rewards_vault_sources where user_id=$1 and event_key like 's2:%' order by event_key",[id])).rows;
+  await db.exec(sql);await db.exec(sql);
+  assert.deepEqual((await rows(u)).map(r=>r.event_key),['s2:live:d:7:0']);
+  await db.exec('set role service_role');
+  await save(u);await save(v);
+  state.days[7].mask=0;await save(u);
+  state.days[7].tasks[0].id='replacement';state.days[7].mask=5;state.weeks[1].mask=257;
+  await save(u);await save(u);
+  await call(db,'process',[null,1000]);
+  assert.deepEqual((await rows(u)).map(r=>r.event_key),['s2:live:d:7:0','s2:live:d:7:2','s2:live:w:1:8']);
+  assert.ok((await rows(u)).every(r=>r.reason==='earned'));
+  assert.deepEqual((await rows(v)).map(r=>r.reason).sort(),['earned','season_cap']);
+  await now(db,'2026-11-09T21:00:00Z');
+  state.days[8]=group(1);state.weeks[2]=group(1);await save(u);
+  assert.equal((await rows(u)).length,5);
+  await now(db,'2026-11-15T20:00:00+03:00');
+  state.days[13]=group(7);await save(u);
+  assert.equal((await rows(u)).length,5);
+  for(const role of ['anon','authenticated']){
+   await db.exec('reset role;set role '+role);
+   await assert.rejects(db.query("select dropso_vault_s2_sync($1,'live',$2,'{}',false)",[u,state]),/permission denied/);
+  }
+ }finally{await db.close()}
+});
