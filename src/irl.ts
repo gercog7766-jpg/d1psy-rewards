@@ -1,5 +1,6 @@
 import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {city} from './irl-city.js';
 import {irlRouteArtwork} from './irl-art.js';
 import {irlHtml,irlJs} from './irl-ui.js';
 const zero={seconds:0,messages:0,kopecks:0,watchTickets:0,chatTickets:0,donationTickets:0,tickets:0};
@@ -8,6 +9,7 @@ function ticketView(x:any){const watchTickets=amount(x?.watch_tickets),chatTicke
 
 export function installIrl(app:Express,db:SupabaseClient,user:RequestHandler,admin:RequestHandler,ownerId:string,origin:string){
  const privateRead:RequestHandler=(_q,r,n)=>{r.set('Cache-Control','private, no-store');n()};
+ app.get('/irl/city-v1.webp',(_q,r)=>r.type('image/webp').set('Cache-Control','public,max-age=31536000,immutable').send(city));
  app.get('/irl/route.svg',(_q,r)=>r.type('image/svg+xml').set('Cache-Control','public,max-age=86400').send(irlRouteArtwork));
  app.get('/irl',privateRead,(_q,r)=>r.type('html').send(irlHtml));
  app.get('/irl/event.js',(_q,r)=>r.type('application/javascript').set('Cache-Control','no-cache').send(irlJs));
@@ -36,7 +38,7 @@ export function installIrl(app:Express,db:SupabaseClient,user:RequestHandler,adm
  const actor=String(r.locals.session?.twitchUserId||'');if(!actor)return void r.sendStatus(401);
  const [e,u]=await Promise.all([event(),db.from('rewards_users').select('id,banned,participation_restricted').eq('twitch_user_id',actor).maybeSingle()]);if(u.error)throw Error();
  const eligible=!!u.data&&!u.data.banned&&!u.data.participation_restricted&&actor!==ownerId&&actor!==e.broadcaster;
- if(!eligible)return void r.json({eligible:false,...zero});
+ if(!eligible)return void r.json({eligible:false,organizer:actor===ownerId,...zero});
  const row=await db.rpc('rewards_pizza_ticket_rows').eq('user_id',u.data!.id).maybeSingle();if(row.error)throw Error();
  r.json({eligible:true,...ticketView(row.data)});
  }catch{r.status(503).json({error:'irl_unavailable'})}});
