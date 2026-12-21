@@ -11,16 +11,17 @@ const cards=[["boss","/bosses","LIVE BOSS","Актуальный босс · П�
 const seasonTwoHomeStart=Date.parse('2026-12-14T23:59:59+03:00');
 const homeCardsById=new Map(cards.map(card=>[card[0],card]));
 homeCardsById.set('season2',['season2','/battle-pass/season-2','NIGHT SHIFT II','Второй сезон · Задания и награды']);
+homeCardsById.set('irl',['irl','/irl','IRL CONTROL','vinishk1na · 5 ₽ за метр']);
 homeCardsById.set('doors',['doors','/games/three-doors','Три двери','Выбери дверь и открой награду']);
 const seasonGroups=[
- {title:'',ids:['season2','winterfest']},
+ {title:'',ids:['season2','winterfest','irl']},
  {title:'События',ids:['vault','boss','advent','wanted']},
  {title:'Игры и аукционы',ids:['doors','games','black']},
  {title:'Сообщество',ids:['streamers','challenges','clans','users']},
  {title:'',ids:['level','savings']}
 ];
 const seasonTwoCards=seasonGroups.flatMap(group=>group.ids.map(id=>homeCardsById.get(id)!));
-const actions:Record<string,string>={season2:'К заданиям →',winterfest:'Участвовать',level:'→',savings:'→'};
+const actions:Record<string,string>={season2:'К заданиям →',irl:'К маршруту →',winterfest:'Участвовать',level:'→',savings:'→'};
 const top=[['/steam-topup','Пополнение Steam'],['/membership','♛ Dropso Premium'],['/upgrader','Апгрейдер'],['/contracts','Контракты'],['/shop','Магазин'],['/collections','Коллекции'],['/bonuses','Бонусы'],['/community','Сообщения']];
 const profileLinks=[['/profile/customize','Оформление'],['/membership','Подписка'],['/statistics','Статистика'],['/referrals','Рефералы']];
 const featured=new Set([...cards.map(c=>c[1]),...top.map(c=>c[0]),...profileLinks.map(c=>c[0]),'/account','/account#inventory','/notifications','/streamer','/bosses/partners']);

@@ -1,3 +1,4 @@
+import {installIrl} from './irl.js';
 import {installPuzzles} from './puzzles.js';
 import {installCommunity} from './community-server.js';
 import {installMarketTracking} from './market-tracking.js';
@@ -249,6 +250,7 @@ for(const [legacy,nextGame] of [['checkers','sudoku'],['tic-tac-toe','tiles']]){
 installCheckers(app,db,requireUser,new URL(APP_URL).origin,SESSION_SECRET);
 installSavings(app,db,requireUser,requireAdmin,new URL(APP_URL).origin);
 installMostWanted(app,db,requireAdmin,TWITCH_PRIMARY_BROADCASTER_ID,new URL(APP_URL).origin,requireUser);
+installIrl(app,db,requireUser,requireAdmin,TWITCH_PRIMARY_BROADCASTER_ID,new URL(APP_URL).origin);
 const winterfestTickets=installWinterfest(app,db,requireAdmin,TWITCH_PRIMARY_BROADCASTER_ID,new URL(APP_URL).origin,requireUser);
 app.get('/irl',(_req,res)=>res.redirect(302,'/winterfest'));
 installPartnerDonli(app,db,requireUser,{origin:new URL(APP_URL).origin,encryptionKey:process.env.DONLI_ENCRYPTION_KEY||process.env.BOSS_DA_ENCRYPTION_KEY||''});
