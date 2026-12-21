@@ -7,7 +7,7 @@ import {puzzlePage,puzzleScript} from '../src/puzzle-ui.ts';
 const settle=()=>new Promise(r=>setTimeout(r,10));
 
 test('large compact fields, changed cells only, queued clicks keep confirmed revisions',async()=>{
- const dom=new JSDOM(minesweeperHtml(),{runScripts:'outside-only',pretendToBeVisual:true});
+ const dom=new JSDOM(minesweeperHtml(),{runScripts:'outside-only'});
  const w=dom.window,d=w.document,requests=[],pending=[];
  const cells=Array.from({length:625},(_,index)=>({index,open:false,mine:false,flag:false,value:null}));
  const game={width:25,height:25,cells,mineCount:50,id:'game',version:0,difficulty:'easy',status:'playing',deadlineAt:new Date(Date.now()+90000).toISOString()};
@@ -26,6 +26,7 @@ test('large compact fields, changed cells only, queued clicks keep confirmed rev
   w.eval(minesweeperJs);await settle();
   const field=d.getElementById('msBoard'),buttons=[...field.children];
   assert.equal(buttons.length,625);
+  assert.match(d.getElementById('msTimer').textContent,/^01:(29|30)$/);
   let mutations=0;
   new w.MutationObserver(records=>mutations+=records.length).observe(buttons[624],{subtree:true,attributes:true,childList:true});
   buttons[0].click();buttons[1].click();buttons[2].click();
