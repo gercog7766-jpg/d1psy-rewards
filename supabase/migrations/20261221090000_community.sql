@@ -29,11 +29,11 @@ alter table public.rewards_live_chat drop constraint rewards_live_chat_message_c
 alter table public.rewards_live_chat add constraint rewards_live_chat_message_check
  check(char_length(message) between 1 and (case when room_id is null then 250 else 140 end));
 -- Validate writes only. Acknowledging older long messages must still work.
-create function public.dropso_dm_size() returns trigger language plpgsql set search_path=pg_catalog as $
+create function public.dropso_dm_size() returns trigger language plpgsql set search_path=pg_catalog as $dm$
 begin
  if char_length(new.body)>500 then raise exception 'invalid_message';end if;
  return new;
-end $;
+end $dm$;
 create trigger dropso_dm_size before insert or update of body on public.rewards_messages for each row execute function public.dropso_dm_size();
 alter table public.rewards_live_chat add column chat_tone text, add column chat_reply bigint;
 create index dropso_chat_public on public.rewards_live_chat(id desc) where room_id is null;
@@ -126,6 +126,7 @@ begin
   return jsonb_build_object('config',to_jsonb(cfg),'log',(select coalesce(jsonb_agg(x),'[]') from (
    select l.id::text id,l.action,l.at,l.reason,l.excerpt,l.resolved,l.message_id::text message_id,a.twitch_login actor,b.twitch_login target
    from dropso_chat_log l left join rewards_users a on a.id=l.actor left join rewards_users b on b.id=l.target
+   where boss or l.action<>'announce' or l.target is null or l.target=me.id
    order by (l.action='report' and not l.resolved) desc,l.id desc limit 100) x),
    'members',(select coalesce(jsonb_agg(x),'[]') from (select u.twitch_login login,p.moderator,p.banned,p.muted_until
     from dropso_chat_profiles p join rewards_users u on u.id=p.uid where p.moderator or p.banned or p.muted_until>stamp) x));

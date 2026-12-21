@@ -36,7 +36,7 @@ export function installLiveChat(app:Express,db:SupabaseClient,user:RequestHandle
     if(q.method==='POST'){
       if(q.get('origin')!==origin||!q.is('application/json'))return r.sendStatus(403);
       message=q.body?.message;
-      if(typeof message!=='string'||Array.from(message.trim()).length<1||Array.from(message).length>140)return r.sendStatus(400);
+      if(typeof message!=='string'||Array.from(message.trim()).length<1||Array.from(message).length>(room===undefined?250:140))return r.sendStatus(400);
     }
     const {data,error}=await db.rpc('rewards_live_chat_feed',{p_actor:r.locals.session.twitchUserId,p_room:room??null,p_message:message});
     if(error)return r.status(error.message==='chat_rate_limit'?429:error.message==='chat_unavailable'?403:error.message==='invalid_message'?400:503).json({error:error.message==='chat_rate_limit'?'slow_down':'chat_unavailable'});

@@ -53,3 +53,36 @@ test('community: boundaries, persistence, authorization, roles, private legacy m
  await assert.rejects(call('a','panel'),/permission denied/);
  }finally{await db.close()}
 });
+import {communityClient} from '../src/community-client.ts';
+import {JSDOM} from 'jsdom';
+test('community panel docks, collapses, replies privately, counts emoji and renders safe text',async()=>{
+ const dom=new JSDOM('<body></body>',{url:'https://example.test/account',runScripts:'outside-only',pretendToBeVisual:true});
+ const w=dom.window,calls=[];
+ w.matchMedia=()=>({matches:true,addEventListener(){}});
+ const pause=()=>new Promise(r=>setTimeout(r,25));
+ w.fetch=async(path,opt)=>{
+  calls.push(path);
+  const data=path.endsWith('/state')?{login:'alice',role:'owner',preview:true,alerts:true,notices:[],incoming:[]}:
+   path.endsWith('/feed')?[{id:'12',nick:'Bob',login:'bob',message:'<img src=x>',at:new Date().toISOString()}]:
+   path.includes('thread/')?{canSend:true,messages:[]}:{};
+  return {ok:true,json:async()=>data};
+ };
+ try{
+  w.eval(communityClient);await pause();
+  const root=w.document.getElementById('dropso-community-root').shadowRoot;
+  const $=id=>root.getElementById(id);
+  assert.ok(w.document.documentElement.classList.contains('dropso-docked'));
+  assert.equal($('list').querySelector('img'),null);
+  $('close').click();assert.ok(!w.document.documentElement.classList.contains('dropso-docked'));
+  $('toggle').click();await pause();
+  const input=$('input');
+  input.value='😀'.repeat(250);input.oninput();assert.equal($('counter').textContent,'250 / 250');
+  input.value+='x';input.oninput();assert.ok($('form').querySelector('button').disabled);
+  $('list').querySelector('button').click();
+  assert.ok($('sheet').textContent.includes('Предупредить'));
+  [...$('sheet').querySelectorAll('button')].find(x=>x.textContent==='Написать').click();await pause();
+  assert.ok(calls.includes('/api/me/social/thread/bob'));
+  input.value='ю'.repeat(500);input.oninput();assert.equal($('counter').textContent,'500 / 500');
+  input.value+='x';input.oninput();assert.ok($('form').querySelector('button').disabled);
+ }finally{w.close()}
+});
