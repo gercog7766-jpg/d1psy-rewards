@@ -57,6 +57,8 @@ test('IRL public page, announcement, privacy and verified meters',async()=>{
  try{
  const get=path=>fetch('http://127.0.0.1:'+server.address().port+path);
  assert.equal(await (await get('/irl')).text(),irlHtml);
+ assert.match(irlHtml,/<\/head><body class="irl-page">/);assert.match(irlHtml,/Ты решаешь, сколько я пройду/);assert.match(irlHtml,/<\/body>/);
+ assert.match((await get('/irl/city-v1.webp')).headers.get('content-type'),/webp/);
  assert.match(irlHtml,/9 января 2027 в 15:00/);assert.match(irlHtml,/22 декабря 2026/);
  assert.ok(irlHtml.includes('https://www.donationalerts.com/r/vinishkina_1'));
  assert.ok(irlHtml.includes('https://www.twitch.tv/vinishk1na'));assert.ok(irlHtml.includes('Пицца'));
