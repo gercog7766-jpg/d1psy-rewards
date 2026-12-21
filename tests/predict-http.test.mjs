@@ -44,13 +44,13 @@ test('real app: navigation, signed user identity, own predictions and admin-only
   const invalid=await fetch(origin+'/api/me/predict/test-match',{method:'POST',headers,body:JSON.stringify({winner:'b',score:'2:2',topPlayer:'b1t'})});assert.equal(invalid.status,400);
   const admin=await fetch(origin+'/api/admin/predict/test-match/settle',{method:'POST',headers,body:JSON.stringify({winner:'b',score:'2:1',topPlayers:['b1t']})});assert.equal(admin.status,403);
   assert.equal((await fetch(origin+'/games/tic-tac-toe')).status,401);
-  const tttPage=await fetch(origin+'/games/tic-tac-toe',{headers});assert.equal(tttPage.status,200);assert((await tttPage.text()).includes('Крестики-нолики'));
+  const tttPage=await fetch(origin+'/games/tic-tac-toe',{headers});assert.equal(tttPage.status,200);assert((await tttPage.text()).includes('2048'));
   const roomId='12345678-1234-4123-8123-123456789abc';
-  const created=await fetch(origin+'/api/me/tic-tac-toe/create',{method:'POST',headers,body:JSON.stringify({roomId,isPrivate:true,password:'secret-pass',user_id:'spoofed'})});assert.equal(created.status,200);assert.equal(rpcBody.p_user,userId);assert.match(rpcBody.p_password_hash,/^[a-f0-9]{64}$/);assert(!JSON.stringify(rpcBody).includes('secret-pass'));
-  const joined=await fetch(origin+'/api/me/tic-tac-toe/'+roomId+'/join',{method:'POST',headers,body:JSON.stringify({password:'secret-pass'})});assert.equal(joined.status,200);assert.equal(typeof rpcBody.p_host_x,'boolean');
+  const created=await fetch(origin+'/api/me/tic-tac-toe/create',{method:'POST',headers,body:JSON.stringify({roomId,isPrivate:true,password:'secret-pass',user_id:'spoofed'})});assert.equal(created.status,410);assert(!JSON.stringify(rpcBody).includes('secret-pass'));
+  const joined=await fetch(origin+'/api/me/tic-tac-toe/'+roomId+'/join',{method:'POST',headers,body:JSON.stringify({password:'secret-pass'})});assert.equal(joined.status,410);
   assert.equal((await fetch(origin+'/api/me/tic-tac-toe?room=bad',{headers})).status,400);
   assert.equal((await fetch(origin+'/api/me/tic-tac-toe/'+roomId+'/move',{method:'POST',headers,body:JSON.stringify({cell:25,revision:1})})).status,400);
-  const gamesPage=await(await fetch(origin+'/games',{headers})).text();assert(gamesPage.includes('href="/games/tic-tac-toe"'));assert(gamesPage.includes('Вордли'));
+  const gamesPage=await(await fetch(origin+'/games',{headers})).text();for(const game of ['tiles','sudoku','chess']){assert(gamesPage.includes('href="/games/'+game+'"'));const img=await fetch(origin+'/games/covers/'+game+'-v1-480.webp');assert.equal(img.status,200);assert.equal(img.headers.get('content-type'),'image/webp')}assert(!gamesPage.includes('href="/games/tic-tac-toe"'));assert(gamesPage.includes('Вордли'));
   const bpResponse=await fetch(origin+'/api/me/season',{headers});assert.equal(bpResponse.status,200);const bp=await bpResponse.json();assert.deepEqual(bp.daily.map(x=>x.key),['ttt_win','wordly_win','predict_winner']);assert(bp.daily.every(x=>x.reward===150&&x.target===1));assert.equal(bp.daily[0].done,true);assert.match(bp.daily[0].title,/крестики-нолики/);assert.match(bp.daily[2].title,/победителя матча/);
   const image=await fetch(origin+'/predict-assets/parivision.png');assert.equal(image.status,200);assert.equal(image.headers.get('Content-Type'),'image/png');
  }finally{await stopTestServer(server);await new Promise(r=>mock.close(r));}
