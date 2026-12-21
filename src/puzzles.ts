@@ -1,9 +1,13 @@
 import type {Express,RequestHandler} from 'express';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {initialTiles,slide,sudoku} from './puzzle-rules.js';
+import {initialTiles,slide,sudoku,type Tiles} from './puzzle-rules.js';
 import {puzzlePage,puzzleScript} from './puzzle-ui.js';
 
 export function installPuzzles(app:Express,db:SupabaseClient,user:RequestHandler,origin:string){
+ // Reuse only server-confirmed tile boards. Writes still lock and compare the
+ // actor, game UUID and revision in PostgreSQL, including across VPS restarts.
+ const latest=new Map<string,{id:string;revision:number;board:Tiles}>();
+ setInterval(()=>latest.clear(),60000).unref();
  const attempts=new Map<string,number>();
  setInterval(()=>attempts.clear(),10000).unref();
  app.get('/games/puzzles.js',(_,r)=>r.set('Cache-Control','no-cache').type('application/javascript').send(puzzleScript));
@@ -28,7 +32,9 @@ export function installPuzzles(app:Express,db:SupabaseClient,user:RequestHandler
     Object.assign(data,{id,revision});
     if(action==='start')data.board=kind==='tiles'?initialTiles():sudoku(level);
     else{
-     const {data:g,error}=await rpc('state',{});
+     const saved=kind==='tiles'?latest.get(actor):undefined;
+     const {data:g,error}=saved&&saved.id===id&&saved.revision===revision
+      ?{data:saved,error:null}:await rpc('state',{});
      if(error)return fail('unavailable',503);
      if(!g?.board||g.id!==id||g.revision!==revision||g.board.done)return fail('stale');
      if(kind==='tiles'){
@@ -41,8 +47,13 @@ export function installPuzzles(app:Express,db:SupabaseClient,user:RequestHandler
     }
    }
    const {data:result,error}=await rpc(action,data);
+   if(error?.message==='stale')latest.delete(actor);
    if(error)return fail(['locked','slow_down','stale'].includes(error.message)?error.message:'unavailable');
    if(result?.board)delete result.board.answer;
+   if(kind==='tiles'&&result?.board){
+    if(latest.size>=2000)latest.delete(latest.keys().next().value!);
+    latest.set(actor,{id:result.id,revision:result.revision,board:result.board});
+   }
    return r.json(result);
   });
  }

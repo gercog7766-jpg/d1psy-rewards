@@ -26,6 +26,7 @@ test('paid task sources, unlimited replays, fixed reward windows and free weekly
  await q("insert into rewards_users(id,twitch_login) values($1,'alice')",u);
  await q("update rewards_ms_settings set mines=1 where difficulty='easy'");
  const rpc=async(sql,...args)=>(await q('select '+sql+' r',u,...args)).r;
+ await db.exec(await readFile(new URL('../supabase/migrations/20261221170000_ms_performance.sql',import.meta.url),'utf8'));
  let cooldown,def,nr;
  for(let i=0;i<10;i++){
   const id=randomUUID();
@@ -81,4 +82,5 @@ test('paid task sources, unlimited replays, fixed reward windows and free weekly
  assert.equal((await rpc("rewards_ms_start($1,$2,'easy')",randomUUID())).game.practice,false);
  }finally{await db.close()}
 });
+
 
