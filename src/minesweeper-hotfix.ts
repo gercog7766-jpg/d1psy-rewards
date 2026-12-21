@@ -2,6 +2,15 @@ import express from 'express';
 import {createClient} from '@supabase/supabase-js';
 import {minesweeperHtml,minesweeperJs} from './minesweeper-ui.js';
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
+// Encode only already public information. Closed cells carry no neighbour count.
+export function compactField(data:any){
+ const g=data?.game;
+ if(!Array.isArray(g?.cells))return data;
+ const {cells,...rest}=g;
+ const field=cells.map((c:any)=>String.fromCharCode(65+(c.open?1:0)+(c.flag?2:0)+(c.mine?4:0)+
+  (c.open&&!c.mine?(c.value||0)*8:0))).join('');
+ return {...data,game:{...rest,field}};
+}
 export function installMinesweeper(){
  const proto:any=(express as any).application,get=proto.get,listen=proto.listen,response:any=(express as any).response,send=response.send;let auth:any,adminAuth:any;
  proto.get=function(path:any,...hs:any[]){if(path==='/api/me'&&hs.length>1)auth=hs[0];if(path==='/api/admin/state'&&hs.length>1)adminAuth=hs[0];return get.call(this,path,...hs)};
@@ -11,7 +20,7 @@ export function installMinesweeper(){
  const noStore=(_req:any,res:any,next:any)=>{res.set('Cache-Control','no-store');next()};
  const origin=(req:any,res:any,next:any)=>{const expected=new URL(process.env.APP_URL||'http://localhost:'+String(process.env.PORT||10000)).origin;if(req.get('sec-fetch-site')==='cross-site'||(req.get('origin')&&req.get('origin')!==expected))return res.sendStatus(403);if(!req.is('application/json'))return res.sendStatus(415);next()};
  async function user(res:any){const{data,error}=await db.from('rewards_users').select('id').eq('twitch_user_id',res.locals.session.twitchUserId).single();if(error||!data){res.status(503).json({error:'game_unavailable'});return null}return data.id}
- async function rpc(res:any,name:string,params:any){const{data,error}=await db.rpc(name,params);if(error){const reason=['user_unavailable','invalid_request','game_not_found','stale_move','request_conflict','settings_changed'].find(x=>error.message?.includes(x));if(!reason)console.error('minesweeper_rpc_failed',name,error.code);return res.status(reason?409:503).json({error:reason||'game_unavailable'})}res.json(data)}
+ async function rpc(res:any,name:string,params:any){const{data,error}=await db.rpc(name,params);if(error){const reason=['user_unavailable','invalid_request','game_not_found','stale_move','request_conflict','settings_changed'].find(x=>error.message?.includes(x));if(!reason)console.error('minesweeper_rpc_failed',name,error.code);return res.status(reason?409:503).json({error:reason||'game_unavailable'})}res.json(res.req.get('X-MS-Field')==='1'?compactField(data):data)}
  const rate=new Map<string,{count:number,until:number}>();function limited(id:string){const now=Date.now(),r=rate.get(id);if(r&&r.until>now&&r.count>=180)return true;rate.set(id,{count:r&&r.until>now?r.count+1:1,until:r&&r.until>now?r.until:now+60000});if(rate.size>5000)for(const[k,v]of rate)if(v.until<now)rate.delete(k);return false}
  app.get('/games/minesweeper',noStore,auth,(_req:any,res:any)=>res.send(minesweeperHtml()));
  app.get('/admin/minesweeper',noStore,adminAuth,(_req:any,res:any)=>res.send(minesweeperHtml(true)));

@@ -1,8 +1,8 @@
 export function puzzlePage(kind:string){
  const tiles=kind==='tiles';
  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${tiles?'2048':'Судоку'} · Dropso</title><link rel="stylesheet" href="/live-chat.css"><style>
-*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;color:#faf6ff;background:radial-gradient(ellipse at 30% 0,#32134e,transparent 58%),#100b1b;font:16px/1.45 system-ui}main{max-width:980px;padding:18px;margin:auto}a{color:#d8b8ff}#layout{display:grid;grid-template-columns:1.55fr 1fr;align-items:start;gap:20px}#layout>div{min-width:0}h1,h2,p{margin:8px 0}h2{font-size:18px}.bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:10px 0}.pane{border:1px solid #54316a;background:#21152fec;border-radius:20px;padding:16px;margin-bottom:12px}button,select{border:1px solid #6c4986;color:inherit;background:#38204f;font:600 15px system-ui;border-radius:10px;padding:10px;cursor:pointer}button:disabled{opacity:.52}button:hover{filter:brightness(1.18)}.accent{background:linear-gradient(110deg,#b041f3,#7133cf)}#stats,#notice{color:#ffdc76;font-variant-numeric:tabular-nums}#notice{min-height:24px}#board{display:grid;grid-template-columns:repeat(5,1fr);aspect-ratio:1;gap:6px;padding:8px;container-type:inline-size;border-radius:16px;border:1px solid #9247c8;background:#180e26;touch-action:none;user-select:none;box-shadow:0 6px 36px #a129fb20}#board button{min-width:0;min-height:0;padding:0;position:relative;font-size:5cqw;font-weight:800;line-height:1;border:0;background:#302041;font-variant-numeric:tabular-nums}#board .wide{font-size:3.9cqw}#board .big{color:#31132c;background:linear-gradient(140deg,#fff1ad,#ffb216);box-shadow:0 0 16px #fcac3288}
-#board.sdk{grid-template-columns:repeat(9,1fr);gap:1px;padding:3px;background:#60436e;border-radius:10px;overflow:hidden;touch-action:manipulation}#board.sdk button{border-radius:0;font-size:5.7cqw;background:#21162e;color:#ffe9ff}#board.sdk .edgeX{border-right:2px solid #c299ef}#board.sdk .edgeY{border-bottom:2px solid #c299ef}#board.sdk .editable{color:#e1a1ff;font-weight:500}#board.sdk .peer{background:#38234d}#board.sdk .same{background:#553076}#board.sdk .picked{background:#8041ba;box-shadow:inset 0 0 0 2px #fdce67}#board.sdk .bad{color:#ff918e}#board.sdk .notes{font:500 2.5cqw/1 monospace;white-space:pre;color:#dcc2fc}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;color:#faf6ff;background:radial-gradient(ellipse at 30% 0,#32134e,transparent 58%),#100b1b;font:16px/1.45 system-ui}main{max-width:980px;padding:18px;margin:auto}a{color:#d8b8ff}#layout{display:grid;grid-template-columns:1.55fr 1fr;align-items:start;gap:20px}#layout>div{min-width:0}h1,h2,p{margin:8px 0}h2{font-size:18px}.bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:10px 0}.pane{border:1px solid #54316a;background:#21152fec;border-radius:20px;padding:16px;margin-bottom:12px}button,select{border:1px solid #6c4986;color:inherit;background:#38204f;font:600 15px system-ui;border-radius:10px;padding:10px;cursor:pointer}button:disabled{opacity:.52}button:hover{filter:brightness(1.18)}.accent{background:linear-gradient(110deg,#b041f3,#7133cf)}#stats,#notice{color:#ffdc76;font-variant-numeric:tabular-nums}#notice{min-height:24px}#board{display:grid;grid-template:repeat(5,minmax(0,1fr))/repeat(5,minmax(0,1fr));width:100%;aspect-ratio:1;gap:6px;padding:8px;container-type:inline-size;border-radius:16px;border:1px solid #9247c8;background:#180e26;touch-action:none;user-select:none;box-shadow:0 6px 36px #a129fb20}#board button{min-width:0;min-height:0;width:100%;height:100%;overflow:hidden;padding:0;position:relative;font-size:5cqw;font-weight:800;line-height:1;border:0;background:#302041;font-variant-numeric:tabular-nums}#board .wide{font-size:3.9cqw}#board .big{color:#31132c;background:linear-gradient(140deg,#fff1ad,#ffb216);box-shadow:0 0 16px #fcac3288}
+#board.sdk{grid-template:repeat(9,minmax(0,1fr))/repeat(9,minmax(0,1fr));gap:1px;padding:3px;background:#60436e;border-radius:10px;overflow:hidden;touch-action:manipulation}#board.sdk button{border-radius:0;font-size:5.7cqw;background:#21162e;color:#ffe9ff}#board.sdk .edgeX{border-right:2px solid #c299ef}#board.sdk .edgeY{border-bottom:2px solid #c299ef}#board.sdk .editable{color:#e1a1ff;font-weight:500}#board.sdk .peer{background:#38234d}#board.sdk .same{background:#553076}#board.sdk .picked{background:#8041ba;box-shadow:inset 0 0 0 2px #fdce67}#board.sdk .bad{color:#ff918e}#board.sdk .notes{font:500 2.5cqw/1 monospace;white-space:pre;color:#dcc2fc}
 #keys{display:flex;gap:4px;margin:12px 0}#keys button{flex:1;padding:10px 0;font-size:20px;touch-action:manipulation}#rules,small{font-size:14px;color:#d4c4e3}#ranking{width:100%;font-size:14px;border-collapse:collapse}#ranking td,#ranking th{padding:7px 3px;text-align:right;border-bottom:1px solid #ffffff15}#ranking :is(td,th):first-child{text-align:left;overflow-wrap:anywhere;max-width:115px}#ranking th{color:#cdb4e6}#ranking tbody tr:first-child{color:#ffe18a}#awards button{font-size:13px}#awards .chosen{border-color:#ffdc76}#stats{font-weight:bold}
 @media(max-width:740px){main{padding:10px}#layout{grid-template-columns:1fr;gap:10px}.bar{margin:7px 0}h1{font-size:25px}#board{gap:4px;padding:5px}}
 </style></head><body><main id="puzzle" data-kind="${kind}"><a href="/games">← Все игры</a>
@@ -28,8 +28,9 @@ async function call(action,data={}){
 }
 function tick(){
  if(tiles||!state?.board)return;
- $('clock').textContent=duration(state.elapsed??Math.max(0,Date.now()+offset-Date.parse(state.started)));
+ const value=duration(state.elapsed??Math.max(0,Date.now()+offset-Date.parse(state.started)));if($('clock').textContent!==value)$('clock').textContent=value;
 }
+const directionsPending=[];
 async function run(action,data){
  if(busy)return;
  busy=true;msg('');
@@ -49,21 +50,27 @@ async function run(action,data){
   render();
   if(state.earned)msg('Начислено +'+state.earned+' монет. Рамка доступна в наградах.');
   if(action!=='move'||state.board.done||state.earned)leaders();
- }catch(e){msg(e.message&&/[а-я]/i.test(e.message)?e.message:e.message===''?'':'Связь прервалась. Обнови страницу.');if(e.message===labels.stale)setTimeout(()=>run('state'),500)}
- finally{busy=false;$('start').disabled=!state}
+ }catch(e){if(e.message!=='')directionsPending.length=0;msg(e.message&&/[а-я]/i.test(e.message)?e.message:e.message===''?'':'Связь прервалась. Обнови страницу.');if(e.message===labels.stale)setTimeout(()=>run('state'),500)}
+ finally{busy=false;$('start').disabled=!state;if(state?.board?.done)directionsPending.length=0;if(directionsPending.length)move(directionsPending.shift())}
 }
 function button(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;return b}
+let awardsKey='';
+const tileValues=[];
 function render(){
  const g=state.board;
  $('start').textContent=g?'Новая игра':'Начать';
  $('keys').hidden=!g||g.done;
  if(tiles){
+  const awardState=JSON.stringify([state.today,state.unlocked,state.frame]);
+  if(awardState!==awardsKey){
+  awardsKey=awardState;
   $('awards').replaceChildren();
   for(const n of [2048,4096]){
    const line=document.createElement('div');line.className='bar';line.textContent=n+(state.today.includes(n)?' · +5 ✓':' · +5');
    const active=state.frame===n,unlocked=state.unlocked.includes(n);
    const item=button(active?'Снять рамку':unlocked?'Надеть рамку':'Закрыто',()=>run('frame',{frame:active?0:n}));
    item.disabled=!unlocked;item.classList.toggle('chosen',active);line.append(item);$('awards').append(line);
+  }
   }
   $('clear').disabled=!g||g.done||g.energy<12;
   $('clear').textContent=remove?'Отмена выбора':'Убрать плитку · '+(g?.energy||0)+'/12';
@@ -82,7 +89,14 @@ function render(){
  }
  Array.from(board.children).forEach((el,i)=>{
   const v=tiles?g?.cells[i]:values[i],r=Math.floor(i/9),c=i%9;
-  el.className='';el.style.background='';el.textContent=v||'';
+  if(tiles){
+   if(tileValues[i]===v)return;
+   tileValues[i]=v;
+   el.style.background='';
+  }
+  el.className='';
+  const value=String(v||'');
+  if(el.textContent!==value)el.textContent=value;
   if(tiles){
    if(v>=2048)el.className='big';else if(v)el.style.background='hsl('+(269+Math.log2(v)*8)+' 69% '+(29+Math.log2(v)*2)+'%)';
    if(v>=1000)el.classList.add('wide');
@@ -113,11 +127,16 @@ function input(n){
  }else{values[selected]=n;notes[selected]=''}
  msg('');save();
 }
-function move(dir){if(state?.board&&!state.board.done&&!remove)run('move',{dir})}
+function move(dir){
+ if(!state?.board||state.board.done||remove)return;
+ if(busy){if(directionsPending.length<3)directionsPending.push(dir);return}
+ run('move',{dir});
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)directionsPending.length=0;else tick()});
 const directions=['left','up','down','right'];
 if(tiles){
  directions.forEach((dir,i)=>$('keys').append(button('←↑↓→'[i],()=>move(dir))));
- $('clear').onclick=()=>{remove=!remove;render();msg(remove?'Выбери плитку для удаления.':'')};
+ $('clear').onclick=()=>{if(busy)return;remove=!remove;render();msg(remove?'Выбери плитку для удаления.':'')};
  $('board').onpointerdown=e=>{touch=[e.clientX,e.clientY];if(!remove)$('board').setPointerCapture(e.pointerId)};
  $('board').onpointerup=e=>{if(!touch)return;const x=e.clientX-touch[0],y=e.clientY-touch[1];touch=null;if(Math.max(Math.abs(x),Math.abs(y))>22)move(Math.abs(x)>Math.abs(y)?x>0?'right':'left':y>0?'down':'up')};
 }else{
@@ -126,7 +145,7 @@ if(tiles){
  $('erase').onclick=()=>input(0);
  $('undo').onclick=()=>{if(undo.length){[values,notes]=undo.pop();save()}};
  $('check').onclick=()=>run('move',{answer:values});
- setInterval(tick,100);
+ setInterval(()=>{if(!document.hidden)tick()},100);
 }
 document.addEventListener('keydown',e=>{
  if(e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey||e.altKey)return;
@@ -152,6 +171,6 @@ async function leaders(){
  }catch{$('empty').textContent='Рейтинг временно недоступен'}
 }
 $('level').onchange=leaders;$('refresh').onclick=leaders;
-$('start').onclick=()=>{if(!state?.board||state.board.done||confirm('Завершить текущую партию и начать заново?'))run('start')};
+$('start').onclick=()=>{if(busy)return;if(!state?.board||state.board.done||confirm('Завершить текущую партию и начать заново?'))run('start')};
 run('state');
 })();`;
