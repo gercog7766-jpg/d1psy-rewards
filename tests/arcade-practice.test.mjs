@@ -12,8 +12,11 @@ test('paid task sources, unlimited replays, fixed reward windows and free weekly
  for(const name of ['20261106234339_minesweeper_game.sql','20261107000553_minesweeper_time_limits.sql','20261107152707_minesweeper_board_and_time_settings.sql','20261108093641_night_run_arcade.sql','20261108100118_night_run_v2_movement_and_pickups.sql','20261108102254_night_run_top_ten.sql','20261105201910_games_wordly.sql','20261105203147_wordly_win_reward.sql','20261108125019_game_timed_leaderboards_and_nr_cooldown.sql','20261108131406_night_run_reserve_collisions_and_cashout.sql','20261108131909_night_run_progressive_collision_penalties.sql','20261108190625_weekly_game_tournaments_and_prizes.sql','20261108194644_night_run_pickup_speed_and_three_lives.sql'])await db.exec(await readFile(new URL('../supabase/migrations/'+name,import.meta.url),'utf8'));
 
  for(const file of ["20261106040950_defuse_shorter_timers.sql","20261106041635_defuse_eight_hour_cooldown.sql","20261120113000_game_performance_night_run_v5.sql","20261123100000_live_economy_game_rewards.sql"])await db.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
+ const clanSql=await readFile(new URL('../supabase/migrations/20261120100000_clans.sql',import.meta.url),'utf8');
  await db.exec(`create table task_hits(kind text);
- create function rewards_clan_capture() returns trigger language plpgsql as $$begin insert into public.task_hits values(tg_table_name);return new;end$$;
+ create function public.rewards_clan_record(text,text,uuid,int,timestamptz,uuid) returns void language sql as $$insert into public.task_hits values($1)$$;
+ ${clanSql.slice(clanSql.indexOf('create function public.rewards_clan_capture()'),clanSql.indexOf('create trigger rewards_clan_vault'))}
+ create trigger rewards_clan_records after insert on rewards_game_week_results for each row execute function rewards_clan_capture();
  create trigger rewards_clan_ms after update on rewards_ms_games for each row execute function rewards_clan_capture();
  create trigger rewards_clan_defuse after update on rewards_defuse_games for each row execute function rewards_clan_capture();
  create function rewards_most_wanted_metrics() returns bigint language sql as $$select count(*) from public.rewards_ms_games where status='won'$$;
@@ -56,6 +59,10 @@ test('paid task sources, unlimited replays, fixed reward windows and free weekly
  const ranks=(await db.query("select * from rewards_game_week_rankings(date_trunc('week',now() at time zone 'Europe/Moscow')::date)")).rows;
  assert.equal(ranks.length,3);
  for(const r of ranks)assert.equal((await q('select practice from rewards_'+({'night-run':'nr',minesweeper:'ms',defuse:'defuse'})[r.game]+'_games where id=$1',r.result_key)).practice,true);
+ await db.exec(`insert into rewards_game_weeks values('2026-12-21',null);
+ insert into rewards_game_week_results(week_start,game,category,rank,user_id,score,elapsed_ms,attempts,completed_at,result_key,reward)
+ select '2026-12-21','night-run','overall',1,user_id,1000000,1000,0,now(),id::text,0 from rewards_nr_games where practice limit 1;`);
+ assert.equal(Number((await q('select count(*) n from task_hits')).n),2);
  const before=await rpc("rewards_ms_start($1,$2,'easy')",randomUUID());
  await q("update rewards_ms_cycles set cooldown_until=now()-interval '1 second'");
  assert.equal((await rpc('rewards_ms_state($1)')).game.id,before.game.id);
@@ -74,3 +81,4 @@ test('paid task sources, unlimited replays, fixed reward windows and free weekly
  assert.equal((await rpc("rewards_ms_start($1,$2,'easy')",randomUUID())).game.practice,false);
  }finally{await db.close()}
 });
+

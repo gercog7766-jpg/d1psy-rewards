@@ -331,13 +331,22 @@ do $guard$
 declare f record; src text;
 begin
  for f in select distinct p.oid,p.proname from pg_trigger t join pg_proc p on t.tgfoid=p.oid
- where t.tgrelid in('public.rewards_ms_games'::regclass,'public.rewards_defuse_games'::regclass,'public.rewards_nr_games'::regclass)
+ where t.tgrelid in('public.rewards_ms_games'::regclass,'public.rewards_defuse_games'::regclass,'public.rewards_nr_games'::regclass,'public.rewards_game_week_results'::regclass)
  and not t.tgisinternal and (t.tgtype & 2)=0 and (t.tgtype & 1)=1
  and (p.proname||' '||t.tgname) ~* '(clan|season|_s[12]_|task|quest|challenge|wanted|achievement|progress)'
  loop
   src:=pg_get_functiondef(f.oid);
   if src !~* '\mbegin\M' then raise exception 'Unexpected task trigger %',f.proname;end if;
   execute regexp_replace(src,'\mbegin\M',$body$begin
+  if tg_table_name='rewards_game_week_results' then
+    if new.game='night-run' then
+      if not exists(select from public.dropso_paid_nr where id=new.result_key::uuid and user_id=new.user_id) then return new;end if;
+    elsif new.game='minesweeper' then
+      if not exists(select from public.dropso_paid_ms where id=new.result_key::uuid and user_id=new.user_id) then return new;end if;
+    elsif new.game='defuse' then
+      if not exists(select from public.dropso_paid_defuse where id=new.result_key::uuid and user_id=new.user_id) then return new;end if;
+    end if;
+  end if;
   if tg_table_name in ('rewards_ms_games','rewards_defuse_games','rewards_nr_games') then
     if tg_op<>'UPDATE' then return new;end if;
     if new.practice then return new;end if;
@@ -349,3 +358,4 @@ $body$,'i');
  end loop;
 end $guard$;
 notify pgrst,'reload schema';
+
