@@ -37,8 +37,10 @@ export function installMarketTracking(app:Express,db:SupabaseClient,user:Request
     });
    }
    const items=jobs.map(j=>({...j,label:marketLabel(j),recipient:names.get(String(j.actor))||null}));
-   const day=items.filter(j=>Date.parse(j.reserved)>Date.now()-86400000);
-   res.json({attemptLimit:pilot.data?.daily_attempts??5,coinLimit:pilot.data?.daily_coins??250,disputes:disputes.count,scope:pilot.data?.public_delivery?'Все пользователи':'Только владелец',active:!disputes.count&&Date.parse(pilot.data?.expires)>Date.now(),items,count:day.length,coins:day.filter(j=>j.state!=='manual').reduce((n,j)=>n+j.coins,0)});
+   const dayKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'});
+   const today=dayKey.format(new Date());
+   const day=items.filter(j=>dayKey.format(new Date(j.reserved))===today);
+   res.json({budgetRub:500,disputes:disputes.count,scope:pilot.data?.public_delivery?'Все пользователи':'Только владелец',active:!disputes.count&&Date.parse(pilot.data?.expires)>Date.now(),items,spentRub:day.reduce((n,j)=>n+(j.state==='manual'?0:(j.state==='sent'&&j.paid_kopecks>0?j.paid_kopecks:j.cap)),0)/100});
   }catch{res.sendStatus(503)}
  });
 }
@@ -62,7 +64,7 @@ export const marketAdminJs=`(()=>{
    const d=await r.json();
    const waiting=d.items.some(j=>j.state==='checking'&&!j.reason?.startsWith('settlement:'));
    const intake=d.disputes?'Приём приостановлен':waiting?'Ожидаем подтверждения обмена':d.active?'Приём включён':'Приём приостановлен';
-   total.textContent=(d.scope||'')+(d.disputes?' · Спорных: '+d.disputes:'')+' · '+intake+' · За 24 ч на весь сайт: '+d.count+' / '+d.attemptLimit+' попыток · '+d.coins+' / '+d.coinLimit+' монет · До 50 за предмет';
+   total.textContent=(d.scope||'')+(d.disputes?' · Спорных: '+d.disputes:'')+' · '+intake+' · За сегодня на весь сайт: '+Number(d.spentRub||0).toFixed(2)+' / '+d.budgetRub+' ₽ · До 50 монет за предмет';
    body.replaceChildren();
    if(!d.items.length)total.textContent+=' · Заявок пока нет';
    for(const j of d.items){

@@ -60,6 +60,19 @@ export function startMarketPilot(db:SupabaseClient){
   const j=rows.find(x=>x.state==='queued') ?? rows.find(x=>!x.checked||
     Date.now()-Date.parse(x.checked)>(x.reason?.startsWith('settlement:')?3600000:12000));
   const now=new Date().toISOString();
+  // Keep the wallet lease fresh even while protected Steam trades are being reconciled.
+  // Wallet/API failures must not stop reconciliation of existing trades.
+  let wallet:any=null;
+  let ready=false;
+  try{
+   const blocked=ok(await jobs().select('order_id').eq('state','review').limit(1)).length>0;
+   wallet=live&&!blocked?await market('get-money'):null;
+   ready=wallet?.success===true&&wallet.currency==='RUB'&&Number.isFinite(Number(wallet.money))&&Number(wallet.money)>0;
+   const lease={singleton:true,actor,partner,expires:new Date(Date.now()+(ready?45000:0)).toISOString()};
+   const saved=await db.from('dropso_market_pilot').upsert({...lease,public_delivery:publicDelivery});
+   if(!publicDelivery && saved.error?.code==='PGRST204')ok(await db.from('dropso_market_pilot').upsert(lease));
+   else ok(saved);
+  }catch{console.error('market_wallet_check_failed')}
   if(j?.state==='checking'){
    ok(await jobs().update({checked:now}).eq('order_id',j.order_id));
    const response=await market('get-buy-info-by-custom-id',{custom_id:j.order_id});
@@ -79,13 +92,6 @@ export function startMarketPilot(db:SupabaseClient){
      protected_until:new Date(Number(response.data.settlement)*1000).toISOString()}).eq('order_id',j.order_id).eq('state','checking'));
    return;
   }
-  const blocked=ok(await jobs().select('order_id').eq('state','review').limit(1)).length>0;
-  const wallet=live&&!blocked?await market('get-money'):null;
-  const ready=wallet?.success===true&&wallet.currency==='RUB'&&Number.isFinite(Number(wallet.money))&&Number(wallet.money)>0;
-  const lease={singleton:true,actor,partner,expires:new Date(Date.now()+(ready?45000:0)).toISOString()};
-  const saved=await db.from('dropso_market_pilot').upsert({...lease,public_delivery:publicDelivery});
-  if(!publicDelivery && saved.error?.code==='PGRST204')ok(await db.from('dropso_market_pilot').upsert(lease));
-  else ok(saved);
   if(!j)return;
   const u=ok(await db.from('rewards_users').select('steam_trade_url,steam_trade_url_valid,banned,participation_restricted')
     .eq('twitch_user_id',j.actor).maybeSingle());
