@@ -59,3 +59,5 @@ test('sent Steam topups and paid keys earn the same withdrawal bonus as skins ex
   assert.equal((await call(db,'rewards_referral_state',[parent,1])).remainderHundredths,50);
  }finally{await db.close()}
 });
+
+import './referral-sprint.test.mjs';

@@ -1,3 +1,4 @@
+import {sprintBanner,sprintActive} from './referral-sprint.js';
 import {replacementUiAssets} from './order-replacement-ui.js';
 import {homeCategoryArt} from './home-category-art.js';
 import {designerHomeArt,designerDescriptions,designerHomeCss,designerStatsCss} from './home-designer-art.js';
@@ -159,7 +160,7 @@ export function withHomeProfile(html:string,path:string,profileView=false,now=Da
  }
  // A tab left open over the cutoff updates just the cards, preserving profile forms and live raids.
  const rollover=current?'':`<script>(()=>{const deadline=performance.now()+${seasonTwoHomeStart-now};function update(){const left=deadline-performance.now();if(left>0){setTimeout(update,Math.min(left,2147483647));return}document.querySelector('.ds-home-grid').innerHTML=${JSON.stringify(seasonGrid)};for(const id of ['s2PreorderPromo','majorPickemBanner','seasonAccountHero'])document.getElementById(id)?.remove()}update()})()</script>`;
- return insertHeaderStyle(html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="'+(profileView?'profile':'home')+'">'+initialView+header).replace(/<main\b[^>]*>/i,m=>m+home(current?seasonTwoCards:cards)+profile),cachedHomeCss+replacementUiAssets).replace('</body>',()=>script+homePublicStatsScript+rollover+'</body>');
+ return insertHeaderStyle(html.replace(/<body\b([^>]*)>/i,(_m,a)=>'<body'+a+' data-ds-home-profile="'+(profileView?'profile':'home')+'">'+initialView+header).replace(/<main\b[^>]*>/i,m=>m+home(current?seasonTwoCards:cards).replace('<div class="ds-home-grid">',()=> (sprintActive(now)?sprintBanner():'')+'<div class="ds-home-grid">')+profile),cachedHomeCss+replacementUiAssets).replace('</body>',()=>script+homePublicStatsScript+rollover+'</body>');
 }
 function insertHeaderStyle(html:string,style:string){return /<\/head>/i.test(html)?html.replace(/<\/head>/i,()=>style+'</head>'):html.replace(/<body\b/i,()=>style+'<body')}
 
