@@ -9,12 +9,14 @@ test('Moscow boundaries and referral copy',()=>{
  assert.equal(sprintActive(Date.parse('2026-12-27T21:00Z')),false);
  assert.ok(referralHtml.includes(sprintBanner(true)));assert.ok(sprintBanner().includes('/referrals'));
 });
-test('referral sprint: earlier links, accepted trades, replay, eligibility, fallback prices',async()=>{
+test('referral sprint: new registrations only, accepted trades, replay, eligibility, fallback prices',async()=>{
  const db=new PGlite();
  try{
- const sql=await readFile(new URL('../supabase/migrations/20261222010000_referral_sprint.sql',import.meta.url),'utf8');
+ const sql=(await readFile(new URL('../supabase/migrations/20261222013000_referral_new_only.sql',import.meta.url),'utf8')).replace('greatest(clock_timestamp()',"greatest(timestamptz '2026-12-22 01:00+03'");
  await db.exec(`create role anon;create role authenticated;create role service_role;
  create table rewards_users(id uuid primary key default gen_random_uuid(),banned boolean,participation_restricted boolean,n serial);
+ create table rewards_registration_identities(twitch_user_id text,first_user_id uuid,first_seen_at timestamptz);
+ alter table rewards_users add column twitch_user_id text,add column created_at timestamptz default '2026-12-22 01:01+03';
  create table rewards_referrals(referred_user_id uuid,referrer_user_id uuid,created_at timestamptz);
  create table rewards_prizes(id uuid default gen_random_uuid(),name text,image_url text,status text,unlimited boolean,draw_weight int,sell_price_coins int);
  create table rewards_shop_items(id uuid default gen_random_uuid(),name text,image_url text,status text);
@@ -22,14 +24,17 @@ test('referral sprint: earlier links, accepted trades, replay, eligibility, fall
  create table rewards_orders(id uuid default gen_random_uuid(),user_id uuid,created_at timestamptz,price_coins integer,status text,win_id uuid default gen_random_uuid(),shop_item_id uuid);
  create table dropso_market_jobs(order_id uuid,state text,trade_id text,reason text,protected_until timestamptz);
  create table rewards_wins(id uuid default gen_random_uuid(),user_id uuid,prize_id uuid,won_at timestamptz,delivery_status text,choice_status text,source_type text);
- insert into rewards_users(banned) select false from generate_series(1,11);
- insert into rewards_referrals select u.id,a.id,'2026-12-01' from rewards_users u cross join rewards_users a where a.n=1 and u.n between 2 and 10;
+ insert into rewards_users(banned) select false from generate_series(1,15);
+ update rewards_users set twitch_user_id=n::text;
+ update rewards_users set created_at='2026-12-22 00:59+03' where n in(12,13);
+ insert into rewards_registration_identities select twitch_user_id,case when n=14 then gen_random_uuid() else id end,created_at from rewards_users;
+ insert into rewards_referrals select u.id,a.id,case when u.n in(12,15) then timestamptz '2026-12-01' else timestamptz '2026-12-22 01:01+03' end from rewards_users u cross join rewards_users a where a.n=1 and u.n between 2 and 15 and u.n<>11;
  update rewards_users set banned=true where n=10;
  insert into rewards_prizes(name,status,sell_price_coins) select 'skin','available',n from generate_series(39,41)n;
- insert into rewards_orders(user_id,created_at,price_coins,status) select id,'2026-12-22 00:00+03',10,'sent' from rewards_users where n=2;
+ insert into rewards_orders(user_id,created_at,price_coins,status) select id,'2026-12-22 01:02+03',10,'sent' from rewards_users where n in (2,12,13,14,15);
  grant insert,select,update on rewards_orders,dropso_market_jobs,rewards_users to service_role;`);
  const prices=async()=> (await db.query('select price from dropso_referral_sprint_202612 where win_id is not null order by price')).rows.map(x=>x.price);
- await db.exec(sql);await db.exec(sql);assert.deepEqual(await prices(),[40]);
+ await db.exec(sql);await db.exec(sql.replace('01:00+03','04:00+03'));assert.equal((await oneLaunch()).starts_at.toISOString(),'2026-12-21T22:00:00.000Z');async function oneLaunch(){return (await db.query('select starts_at from dropso_sprint_launch')).rows[0]}assert.deepEqual(await prices(),[40]);
  await db.exec(`set role service_role;
  insert into rewards_orders(user_id,created_at,price_coins,status)
  select id,'2026-12-27 23:59+03',case n when 4 then 9 when 5 then 41 else 40 end,case when n=3 then 'pending' else 'sent' end from rewards_users where n in(2,3,4,5,10,11);
