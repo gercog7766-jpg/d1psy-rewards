@@ -34,7 +34,7 @@ test('calendar budget: unlimited count, 500 RUB ceiling, local midnight reset',a
   // Existing purchases count by local calendar day, not rolling 24 hours.
   const day=(await db.query("select (now() at time zone 'Europe/Berlin')::date as d")).rows[0].d;
   assert.ok(day);
-  await db.exec("update dropso_market_jobs set paid_kopecks=49000 where order_id=(select order_id from dropso_market_jobs limit 1)");
+  await db.exec("update dropso_market_jobs set paid_kopecks=49950 where order_id=(select order_id from dropso_market_jobs limit 1)");
   await add();
   assert.equal((await db.query('select count(*)::int as n from dropso_market_jobs')).rows[0].n,15);
   await db.exec("update dropso_market_jobs set reserved=reserved-interval '1 day'");
