@@ -18,7 +18,7 @@ test('calendar budget: unlimited count, 500 RUB ceiling, local midnight reset',a
   create table rewards_market_catalog_settings(id int,markup int);
   insert into rewards_market_catalog_settings values(1,20);
   insert into rewards_shop_items values(gen_random_uuid(),'skin');
-  insert into rewards_shop_item_variants select id,'FT','normal','hash',true,now(),1 from rewards_shop_items;
+  insert into rewards_shop_item_variants select id,'FT','normal','hash',true,now(),0.5 from rewards_shop_items;
   insert into rewards_users values(gen_random_uuid(),'11',false,false,true,'https://steamcommunity.com/tradeoffer/new/?partner=123&token=abcd_13-');`);
   for(const name of ['20261220180000_market_pilot.sql','20261220190000_market_settlement.sql','20261220200000_market_recipients.sql','20261220210000_market_limits.sql','20261222150000_market_calendar_budget.sql']){
    await db.exec(await readFile(new URL('../supabase/migrations/'+name,import.meta.url),'utf8'));
