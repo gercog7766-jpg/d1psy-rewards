@@ -54,8 +54,8 @@ export function startClanPresencePoller(db:SupabaseClient){
   // migration or failed receipt cannot interrupt existing stream flows.
   if(!economy.error){try{const receipt=await db.rpc('rewards_s2_record_stream_visits',{p_at:sampleAt,p_streams:[...streamIds].filter(([id])=>channelViewers.has(id)).map(([broadcaster,streamId])=>({broadcaster,streamId}))});if(receipt.error)console.error('s2_stream_receipt_failed',receipt.error.code)}catch{console.error('s2_stream_receipt_unavailable')}}
  }catch(e){primaryBroadcast={live:null,chat:'unavailable',checkedAt:Date.now()};console.error('clan_presence_poll_failed',e instanceof Error?e.message:'unknown')}finally{busy=false}};
- // Initial delay avoids competing with deployment/startup checks. Every subsequent sample is five minutes apart.
- const first=setTimeout(()=>{void tick();const timer=setInterval(()=>void tick(),300000);timer.unref()},10000);first.unref();
+ // Initial delay avoids competing with deployment/startup checks. Sample every minute so a failed poll does not starve live-economy credits.
+ const first=setTimeout(()=>{void tick();const timer=setInterval(()=>void tick(),60000);timer.unref()},10000);first.unref();
  // Lightweight stream-only refresh does not advance cooldowns or CP.
  const broadcastTimer=setInterval(()=>void checkBroadcast(),30000);broadcastTimer.unref();
 }
