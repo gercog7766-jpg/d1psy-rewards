@@ -104,3 +104,48 @@ test('partner dashboard shows wallet, provider cards, boss preview and disables 
   for(let i=0;i<100&&(d.getElementById('settings').hidden||d.getElementById('twitchProvider').dataset.state!=='connected');i++)await new Promise(r=>setTimeout(r,10));assert.equal(d.getElementById('balanceValue').textContent,'100');assert.equal(d.getElementById('start').disabled,true);assert.equal(d.getElementById('twitchProvider').dataset.state,'connected');d.getElementById('coins').value='100';d.getElementById('coins').dispatchEvent(new w.Event('input'));assert.equal(d.getElementById('start').disabled,false);d.getElementById('kind').value='titan';d.getElementById('kind').dispatchEvent(new w.Event('change'));assert.match(d.getElementById('bossPreview').src,/758.webp$/);assert.equal(d.getElementById('bossName').textContent,'ABYSS TITAN');d.getElementById('kind').value='overlord';d.getElementById('kind').dispatchEvent(new w.Event('change'));assert.match(d.getElementById('bossPreview').src,/759.webp$/);assert.equal(d.getElementById('bossName').textContent,'VOID OVERLORD');assert.equal(d.getElementById('hp').value,'50000');assert.equal(d.getElementById('coins').value,'5000');assert(d.getElementById('start').disabled);
  }finally{dom?.window.close();server.closeAllConnections();await new Promise(r=>server.close(r))}
 });
+
+test('unfunded partner still accrues verified Night Shift presence, independently of payout',async()=>{const db=new PGlite();try{
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create table rewards_users(id uuid primary key default gen_random_uuid(),twitch_user_id text unique,twitch_login text,banned boolean default false,participation_restricted boolean default false,xp_total int default 0);
+ create table rewards_streamers(id uuid default gen_random_uuid(),twitch_broadcaster_id text,twitch_login text,is_primary boolean,enabled boolean);
+ create table rewards_streamer_live_profiles(broadcaster_id text primary key,login text,status text);
+ create table rewards_admins(twitch_user_id text primary key);create table rewards_clan_chat_channels(broadcaster text primary key,authorized_at timestamptz,last_error text);
+ create table rewards_coin_transactions(user_id uuid,amount int,transaction_type text,note text);
+ create table rewards_profile_style(user_id uuid primary key,title text);
+ create table rewards_xp_history(id uuid primary key default gen_random_uuid(),user_id uuid,amount int,reason text,source_type text,source_id text,unique(user_id,source_type,source_id));
+ create table rewards_streamer_live_rounds(broadcaster_id text,status text);create table rewards_rounds(streamer_id uuid,status text);
+ create table rewards_connect_settings(broadcaster text,enabled boolean);create table rewards_connect_sessions(broadcaster text,ended_at timestamptz,last_seen timestamptz);create table rewards_boss_runs(status text,hidden boolean);
+ insert into rewards_users(twitch_user_id) values('33'),('11'),('44');insert into rewards_admins values('11');insert into rewards_streamers(twitch_broadcaster_id,twitch_login,is_primary,enabled) values('11','owner',true,true);
+ insert into rewards_streamer_live_profiles values('22','partner','approved'),('99','unapproved','pending');insert into rewards_clan_chat_channels values('11',now(),null),('22',now(),null);
+ grant select,insert,update,delete on all tables in schema public to service_role;`);
+ await db.exec(await readFile(new URL('../supabase/migrations/20261121100000_live_boost.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261123110000_live_economy_rewards.sql',import.meta.url),'utf8'));
+
+ await db.exec(`create table rewards_streamer_live_ledger(broadcaster_id text,amount bigint,kind text,request_id uuid,actor text,created_at timestamptz default clock_timestamp(),unique(broadcaster_id,request_id,kind));grant select,insert on rewards_streamer_live_ledger to service_role;create function rewards_crypto_index(n int) returns int language sql as 'select case when n=100 then 10 else 5 end';grant execute on function rewards_crypto_index(int) to service_role;insert into rewards_streamer_live_ledger values('22',0,'topup',gen_random_uuid(),'11');`);
+ await db.exec(await readFile(new URL('../supabase/migrations/20261124160000_partner_live_budget.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261226100000_live_presence_unfunded.sql',import.meta.url),'utf8'));
+ const u=(await db.query("select id from rewards_users where twitch_user_id='33'")).rows[0].id;
+ await db.exec("set role service_role");
+ const day=(await db.query("select (clock_timestamp() at time zone 'Europe/Moscow')::date::text d")).rows[0].d;
+ const credit=(seconds,messages=0)=>db.query("select rewards_live_economy_credit($1,$2,'22',$3,$4)",[u,day,seconds,messages]);
+ const totals=async()=>(await db.query("select coalesce(sum(seconds),0)::int seconds,coalesce(sum(messages),0)::int messages,coalesce(sum(time_coins),0)::int time_coins,coalesce(sum(chat_coins),0)::int chat_coins from rewards_live_economy_daily where user_id=$1 and broadcaster='22'",[u])).rows[0];
+ for(let i=0;i<12;i++)await credit(300);
+ assert.deepEqual(await totals(),{seconds:3600,messages:0,time_coins:0,chat_coins:0});
+ await db.query("select rewards_partner_live_settings_api('22',true)");
+ for(let i=0;i<25;i++)await credit(300);
+ for(let i=0;i<101;i++)await credit(0,1);
+ assert.deepEqual(await totals(),{seconds:11100,messages:101,time_coins:0,chat_coins:0});
+ assert.equal((await db.query("select count(*)::int n from rewards_coin_transactions")).rows[0].n,0);
+ await db.query("insert into rewards_streamer_live_ledger(broadcaster_id,amount,kind,request_id,actor) values('22',10,'topup',gen_random_uuid(),'11')");
+ for(let i=0;i<11;i++)await credit(300);
+ assert.deepEqual(await totals(),{seconds:14400,messages:101,time_coins:5,chat_coins:0});
+ assert.equal(Number((await db.query("select sum(amount) n from rewards_streamer_live_ledger where broadcaster_id='22'")).rows[0].n),5);
+ const sample=async(channels)=>db.query("select rewards_live_economy_sample_original(clock_timestamp(),$1)",[JSON.stringify(channels)]);
+ const partner=[{broadcaster:'22',live:true,viewers:['33']}];
+ await sample(partner);
+ await db.exec("update rewards_live_economy_clock set observed_at=clock_timestamp()-interval '1 minute';update rewards_live_economy_presence set observed_at=(select observed_at from rewards_live_economy_clock)");
+ await sample(partner);assert.equal((await totals()).seconds,14460);
+ await db.exec("update rewards_clan_chat_channels set last_error='authorization_required' where broadcaster='22';update rewards_live_economy_clock set observed_at=clock_timestamp()-interval '1 minute';update rewards_live_economy_presence set observed_at=(select observed_at from rewards_live_economy_clock)");
+ await sample(partner);assert.equal((await totals()).seconds,14460);
+ }finally{await db.close()}});
