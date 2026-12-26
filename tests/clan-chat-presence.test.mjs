@@ -90,3 +90,14 @@ test('presence automatically recovers already granted approved channels without 
  assert.deepEqual(writes[1],{id:'44',last_checked_at:at,last_success_at:at,last_error:null});
  await registerPresenceGrant(db,'22');assert.equal(writes[2].broadcaster,'22');assert.equal(writes[2].last_error,null);
 });
+
+test('legacy partner presence page and approval route reuse the unified login, not a second OAuth flow',async()=>{
+ const app=express();const db={from(table){return {select(){return this},eq(){return this},then(resolve,reject){return Promise.resolve({data:table==='rewards_streamers'?[{twitch_broadcaster_id:'11'}]:[{broadcaster_id:'22'}],error:null}).then(resolve,reject)}}}};
+ const user=(q,r,n)=>{r.locals.session={twitchUserId:q.get('x-user')};n()};
+ installClanChatAuthorization(app,db,user,'http://dropso.test','http://dropso.test/auth/twitch/callback',{clientId:'test',secret:'test'},'11');const server=app.listen(0),base='http://127.0.0.1:'+server.address().port;
+ try{
+  const get=path=>fetch(base+path,{redirect:'manual',headers:{'x-user':'22'}});
+  const page=await get('/clans/chat-connect');assert.equal(page.status,302);assert.equal(page.headers.get('location'),'/streamer/live?tab=integrations');
+  const connect=await get('/clans/chat-connect/authorize');assert.equal(connect.status,302);assert.equal(connect.headers.get('location'),'/auth/twitch?streamer=1');
+ }finally{await new Promise(r=>server.close(r))}
+});
