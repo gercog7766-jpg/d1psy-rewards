@@ -1,7 +1,13 @@
 import {randomBytes,createHash,createCipheriv,createDecipheriv} from 'node:crypto';
 
 export const viewerScopes='user:read:chat user:bot channel:bot';
-export const streamerScopes=viewerScopes+' moderator:read:chatters channel:read:subscriptions channel:manage:redemptions';
+export const presenceScope='moderator:read:chatters';
+export const subscriptionScope='channel:read:subscriptions';
+export const streamerScopes=viewerScopes+' '+presenceScope+' channel:manage:redemptions';
+export const streamerSubscriptionScopes=streamerScopes+' '+subscriptionScope;
+export function subscriptionGrantMatches(expectedActor:string|undefined,actor:string,partner:boolean,scopes:unknown){
+ return !!expectedActor&&expectedActor===actor&&partner&&Array.isArray(scopes)&&scopes.includes(subscriptionScope)&&hasScopes(scopes,true);
+}
 export class Reconnect extends Error {}
 type Tokens={access:string;refresh:string;expires:number};
 const channels='rewards_partner_twitch_channels', devices='rewards_device_sessions';

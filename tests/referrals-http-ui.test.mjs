@@ -13,11 +13,18 @@ approved=true;
 async function authorize(path,code){
  const begin=await fetch(base+path,{headers:{Cookie:cookie()},redirect:'manual'});cookies(begin);
  const u=new URL(begin.headers.get('location'));
- if(code==='partner')for(const s of ['channel:manage:redemptions','channel:read:subscriptions','moderator:read:chatters','user:read:chat'])assert.ok(u.searchParams.get('scope').split(' ').includes(s));
+ if(code==='partner'||code==='subscriptions'){
+  const scopes=u.searchParams.get('scope').split(' ');
+  for(const s of ['channel:manage:redemptions','moderator:read:chatters','user:read:chat'])assert.ok(scopes.includes(s));
+  assert.equal(scopes.includes('channel:read:subscriptions'),code==='subscriptions');
+ }
  const done=await fetch(base+'/auth/twitch/callback?code='+code+'&state='+u.searchParams.get('state'),{headers:{Cookie:cookie()},redirect:'manual'});cookies(done);return done.headers.get('location');
 }
 const step=await authorize('/auth/twitch','viewer');assert.equal(step,'/auth/twitch?streamer=1');
 assert.equal(await authorize(step,'partner'),'/account');assert.equal(grant,'partner');
 assert.equal(channel.broadcaster,'referral-test-viewer');assert.ok(channel.ciphertext&&!channel.ciphertext.includes('partner-access'));
+assert.ok(calls.some(x=>x.url.includes('/rewards_clan_chat_channels')&&x.method==='POST'&&x.body.broadcaster==='referral-test-viewer'&&x.body.authorized_at),'approved partner gets presence grant during login');
 assert.equal((await fetch(base+'/account',{headers:{Cookie:cookie()}})).status,200);
+assert.equal(await authorize('/auth/twitch?streamer=1&subscriptions=1','subscriptions'),'/streamer/live');
+assert.equal(grant,'partner');
 }finally{await stopTestServer(child);await new Promise(r=>mock.close(r))}});

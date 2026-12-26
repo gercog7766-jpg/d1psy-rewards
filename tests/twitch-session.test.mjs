@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {twitchSession,Reconnect,streamerScopes,viewerScopes} from '../src/twitch-session.ts';
+import {twitchSession,Reconnect,streamerScopes,streamerSubscriptionScopes,subscriptionScope,presenceScope,hasScopes,subscriptionGrantMatches,viewerScopes} from '../src/twitch-session.ts';
 import {persistentLogin} from '../src/persistent-login.ts';
 import {presenceJs} from '../src/users-ui.ts';
 import {JSDOM} from 'jsdom';
@@ -82,4 +82,19 @@ test('visible boss and streamer pages leave on expired login but not on unrelate
  response(401,{error:'twitch_reauth_required'},true);await window.fetch('/api/me/boss');
  response(401,{error:'authentication_required'});await window.fetch('/api/me/boss');
  assert.deepEqual(redirects,['/login-again']);
+});
+
+test('partner sign-in requires presence and channel rewards; subscription grant is optional and existing grants remain valid',()=>{
+ const core=streamerScopes.split(' '),extra=streamerSubscriptionScopes.split(' ');
+ assert.ok(core.includes(presenceScope));assert.ok(core.includes('channel:manage:redemptions'));
+ assert.ok(!core.includes(subscriptionScope));assert.ok(extra.includes(subscriptionScope));
+ assert.equal(hasScopes(core,true),true);
+ assert.equal(hasScopes(extra,true),true);
+ assert.equal(hasScopes(core.filter(x=>x!==presenceScope),true),false);
+ assert.equal(hasScopes(viewerScopes.split(' '),true),false);
+ assert.equal(subscriptionGrantMatches(undefined,'42',true,extra),false);
+ assert.equal(subscriptionGrantMatches('43','42',true,extra),false);
+ assert.equal(subscriptionGrantMatches('42','42',false,extra),false);
+ assert.equal(subscriptionGrantMatches('42','42',true,core),false);
+ assert.equal(subscriptionGrantMatches('42','42',true,extra),true);
 });

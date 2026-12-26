@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {collectChatters,collectLiveChannels,recordPrimaryPresence} from '../src/clan-chat-presence.ts';
+import {collectChatters,collectLiveChannels,recordPrimaryPresence,presenceCandidates,recordPresenceCheck,registerPresenceGrant} from '../src/clan-chat-presence.ts';
 import {installClanChatAuthorization} from '../src/clan-chat-presence.ts';
 import express from 'express';
 import cookieParser from 'cookie-parser';
@@ -70,4 +70,34 @@ test('LIVE BOOST only awards ordinary Dropso XP to confirmed primary chat viewer
 test('LIVE BOOST banner shows only when primary chat is active, and distinguishes eligible player',async()=>{
  const dom=new JSDOM('<main><section id="adventAccountHero"></section>'+liveBoostMarkup+'</main>',{runScripts:'outside-only',url:'https://dropso.site/account'}),w=dom.window;
  try{w.fetch=async()=>({ok:true,json:async()=>({live:true,eligible:true,login:'owner'})});w.eval(liveBoostScript);await new Promise(r=>setTimeout(r,30));const b=w.document.getElementById('liveBoostBanner');assert.equal(b.hidden,false);assert.equal(b.dataset.eligible,'true');assert.equal(w.document.getElementById('liveBoostWatch').href,'https://www.twitch.tv/owner');assert.equal(b.nextElementSibling.id,'adventAccountHero')}finally{w.close()}
+});
+
+test('presence automatically recovers already granted approved channels without a separate registration',async()=>{
+ const now=Date.parse('2026-12-26T12:00:00Z'),at=new Date(now).toISOString();
+ const row=(id,error,checked)=>({broadcaster:id,authorized_at:at,last_error:error,last_checked_at:checked});
+ const rows=[row('11',null,at),row('22',null,at),row('33','authorization_required',at),row('44','authorization_required',new Date(now-600001).toISOString()),row('99',null,at)];
+ const retry=new Map([['55',now],['99',now]]);
+ assert.deepEqual(presenceCandidates(['11','22','33','44','55','66'],'11',rows,retry,now),['11','22','44','66']);
+ assert.deepEqual(presenceCandidates(['11','22','33','44','55','66'],'11',rows,retry,now+600001),['11','22','33','44','55','66']);
+ assert.deepEqual(presenceCandidates(['11','22'],'11',[],new Map(),now),['22']);
+ const writes=[];
+ const db={from(table){assert.equal(table,'rewards_clan_chat_channels');return {upsert(value){writes.push(value);return {error:null}},update(value){return {eq(col,id){assert.equal(col,'broadcaster');writes.push({id,...value});return {error:null}}}}}}};
+ await recordPresenceCheck(db,'66',undefined,'authorization_required',at);
+ assert.equal(writes.length,0);
+ await recordPresenceCheck(db,'66',undefined,null,at);
+ assert.deepEqual(writes[0],{broadcaster:'66',authorized_at:at,last_checked_at:at,last_success_at:at,last_error:null});
+ await recordPresenceCheck(db,'44',rows[3],null,at);
+ assert.deepEqual(writes[1],{id:'44',last_checked_at:at,last_success_at:at,last_error:null});
+ await registerPresenceGrant(db,'22');assert.equal(writes[2].broadcaster,'22');assert.equal(writes[2].last_error,null);
+});
+
+test('legacy partner presence page and approval route reuse the unified login, not a second OAuth flow',async()=>{
+ const app=express();const db={from(table){return {select(){return this},eq(){return this},then(resolve,reject){return Promise.resolve({data:table==='rewards_streamers'?[{twitch_broadcaster_id:'11'}]:[{broadcaster_id:'22'}],error:null}).then(resolve,reject)}}}};
+ const user=(q,r,n)=>{r.locals.session={twitchUserId:q.get('x-user')};n()};
+ installClanChatAuthorization(app,db,user,'http://dropso.test','http://dropso.test/auth/twitch/callback',{clientId:'test',secret:'test'},'11');const server=app.listen(0),base='http://127.0.0.1:'+server.address().port;
+ try{
+  const get=path=>fetch(base+path,{redirect:'manual',headers:{'x-user':'22'}});
+  const page=await get('/clans/chat-connect');assert.equal(page.status,302);assert.equal(page.headers.get('location'),'/streamer/live?tab=integrations');
+  const connect=await get('/clans/chat-connect/authorize');assert.equal(connect.status,302);assert.equal(connect.headers.get('location'),'/auth/twitch?streamer=1');
+ }finally{await new Promise(r=>server.close(r))}
 });

@@ -56,7 +56,7 @@ export function installPartnerBossProviders(app:Express,db:SupabaseClient,user:R
    for(const type of ['channel.subscribe','channel.subscription.gift']){const resp=await fetch('https://api.twitch.tv/helix/eventsub/subscriptions',{method:'POST',headers,body:JSON.stringify({type,version:'1',condition:{broadcaster_user_id:actor},transport:{method:'webhook',callback,secret:o.eventSecret}}),signal:AbortSignal.timeout(10000)});if(!resp.ok&&resp.status!==409)throw Error()}
    const verified=await inspectBossTwitchSubscriptions(actor,callback,headers);if(!['connected','pending'].includes(verified.status))throw Error();status.set(actor+':twitch',verified.status);
  }
- app.get('/streamer/live/connect/twitch',user,partner,(_q,r)=>r.redirect('/auth/twitch?streamer=1'));
+ app.get('/streamer/live/connect/twitch',user,partner,(_q,r)=>r.redirect('/auth/twitch?streamer=1&subscriptions=1'));
  app.get('/streamer/live/connect/donationalerts',user,partner,(_q,r)=>{if(!daReady)return void r.sendStatus(503);const state=begin(r.locals.session.twitchUserId,'da',r,'/auth/boss/donationalerts');r.redirect('https://www.donationalerts.com/oauth/authorize?'+new URLSearchParams({client_id:o.daClient,redirect_uri:daRedirect,response_type:'code',scope:'oauth-donation-index',state}))});
  app.use((q,r,n)=>{const state=typeof q.query.state==='string'?q.query.state:'',da=q.path==='/auth/boss/donationalerts'&&state.startsWith('partner-da-');if(q.method!=='GET'||!da)return n();user(q,r,()=>partner(q,r,async()=>{
   const entry=pending.get(state);pending.delete(state);r.clearCookie('partner_boss_oauth',{path:q.path});

@@ -3,7 +3,7 @@ import {installPuzzles} from './puzzles.js';
 import {installCommunity} from './community-server.js';
 import {installMarketTracking} from './market-tracking.js';
 import {startMarketPilot} from './market-pilot.js';
-import {twitchSession,Reconnect,streamerScopes,viewerScopes,hasScopes} from './twitch-session.js';
+import {twitchSession,Reconnect,streamerScopes,streamerSubscriptionScopes,subscriptionGrantMatches,viewerScopes,hasScopes} from './twitch-session.js';
 import {installPlayerMembership} from './player-membership.js';
 import {installManualPremiumAdmin} from './manual-premium-admin.js';
 import {installSteamKeys} from './steam-keys.js';
@@ -14,7 +14,7 @@ import {installHomePublicStats} from './home-public-stats.js';
 import {installBonuses} from './bonuses.js';
 import {installAdvent} from './advent.js';
 import {installClans} from './clans.js';
-import {installClanChatAuthorization,startClanPresencePoller} from './clan-chat-presence.js';
+import {installClanChatAuthorization,startClanPresencePoller,registerPresenceGrant} from './clan-chat-presence.js';
 import {installLiveBoost} from './live-boost.js';
 import {installLiveEconomy} from './live-economy.js';
 import {installSteamTopups} from './steam-topups.js';
@@ -265,10 +265,11 @@ function validTradeUrl(v:string){try{const u=new URL(v);return u.protocol==='htt
 function randomIndex(count:number){if(count<=0)throw new Error('invalid_count');return crypto.randomInt(count)}
 
 app.get('/health',(_req,res)=>res.json({ok:true,service:'d1psy-rewards',release:deploymentRelease,eventsubConfigured:!!process.env.TWITCH_EVENTSUB_SECRET}));
-const streamerStates=new Map<string,number>();
-app.get('/auth/twitch',(req,res)=>{if(!TWITCH_CLIENT_ID||!TWITCH_CLIENT_SECRET)return res.status(503).send('Twitch OAuth is not configured');const state=crypto.randomBytes(24).toString('hex');res.cookie('oauth_state',state,{httpOnly:true,secure:APP_URL.startsWith('https:'),sameSite:'lax',maxAge:600000});const streaming=req.query.streamer==='1'||req.cookies.dropso_streamer==='1';if(streaming){for(const [k,v] of streamerStates)if(v<Date.now())streamerStates.delete(k);if(streamerStates.size>=5000)return res.sendStatus(429);streamerStates.set(state,Date.now()+600000)}const q=new URLSearchParams({client_id:TWITCH_CLIENT_ID,redirect_uri:TWITCH_REDIRECT_URI,response_type:'code',scope:streaming?streamerScopes:viewerScopes,state});res.redirect(`https://id.twitch.tv/oauth2/authorize?${q}`)});
+const streamerStates=new Map<string,{expires:number;subscriptionActor?:string}>();
+app.get('/auth/twitch',(req,res)=>{if(!TWITCH_CLIENT_ID||!TWITCH_CLIENT_SECRET)return res.status(503).send('Twitch OAuth is not configured');const state=crypto.randomBytes(24).toString('hex');res.cookie('oauth_state',state,{httpOnly:true,secure:APP_URL.startsWith('https:'),sameSite:'lax',maxAge:600000});const subscriptionActor=req.query.subscriptions==='1'?readSession(req)?.twitchUserId:undefined;if(req.query.subscriptions==='1'&&!subscriptionActor)return res.sendStatus(401);const streaming=!!subscriptionActor||req.query.streamer==='1'||req.cookies.dropso_streamer==='1';if(streaming){for(const [k,v] of streamerStates)if(v.expires<Date.now())streamerStates.delete(k);if(streamerStates.size>=5000)return res.sendStatus(429);streamerStates.set(state,{expires:Date.now()+600000,subscriptionActor})}const q=new URLSearchParams({client_id:TWITCH_CLIENT_ID,redirect_uri:TWITCH_REDIRECT_URI,response_type:'code',scope:subscriptionActor?streamerSubscriptionScopes:streaming?streamerScopes:viewerScopes,state});res.redirect(`https://id.twitch.tv/oauth2/authorize?${q}`)});
 app.get('/auth/twitch/callback',async(req,res)=>{try{if(typeof req.query.code!=='string'||!req.query.code||typeof req.query.state!=='string'||!req.query.state||req.query.state!==req.cookies.oauth_state)return res.status(400).send('Invalid OAuth state');res.clearCookie('oauth_state',{path:'/'});const tokenRes=await fetch('https://id.twitch.tv/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:TWITCH_CLIENT_ID,client_secret:TWITCH_CLIENT_SECRET,code:String(req.query.code),grant_type:'authorization_code',redirect_uri:TWITCH_REDIRECT_URI})});if(!tokenRes.ok)throw new Error(`OAuth token exchange failed ${tokenRes.status}`);const token:any=await tokenRes.json();const userRes=await fetch('https://api.twitch.tv/helix/users',{headers:{Authorization:`Bearer ${token.access_token}`,'Client-Id':TWITCH_CLIENT_ID}});if(!userRes.ok)throw new Error('Twitch user lookup failed');const user:any=(await userRes.json()).data?.[0];if(!user)throw new Error('Twitch user missing');
- const streaming=streamerStates.delete(req.query.state);
+ const attempt=streamerStates.get(req.query.state);streamerStates.delete(req.query.state);
+ const streaming=!!attempt&&attempt.expires>Date.now();
  const actor=String(user.id);
  const profile=await db.from('rewards_streamer_live_profiles').select('status').eq('broadcaster_id',actor).maybeSingle();
  if(profile.error)throw Error('profile_unavailable');
@@ -278,15 +279,17 @@ app.get('/auth/twitch/callback',async(req,res)=>{try{if(typeof req.query.code!==
   if(u.error||!u.data||u.data.banned)throw Error('account_unavailable');
   partner=!u.data.participation_restricted;
  }
+ if(attempt?.subscriptionActor&&(!streaming||!subscriptionGrantMatches(attempt.subscriptionActor,actor,partner,token.scope)))return res.status(403).send('Для подключения подписок подтверди доступ к своему каналу Twitch.');
  if(partner&&!hasScopes(token.scope,true)&&!streaming)return res.redirect('/auth/twitch?streamer=1');
  const grant=await twitchAuth.login(actor,token,partner);
  if(partner){
   res.cookie('dropso_streamer','1',{path:'/',secure:APP_URL.startsWith('https:'),httpOnly:true,sameSite:'lax',maxAge:180*86400000});
-  const setup=Promise.allSettled([subscribeToPartnerChat(actor),connectBossTwitch(actor),
-   Promise.resolve(db.from('rewards_clan_chat_channels').upsert({broadcaster:actor,authorized_at:new Date().toISOString(),last_error:null},{onConflict:'broadcaster'})).then(x=>{if(x.error)throw Error('clan_unavailable')})]);
-  void setup.then(results=>results.forEach((v,i)=>{if(v.status==='rejected')console.warn('partner_twitch_setup_failed',['chat','boss','clan'][i])}));
+  // Persist the verified presence grant independently of optional integrations.
+  try{await registerPresenceGrant(db,actor)}catch{console.warn('partner_twitch_setup_failed','presence')}
+  void subscribeToPartnerChat(actor).catch(()=>console.warn('partner_twitch_setup_failed','chat'));
+  if(streaming&&subscriptionGrantMatches(attempt?.subscriptionActor,actor,partner,token.scope))try{await connectBossTwitch(actor)}catch{console.warn('partner_twitch_setup_failed','subscriptions')}
  }else res.clearCookie('dropso_streamer',{path:'/'});
- await registerTwitchIdentity(db,user,req.cookies?.rewards_ref);res.clearCookie('rewards_ref',{path:'/'});delete req.cookies.rewards_ref;if(String(user.id)===TWITCH_PRIMARY_BROADCASTER_ID){const {error:a}=await db.from('rewards_admins').upsert({twitch_user_id:user.id},{onConflict:'twitch_user_id'});if(a)throw a}await deviceLogin.create(req,res,{twitchUserId:user.id,login:user.login,displayName:user.display_name,exp:Date.now()+7*86400000},grant);res.clearCookie('oauth_state');res.redirect('/account')}catch(e){if(e instanceof Reconnect)return res.redirect('/login-again');console.error('twitch_login_failed');res.status(500).send('Twitch authentication failed')}});
+ await registerTwitchIdentity(db,user,req.cookies?.rewards_ref);res.clearCookie('rewards_ref',{path:'/'});delete req.cookies.rewards_ref;if(String(user.id)===TWITCH_PRIMARY_BROADCASTER_ID){const {error:a}=await db.from('rewards_admins').upsert({twitch_user_id:user.id},{onConflict:'twitch_user_id'});if(a)throw a}await deviceLogin.create(req,res,{twitchUserId:user.id,login:user.login,displayName:user.display_name,exp:Date.now()+7*86400000},grant);res.clearCookie('oauth_state');res.redirect(attempt?.subscriptionActor?'/streamer/live':'/account')}catch(e){if(e instanceof Reconnect)return res.redirect('/login-again');console.error('twitch_login_failed');res.status(500).send('Twitch authentication failed')}});
 app.post('/logout',(req,res,next)=>{if(!trustedWriteOrigin(req))return void res.sendStatus(403);res.clearCookie('dropso_streamer',{path:'/'});next()},deviceLogin.logout);
 app.get('/api/me',requireUser,async(_req,res)=>{const s=res.locals.session as Session;const {data,error}=await db.from('rewards_users').select('id,twitch_user_id,twitch_login,twitch_display_name,twitch_avatar_url,steam_trade_url,steam_trade_url_valid').eq('twitch_user_id',s.twitchUserId).single();if(error)return res.status(500).json({error:error.message});if(data){const profile:any={login:data.twitch_login,isSelf:true};try{await attachClanProfiles(db,[profile]);if(profile.clan)Object.assign(data,{clan:profile.clan})}catch{}}res.json(data)});
 app.put('/api/me/trade-url',requireUser,async(req,res)=>{const s=res.locals.session as Session;const url=String(req.body?.steamTradeUrl||'').trim();if(!validTradeUrl(url))return res.status(400).json({error:'invalid_steam_trade_url'});const {error}=await db.from('rewards_users').update({steam_trade_url:url,steam_trade_url_valid:true,updated_at:new Date().toISOString()}).eq('twitch_user_id',s.twitchUserId);if(error)return res.status(500).json({error:error.message});res.json({ok:true})});
